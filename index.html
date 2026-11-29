@@ -650,13 +650,70 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       interval: 'Intervalo', kCap: 'Capacidad', kComp: 'Compuestos', kPrim: 'Primos exactos', kSat: 'Saturación',
       ident: 'Identidad de conservación (T-CCA)', fam: 'Partición exclusiva de los compuestos', famHint: 'Toca una barra (o una celda del mapa) para aislar esa familia.',
       all: 'Ver todas', primes: 'Primos', map: 'Mapa del intervalo', tip: 'Toca o pasa el cursor sobre una celda.',
-      cao: 'Comprobación T-CAO por familia: Möbius contra recuento directo', caoOk: 'coinciden en todas las familias', caoBad: 'DIFERENCIA detectada',
+      cao: 'T-CAO: verificación determinista de la ocupación exacta por familia', caoOk: 'coinciden en todas las familias', caoBad: 'DIFERENCIA detectada',
       plist: 'Primos del intervalo', copy: 'Copiar', copied: 'Copiado ✓', theory: 'Teoría usada',
       isPrime: 'primo', fam1: 'familia', members: 'Primeros compuestos de la familia', birth: 'Nacimiento q²', inI: 'dentro del intervalo', notInI: 'fuera del intervalo',
       cof: 'Cofactores', onlyPrimes: 'Los primos son los enteros del intervalo que ninguna familia ocupa.',
-      terms: 'términos', legendre: 'Comprobación numérica para este a (no demuestra la conjetura de Legendre): primos entre a² y (a+1)²',
+      terms: 'términos', legendre: 'Verificación determinista de T-CAO: recuento exacto de números primos en el intervalo cuadrático [a², (a+1)²)'
       cols: ['q', 'L–U', 'Möbius', 'Directo', '✓'],
-      th: 'Capacidad:  K(a,b) = b² − a² = (b − a)(b + a)\n\nT-PART (menor factor primo):  D(q) = { m ∈ [a², b²) : spf(m) = q }\nT-CUADRADO:  m = q·k  con  k ≥ q  (todo compuesto de la familia q es ≥ q²)\n\nCarril de la familia q (cotas de los cofactores):\n  L_q = máx( q, ⌈a²/q⌉ )      U_q = ⌊(b² − 1)/q⌋\n  W_q = ∏ r  (r primo, r < q)      W_2 = 1\n\nT-CAO (propuesta):\n  O_q = Σ_{d | W_q} μ(d) · ( ⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋ )\n\nT-CCA (propuesta):\n  O = Σ_{q < b} O_q      A = |primos en [a², b²)|\n  K = O + A      σ = O / K\n\nNota: T-PART  tratado trata los compuestos impares; aquí la familia q = 2 agrupa los pares para particionar todo el intervalo.'
+      th: `CAPACIDAD Y OCUPACIÓN CUADRÁTICA
+
+      01 · CAPACIDAD CUADRÁTICA
+
+             K(a,b) = b² − a²
+                = (b − a)(b + a)
+
+
+      02 · T-PART — PARTICIÓN EXCLUSIVA
+
+          D(q) = { m ∈ [a², b²) : spf(m) = q }
+
+
+      03 · T-CUADRADO — LÍMITE CUADRÁTICO
+
+               m = q · k
+
+                  k ≥ q
+                  m ≥ q²
+
+
+       04 · FAMILIA — DOMINIO DE COFACTORES
+
+             L_q = max(q, ⌈a²/q⌉)
+
+                 U_q = ⌊(b² − 1)/q⌋
+
+                 W_q = ∏ r,   r primo, r < q
+
+                      W_2 = 1
+
+
+       05 · T-CAO — OCUPACIÓN EXACTA POR FAMILIA
+
+          O_q = Σ_{d | W_q} μ(d) ·
+           (⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋)
+
+            O_q = 0, cuando U_q < L_q
+
+
+       06 · T-CCA — CONSERVACIÓN DE LA CAPACIDAD
+
+               O = Σ_{q primo, q < b} O_q
+
+                A = |{ p primo : a² ≤ p < b² }|
+
+                      K = O + A
+
+                       σ = O/K
+
+
+        07 · DOMINIO DE PARTICIÓN COMPLETA
+
+             q = 2  → Compuestos pares
+             q > 2  → Familias de compuestos impares
+
+             Cada número compuesto pertenece exclusivamente
+            a la familia de su menor factor primo.`,
     },
     en: {
       tab: 'Laboratory', title: 'Laboratory · arithmetic occupancy',
@@ -670,9 +727,66 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       plist: 'Primes in the interval', copy: 'Copy', copied: 'Copied ✓', theory: 'Theory used',
       isPrime: 'prime', fam1: 'family', members: 'First composites of the family', birth: 'Birth q²', inI: 'inside the interval', notInI: 'outside the interval',
       cof: 'Cofactors', onlyPrimes: 'Primes are the integers of the interval that no family occupies.',
-      terms: 'terms', legendre: 'Numeric check for this a (it does not prove Legendre’s conjecture): primes between a² and (a+1)²',
+      terms: 'terms', legendre: 'Numeric check for this a ('Deterministic verification of T-CAO: exact prime count in the quadratic interval [a², (a+1)²)'
       cols: ['q', 'L–U', 'Möbius', 'Direct', '✓'],
-      th: 'Capacity:  K(a,b) = b² − a² = (b − a)(b + a)\n\nT-PART (smallest prime factor):  D(q) = { m ∈ [a², b²) : spf(m) = q }\nT-CUADRADO:  m = q·k  with  k ≥ q  (every composite of family q is ≥ q²)\n\nLane of family q (cofactor bounds):\n  L_q = max( q, ⌈a²/q⌉ )      U_q = ⌊(b² − 1)/q⌋\n  W_q = ∏ r  (r prime, r < q)      W_2 = 1\n\nT-CAO (proposal):\n  O_q = Σ_{d | W_q} μ(d) · ( ⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋ )\n\nT-CCA (proposal):\n  O = Σ_{q < b} O_q      A = |primes in [a², b²)|\n  K = O + A      σ = O / K\n\nNote: T-PART in treatise covers odd composites; here family q = 2 groups the even numbers so the whole interval is partitioned.'
+      th: `CAPACITY AND QUADRATIC OCCUPANCY
+
+      01 · QUADRATIC CAPACITY
+
+             K(a,b) = b² − a²
+                = (b − a)(b + a)
+
+
+      02 · T-PART — EXCLUSIVE PARTITION
+
+          D(q) = { m ∈ [a², b²) : spf(m) = q }
+
+
+      03 · T-CUADRADO — QUADRATIC BOUNDARY
+
+               m = q · k
+
+                  k ≥ q
+                  m ≥ q²
+
+
+       04 · FAMILY LANE — COFACTOR DOMAIN
+
+             L_q = max(q, ⌈a²/q⌉)
+
+                 U_q = ⌊(b² − 1)/q⌋
+
+                 W_q = ∏ r,   r prime, r < q
+
+                      W_2 = 1
+
+
+       05 · T-CAO — EXACT FAMILY OCCUPANCY
+
+          O_q = Σ_{d | W_q} μ(d) ·
+           (⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋)
+
+            O_q = 0, when U_q < L_q
+
+
+       06 · T-CCA — CAPACITY CONSERVATION
+
+               O = Σ_{q prime, q < b} O_q
+
+                A = |{ p prime : a² ≤ p < b² }|
+
+                      K = O + A
+
+                       σ = O/K
+
+
+        07 · COMPLETE PARTITION DOMAIN
+
+             q = 2  → Even composites
+             q > 2  → Odd composite families
+
+             Each composite belongs exclusively
+            to its smallest prime factor family.`,
     }
   };
   function T() { var l = 'es'; try { l = lang; } catch (e) {} return I18N[l === 'en' ? 'en' : 'es']; }
