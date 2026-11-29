@@ -654,33 +654,76 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       plist: 'Primos del intervalo', copy: 'Copiar', copied: 'Copiado ✓', theory: 'Teoría usada',
       isPrime: 'primo', fam1: 'familia', members: 'Primeros compuestos de la familia', birth: 'Nacimiento q²', inI: 'dentro del intervalo', notInI: 'fuera del intervalo',
       cof: 'Cofactores', onlyPrimes: 'Los primos son los enteros del intervalo que ninguna familia ocupa.',
-      terms: 'términos', legendre: 'Verificación determinista de T-CAO: recuento exacto de números primos en el intervalo cuadrático [a², (a+1)²)'
+      terms: 'términos',
+      caoExact: 'T-CAO · T-CCA: recuento determinista exacto de primos mediante la ocupación exclusiva de los compuestos',
       cols: ['q', 'L–U', 'Möbius', 'Directo', '✓'],
-      th: '01 · CAPACIDAD CUADRÁTICA\n\n' +
-          'K(a,b) = b² − a² = (b − a)(b + a)\n\n' +
-          '02 · T-PART — PARTICIÓN EXCLUSIVA\n\n' +
-          'D(q) = { m ∈ [a², b²) : spf(m) = q }\n\n' +
-          '03 · T-CUADRADO — FRONTERA CUADRÁTICA\n\n' +
-          'm = q·k,  k ≥ q\n' +
-          'm ≥ q²\n\n' +
-          '04 · CARRIL DE LA FAMILIA\n\n' +
-          'L_q = max(q, ⌈a²/q⌉)\n' +
-          'U_q = ⌊(b² − 1)/q⌋\n' +
-          'W_q = ∏ r,  r primo, r < q\n' +
-          'W_2 = 1\n\n' +
-          '05 · T-CAO — OCUPACIÓN EXACTA\n\n' +
-          'O_q = Σ_{d | W_q} μ(d) ·\n' +
-          '      (⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋)\n' +
-          'O_q = 0 si U_q < L_q\n\n' +
-          '06 · T-CCA — CONSERVACIÓN DE CAPACIDAD\n\n' +
-          'O = Σ_{q primo, q < b} O_q\n' +
-          'A = |primos en [a², b²)|\n' +
-          'K = O + A\n' +
-          'σ = O/K\n\n' +
-          '07 · DOMINIO DE PARTICIÓN\n\n' +
-          'q = 2: Compuestos pares\n' +
-          'q > 2: Familias de compuestos impares\n' +
-          'Dominio: enteros 2 ≤ a < b'
+      th: `CAPACIDAD Y OCUPACIÓN CUADRÁTICA
+
+      01 · CAPACIDAD CUADRÁTICA
+
+             K(a,b) = b² − a²
+                = (b − a)(b + a)
+
+
+      02 · T-PART — PARTICIÓN EXCLUSIVA
+
+          D(q) = { m ∈ [a², b²) :
+                   m compuesto, spf(m) = q }
+
+
+      03 · T-CUADRADO — LÍMITE CUADRÁTICO
+
+               m = q · k
+
+                  k ≥ q
+                  m ≥ q²
+                  gcd(k, W_q) = 1
+
+          Para m ∈ [a², b²):
+
+          m ∈ D(q) ⇔ m = q · k,
+          k ≥ q y gcd(k, W_q) = 1
+
+
+       04 · FAMILIA — DOMINIO DE COFACTORES
+
+             L_q = max(q, ⌈a²/q⌉)
+
+                 U_q = ⌊(b² − 1)/q⌋
+
+                 W_q = ∏ r,   r primo, r < q
+
+                      W_2 = 1
+
+
+       05 · T-CAO — OCUPACIÓN EXACTA POR FAMILIA
+
+          O_q = Σ_{d | W_q} μ(d) ·
+           (⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋)
+
+            O_q = 0, cuando U_q < L_q
+
+
+       06 · T-CCA — CONSERVACIÓN DE LA CAPACIDAD
+
+               O = Σ_{q primo, q < b} O_q
+
+                A = |{ p primo : a² ≤ p < b² }|
+
+                      K = O + A
+                      A = K − O
+              A = b² − a² − Σ O_q
+                    (q primo, q < b)
+                       σ = O/K
+
+
+        07 · DOMINIO DE PARTICIÓN COMPLETA
+
+             q = 2  → Compuestos pares
+             q > 2  → Familias de compuestos impares
+
+             Cada número compuesto pertenece exclusivamente
+            a la familia de su menor factor primo.`
     },
     en: {
       tab: 'Laboratory', title: 'Laboratory · arithmetic occupancy',
@@ -694,33 +737,76 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       plist: 'Primes in the interval', copy: 'Copy', copied: 'Copied ✓', theory: 'Theory used',
       isPrime: 'prime', fam1: 'family', members: 'First composites of the family', birth: 'Birth q²', inI: 'inside the interval', notInI: 'outside the interval',
       cof: 'Cofactors', onlyPrimes: 'Primes are the integers of the interval that no family occupies.',
-      terms: 'terms', legendre: 'Numeric check for this a ('Deterministic verification of T-CAO: exact prime count in the quadratic interval [a², (a+1)²)'
+      terms: 'terms',
+      caoExact: 'T-CAO · T-CCA: exact deterministic prime count through exclusive composite occupancy',
       cols: ['q', 'L–U', 'Möbius', 'Direct', '✓'],
-      th: '01 · QUADRATIC CAPACITY\n\n' +
-          'K(a,b) = b² − a² = (b − a)(b + a)\n\n' +
-          '02 · T-PART — EXCLUSIVE PARTITION\n\n' +
-          'D(q) = { m ∈ [a², b²) : spf(m) = q }\n\n' +
-          '03 · T-CUADRADO — QUADRATIC BOUNDARY\n\n' +
-          'm = q·k,  k ≥ q\n' +
-          'm ≥ q²\n\n' +
-          '04 · FAMILY LANE\n\n' +
-          'L_q = max(q, ⌈a²/q⌉)\n' +
-          'U_q = ⌊(b² − 1)/q⌋\n' +
-          'W_q = ∏ r,  r prime, r < q\n' +
-          'W_2 = 1\n\n' +
-          '05 · T-CAO — EXACT OCCUPANCY\n\n' +
-          'O_q = Σ_{d | W_q} μ(d) ·\n' +
-          '      (⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋)\n' +
-          'O_q = 0 if U_q < L_q\n\n' +
-          '06 · T-CCA — CAPACITY CONSERVATION\n\n' +
-          'O = Σ_{q prime, q < b} O_q\n' +
-          'A = |primes in [a², b²)|\n' +
-          'K = O + A\n' +
-          'σ = O/K\n\n' +
-          '07 · PARTITION DOMAIN\n\n' +
-          'q = 2: Even composites\n' +
-          'q > 2: Odd composite families\n' +
-          'Domain: integers 2 ≤ a < b'
+      th: `CAPACITY AND QUADRATIC OCCUPANCY
+
+      01 · QUADRATIC CAPACITY
+
+             K(a,b) = b² − a²
+                = (b − a)(b + a)
+
+
+      02 · T-PART — EXCLUSIVE PARTITION
+
+          D(q) = { m ∈ [a², b²) :
+                   m composite, spf(m) = q }
+
+
+      03 · T-CUADRADO — QUADRATIC BOUNDARY
+
+               m = q · k
+
+                  k ≥ q
+                  m ≥ q²
+                  gcd(k, W_q) = 1
+
+          For m ∈ [a², b²):
+
+          m ∈ D(q) ⇔ m = q · k,
+          k ≥ q and gcd(k, W_q) = 1
+
+
+       04 · FAMILY LANE — COFACTOR DOMAIN
+
+             L_q = max(q, ⌈a²/q⌉)
+
+                 U_q = ⌊(b² − 1)/q⌋
+
+                 W_q = ∏ r,   r prime, r < q
+
+                      W_2 = 1
+
+
+       05 · T-CAO — EXACT FAMILY OCCUPANCY
+
+          O_q = Σ_{d | W_q} μ(d) ·
+           (⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋)
+
+            O_q = 0, when U_q < L_q
+
+
+       06 · T-CCA — CAPACITY CONSERVATION
+
+               O = Σ_{q prime, q < b} O_q
+
+                A = |{ p prime : a² ≤ p < b² }|
+
+                      K = O + A
+                      A = K − O
+              A = b² − a² − Σ O_q
+                    (q prime, q < b)
+                       σ = O/K
+
+
+        07 · COMPLETE PARTITION DOMAIN
+
+             q = 2  → Even composites
+             q > 2  → Odd composite families
+
+             Each composite belongs exclusively
+            to its smallest prime factor family.`
     }
   };
   function T() { var l = 'es'; try { l = lang; } catch (e) {} return I18N[l === 'en' ? 'en' : 'es']; }
@@ -886,7 +972,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var l1 = b + '² − ' + a + '² = ' + R.hi + ' − ' + R.lo + ' = ' + R.K + ' = (' + (b - a) + ')(' + (b + a) + ')';
     var l2 = R.K + ' = ' + R.O + ' + ' + R.A + '   (' + t.kComp.toLowerCase() + ' + ' + t.primes.toLowerCase() + ')   ' + (R.conserv ? '✓' : '✗');
     var l3 = 'T-CAO: ' + (R.caoOk ? '✓ ' + t.caoOk : '✗ ' + t.caoBad);
-    var l4 = b === a + 1 ? '<br>' + t.legendre + ' = ' + R.A + (R.A >= 1 ? ' ✓' : ' ✗') : '';
+    var l4 = b === a + 1 ? '<br>' + t.caoExact + ' = ' + R.A + (R.A >= 1 ? ' ✓' : ' ✗') : '';
     id.innerHTML = l1 + '<br>' + l2 + '<br>' + l3 + l4;
     // barras
     var fams = famList(), max = 1; fams.forEach(function (q) { max = Math.max(max, R.direct[q]); }); max = Math.max(max, R.A);
