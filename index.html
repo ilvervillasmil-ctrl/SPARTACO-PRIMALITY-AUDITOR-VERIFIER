@@ -629,12 +629,13 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 </style>
 <script id="laboratorio-js">
 /* =====================================================================
- * LABORATORIO MATEMÁTICO · ocupación aritmética (bloque agregado)
- * - Pestaña nueva; no modifica el motor ni el resto de la interfaz.
- * - Cálculo 100 % determinista y exacto (enteros), independiente del motor.
- * - T-PART: cada compuesto m pertenece a la familia q = spf(m).
- * - T-CAO (propuesta): O_q por Möbius, comprobada contra el recuento directo.
- * - T-CCA (propuesta): b² − a² = O + A.
+ * LABORATORIO MATEMÁTICO · ocupación aritmética
+ * - T-PART: D(q) = { m ∈ [a²,b²) : m compuesto, spf(m) = q }.
+ * - T-CUADRADO (primario): O_q = #{ k ∈ [L_q,U_q] : gcd(k, W_q) = 1 },
+ *     con W_q = ∏ r (r primo, r < q), W_2 = 1.
+ * - Möbius y Directo: verificación cruzada independiente.
+ * - T-CCA: K = O + A, con A = K − O = b² − a² − Σ O_q.
+ * - Teoría renderizada con KaTeX (auto-render).
  * ===================================================================== */
 (function () {
   'use strict';
@@ -644,169 +645,131 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   var I18N = {
     es: {
       tab: 'Laboratorio', title: 'Laboratorio · ocupación aritmética',
-      sub: 'Mueve las fronteras cuadráticas y observa cómo los compuestos del intervalo [a², b²) se reparten por su menor factor primo (T-PART) hasta dejar solo los primos.',
+      sub: 'Mueve las fronteras cuadráticas y observa cómo los compuestos de [a², b²) se reparten por su menor factor primo (T-PART) hasta dejar solo los primos.',
+      nota: 'Esta implementación es una <b>prueba interactiva</b>: el rango está reducido (a ≤ 299, b ≤ 300) para que quepa en pantalla, y <b>no es el motor SPARTACO real</b>. Su objetivo es verificar visualmente la convergencia de T-CUADRADO, Möbius y SPF sobre la partición T-PART.',
       la: 'Frontera inferior a', lb: 'Frontera superior b', unit: 'Expansión unitaria (b = a + 1)',
       reset: 'Restablecer experimento', examples: 'Ejemplos:',
       interval: 'Intervalo', kCap: 'Capacidad', kComp: 'Compuestos', kPrim: 'Primos exactos', kSat: 'Saturación',
-      ident: 'Identidad de conservación (T-CCA)', fam: 'Partición exclusiva de los compuestos', famHint: 'Toca una barra (o una celda del mapa) para aislar esa familia.',
+      ident: 'Identidad de conservación (T-CCA)',
+      fam: 'Partición exclusiva de los compuestos', famHint: 'Toca una barra (o una celda del mapa) para aislar esa familia.',
       all: 'Ver todas', primes: 'Primos', map: 'Mapa del intervalo', tip: 'Toca o pasa el cursor sobre una celda.',
-      cao: 'T-CAO: verificación determinista de la ocupación exacta por familia', caoOk: 'coinciden en todas las familias', caoBad: 'DIFERENCIA detectada',
+      cao: 'T-CAO · convergencia de los tres métodos por familia', caoOk: 'coinciden en todas las familias', caoBad: 'DIFERENCIA detectada',
       plist: 'Primos del intervalo', copy: 'Copiar', copied: 'Copiado ✓', theory: 'Teoría usada',
       isPrime: 'primo', fam1: 'familia', members: 'Primeros compuestos de la familia', birth: 'Nacimiento q²', inI: 'dentro del intervalo', notInI: 'fuera del intervalo',
       cof: 'Cofactores', onlyPrimes: 'Los primos son los enteros del intervalo que ninguna familia ocupa.',
       terms: 'términos',
       caoExact: 'T-CAO · T-CCA: recuento determinista exacto de primos mediante la ocupación exclusiva de los compuestos',
-      cols: ['q', 'L–U', 'Möbius', 'Directo', '✓'],
-      th: `CAPACIDAD Y OCUPACIÓN CUADRÁTICA
+      cols: ['q', 'L–U', 'T-CUAD', 'Möbius', 'Directo', '✓'],
+      th: `
+<div class="lab-block">
+  <h4>01 · Capacidad cuadrática</h4>
+  <div class="lab-eq">$$K(a,b) = b^{2} - a^{2} = (b-a)(b+a)$$</div>
+</div>
 
-      01 · CAPACIDAD CUADRÁTICA
+<div class="lab-block">
+  <h4>02 · T-PART — Partición exclusiva</h4>
+  <div class="lab-eq">$$D(q) = \\{\\, m \\in [a^{2}, b^{2}) \\;:\\; m \\text{ compuesto},\\ \\mathrm{spf}(m) = q \\,\\}$$</div>
+  <p>Cada compuesto pertenece a <em>una sola</em> familia: la de su menor factor primo.</p>
+</div>
 
-             K(a,b) = b² − a²
-                = (b − a)(b + a)
+<div class="lab-block">
+  <h4>03 · T-CUADRADO — Límite cuadrático (primario)</h4>
+  <div class="lab-eq">$$m = q\\,k,\\quad k \\ge q,\\quad m \\ge q^{2},\\quad \\gcd(k, W_{q}) = 1$$</div>
+  <div class="lab-eq">$$m \\in D(q) \\iff m = q\\,k \\ \\wedge\\ k \\ge q \\ \\wedge\\ \\gcd(k, W_{q}) = 1$$</div>
+</div>
 
+<div class="lab-block">
+  <h4>04 · Familia — Dominio de cofactores</h4>
+  <div class="lab-eq">$$L_{q} = \\max\\!\\big(q,\\ \\lceil a^{2}/q \\rceil\\big),\\qquad U_{q} = \\Big\\lfloor \\tfrac{b^{2} - 1}{q} \\Big\\rfloor$$</div>
+  <div class="lab-eq">$$W_{q} = \\prod_{\\substack{r\\ \\mathrm{primo} \\\\ r < q}} r,\\qquad W_{2} = 1$$</div>
+  <div class="lab-eq">$$O_{q} = \\#\\{\\, k \\in [L_{q}, U_{q}] \\;:\\; \\gcd(k, W_{q}) = 1 \\,\\}$$</div>
+</div>
 
-      02 · T-PART — PARTICIÓN EXCLUSIVA
+<div class="lab-block">
+  <h4>05 · T-CAO — Verificación cruzada</h4>
+  <p><em>Primario:</em> T-CUADRADO cuenta los cofactores admisibles.</p>
+  <p><em>Verificación:</em> Möbius por inclusión–exclusión sobre los divisores de W_q:</p>
+  <div class="lab-eq">$$O_{q}^{(\\mu)} = \\sum_{d \\mid W_{q}} \\mu(d)\\Big(\\big\\lfloor \\tfrac{U_{q}}{d} \\big\\rfloor - \\big\\lfloor \\tfrac{L_{q} - 1}{d} \\big\\rfloor\\Big)$$</div>
+  <p><em>Verificación:</em> recuento directo por menor factor primo (SPF).</p>
+  <p>Las tres cifras deben coincidir: &nbsp; $O_{q}^{(TC)} = O_{q}^{(\\mu)} = O_{q}^{(\\mathrm{spf})}$ &nbsp; (con $O_q = 0$ si $U_q < L_q$).</p>
+</div>
 
-          D(q) = { m ∈ [a², b²) :
-                   m compuesto, spf(m) = q }
+<div class="lab-block">
+  <h4>06 · T-CCA — Conservación y recuperación exacta</h4>
+  <div class="lab-eq">$$O = \\sum_{\\substack{q\\ \\mathrm{primo} \\\\ q < b}} O_{q},\\qquad A = \\#\\{\\, p\\ \\mathrm{primo} \\;:\\; a^{2} \\le p < b^{2} \\,\\}$$</div>
+  <div class="lab-eq">$$K = O + A \\qquad\\Longleftrightarrow\\qquad \\boxed{\\; A = K - O = b^{2} - a^{2} - \\sum_{q < b} O_{q} \\;}$$</div>
+  <div class="lab-eq">$$\\sigma = \\dfrac{O}{K}$$</div>
+</div>
 
-
-      03 · T-CUADRADO — LÍMITE CUADRÁTICO
-
-               m = q · k
-
-                  k ≥ q
-                  m ≥ q²
-                  gcd(k, W_q) = 1
-
-          Para m ∈ [a², b²):
-
-          m ∈ D(q) ⇔ m = q · k,
-          k ≥ q y gcd(k, W_q) = 1
-
-
-       04 · FAMILIA — DOMINIO DE COFACTORES
-
-             L_q = max(q, ⌈a²/q⌉)
-
-                 U_q = ⌊(b² − 1)/q⌋
-
-                 W_q = ∏ r,   r primo, r < q
-
-                      W_2 = 1
-
-
-       05 · T-CAO — OCUPACIÓN EXACTA POR FAMILIA
-
-          O_q = Σ_{d | W_q} μ(d) ·
-           (⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋)
-
-            O_q = 0, cuando U_q < L_q
-
-
-       06 · T-CCA — CONSERVACIÓN DE LA CAPACIDAD
-
-               O = Σ_{q primo, q < b} O_q
-
-                A = |{ p primo : a² ≤ p < b² }|
-
-                      K = O + A
-                      A = K − O
-              A = b² − a² − Σ O_q
-                    (q primo, q < b)
-                       σ = O/K
-
-
-        07 · DOMINIO DE PARTICIÓN COMPLETA
-
-             q = 2  → Compuestos pares
-             q > 2  → Familias de compuestos impares
-
-             Cada número compuesto pertenece exclusivamente
-            a la familia de su menor factor primo.`
+<div class="lab-block">
+  <h4>07 · Dominio de partición completa</h4>
+  <p>$q = 2$ &nbsp;→&nbsp; compuestos pares. &nbsp;&nbsp; $q > 2$ &nbsp;→&nbsp; familias de compuestos impares.</p>
+  <p>Cada número compuesto pertenece exclusivamente a la familia de su menor factor primo.</p>
+</div>`
     },
     en: {
       tab: 'Laboratory', title: 'Laboratory · arithmetic occupancy',
       sub: 'Move the square frontiers and watch the composites of [a², b²) split by smallest prime factor (T-PART) until only primes remain.',
+      nota: 'This implementation is an <b>interactive proof-of-concept</b>: the range is capped (a ≤ 299, b ≤ 300) to fit on screen, and it is <b>not the real SPARTACO engine</b>. Its purpose is to verify visually the convergence of T-QUADRATIC, Möbius, and SPF over the T-PART partition.',
       la: 'Lower frontier a', lb: 'Upper frontier b', unit: 'Unit expansion (b = a + 1)',
       reset: 'Reset experiment', examples: 'Examples:',
       interval: 'Interval', kCap: 'Capacity', kComp: 'Composites', kPrim: 'Exact primes', kSat: 'Saturation',
-      ident: 'Conservation identity (T-CCA)', fam: 'Exclusive partition of the composites', famHint: 'Tap a bar (or a map cell) to isolate that family.',
+      ident: 'Conservation identity (T-CCA)',
+      fam: 'Exclusive partition of the composites', famHint: 'Tap a bar (or a map cell) to isolate that family.',
       all: 'Show all', primes: 'Primes', map: 'Interval map', tip: 'Tap or hover a cell.',
-      cao: 'T-CAO check per family: Möbius vs direct count', caoOk: 'agree on every family', caoBad: 'MISMATCH detected',
+      cao: 'T-CAO · three-method convergence per family', caoOk: 'agree on every family', caoBad: 'MISMATCH detected',
       plist: 'Primes in the interval', copy: 'Copy', copied: 'Copied ✓', theory: 'Theory used',
       isPrime: 'prime', fam1: 'family', members: 'First composites of the family', birth: 'Birth q²', inI: 'inside the interval', notInI: 'outside the interval',
       cof: 'Cofactors', onlyPrimes: 'Primes are the integers of the interval that no family occupies.',
       terms: 'terms',
       caoExact: 'T-CAO · T-CCA: exact deterministic prime count through exclusive composite occupancy',
-      cols: ['q', 'L–U', 'Möbius', 'Direct', '✓'],
-      th: `CAPACITY AND QUADRATIC OCCUPANCY
+      cols: ['q', 'L–U', 'T-QUAD', 'Möbius', 'Direct', '✓'],
+      th: `
+<div class="lab-block">
+  <h4>01 · Quadratic capacity</h4>
+  <div class="lab-eq">$$K(a,b) = b^{2} - a^{2} = (b-a)(b+a)$$</div>
+</div>
 
-      01 · QUADRATIC CAPACITY
+<div class="lab-block">
+  <h4>02 · T-PART — Exclusive partition</h4>
+  <div class="lab-eq">$$D(q) = \\{\\, m \\in [a^{2}, b^{2}) \\;:\\; m \\text{ composite},\\ \\mathrm{spf}(m) = q \\,\\}$$</div>
+  <p>Each composite belongs to <em>exactly one</em> family: the one of its smallest prime factor.</p>
+</div>
 
-             K(a,b) = b² − a²
-                = (b − a)(b + a)
+<div class="lab-block">
+  <h4>03 · T-QUADRATIC — Quadratic boundary (primary)</h4>
+  <div class="lab-eq">$$m = q\\,k,\\quad k \\ge q,\\quad m \\ge q^{2},\\quad \\gcd(k, W_{q}) = 1$$</div>
+  <div class="lab-eq">$$m \\in D(q) \\iff m = q\\,k \\ \\wedge\\ k \\ge q \\ \\wedge\\ \\gcd(k, W_{q}) = 1$$</div>
+</div>
 
+<div class="lab-block">
+  <h4>04 · Family — Cofactor domain</h4>
+  <div class="lab-eq">$$L_{q} = \\max\\!\\big(q,\\ \\lceil a^{2}/q \\rceil\\big),\\qquad U_{q} = \\Big\\lfloor \\tfrac{b^{2} - 1}{q} \\Big\\rfloor$$</div>
+  <div class="lab-eq">$$W_{q} = \\prod_{\\substack{r\\ \\mathrm{prime} \\\\ r < q}} r,\\qquad W_{2} = 1$$</div>
+  <div class="lab-eq">$$O_{q} = \\#\\{\\, k \\in [L_{q}, U_{q}] \\;:\\; \\gcd(k, W_{q}) = 1 \\,\\}$$</div>
+</div>
 
-      02 · T-PART — EXCLUSIVE PARTITION
+<div class="lab-block">
+  <h4>05 · T-CAO — Cross verification</h4>
+  <p><em>Primary:</em> T-QUADRATIC counts admissible cofactors.</p>
+  <p><em>Verification:</em> Möbius via inclusion–exclusion over the divisors of W_q:</p>
+  <div class="lab-eq">$$O_{q}^{(\\mu)} = \\sum_{d \\mid W_{q}} \\mu(d)\\Big(\\big\\lfloor \\tfrac{U_{q}}{d} \\big\\rfloor - \\big\\lfloor \\tfrac{L_{q} - 1}{d} \\big\\rfloor\\Big)$$</div>
+  <p><em>Verification:</em> direct count by smallest prime factor (SPF).</p>
+  <p>All three values must agree: &nbsp; $O_{q}^{(TQ)} = O_{q}^{(\\mu)} = O_{q}^{(\\mathrm{spf})}$ &nbsp; (with $O_q = 0$ if $U_q < L_q$).</p>
+</div>
 
-          D(q) = { m ∈ [a², b²) :
-                   m composite, spf(m) = q }
+<div class="lab-block">
+  <h4>06 · T-CCA — Conservation and exact recovery</h4>
+  <div class="lab-eq">$$O = \\sum_{\\substack{q\\ \\mathrm{prime} \\\\ q < b}} O_{q},\\qquad A = \\#\\{\\, p\\ \\mathrm{prime} \\;:\\; a^{2} \\le p < b^{2} \\,\\}$$</div>
+  <div class="lab-eq">$$K = O + A \\qquad\\Longleftrightarrow\\qquad \\boxed{\\; A = K - O = b^{2} - a^{2} - \\sum_{q < b} O_{q} \\;}$$</div>
+  <div class="lab-eq">$$\\sigma = \\dfrac{O}{K}$$</div>
+</div>
 
-
-      03 · T-CUADRADO — QUADRATIC BOUNDARY
-
-               m = q · k
-
-                  k ≥ q
-                  m ≥ q²
-                  gcd(k, W_q) = 1
-
-          For m ∈ [a², b²):
-
-          m ∈ D(q) ⇔ m = q · k,
-          k ≥ q and gcd(k, W_q) = 1
-
-
-       04 · FAMILY LANE — COFACTOR DOMAIN
-
-             L_q = max(q, ⌈a²/q⌉)
-
-                 U_q = ⌊(b² − 1)/q⌋
-
-                 W_q = ∏ r,   r prime, r < q
-
-                      W_2 = 1
-
-
-       05 · T-CAO — EXACT FAMILY OCCUPANCY
-
-          O_q = Σ_{d | W_q} μ(d) ·
-           (⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋)
-
-            O_q = 0, when U_q < L_q
-
-
-       06 · T-CCA — CAPACITY CONSERVATION
-
-               O = Σ_{q prime, q < b} O_q
-
-                A = |{ p prime : a² ≤ p < b² }|
-
-                      K = O + A
-                      A = K − O
-              A = b² − a² − Σ O_q
-                    (q prime, q < b)
-                       σ = O/K
-
-
-        07 · COMPLETE PARTITION DOMAIN
-
-             q = 2  → Even composites
-             q > 2  → Odd composite families
-
-             Each composite belongs exclusively
-            to its smallest prime factor family.`
+<div class="lab-block">
+  <h4>07 · Complete partition domain</h4>
+  <p>$q = 2$ &nbsp;→&nbsp; even composites. &nbsp;&nbsp; $q > 2$ &nbsp;→&nbsp; odd composite families.</p>
+  <p>Each composite belongs exclusively to the family of its smallest prime factor.</p>
+</div>`
     }
   };
   function T() { var l = 'es'; try { l = lang; } catch (e) {} return I18N[l === 'en' ? 'en' : 'es']; }
@@ -828,18 +791,39 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var pr = []; for (i = 2; i < b; i++) if (spf[i] === i) pr.push(i);
     var cao = [], ok = true;
     pr.forEach(function (q, idx) {
-      var Lq = Math.max(q, Math.ceil(lo / q)), Uq = Math.floor((hi - 1) / q), sum = 0, terms = 0;
+      var Lq = Math.max(q, Math.ceil(lo / q)), Uq = Math.floor((hi - 1) / q);
+      var wprimes = pr.slice(0, idx);
+      var tc = 0;
       if (Uq >= Lq) {
-        (function rec(k, d, mu) {
-          sum += mu * (Math.floor(Uq / d) - Math.floor((Lq - 1) / d)); terms++;
-          for (var x = k; x < idx; x++) { var nd = d * pr[x]; if (nd > Uq) break; rec(x + 1, nd, -mu); }
+        for (var k = Lq; k <= Uq; k++) {
+          var okk = true;
+          for (var pi = 0; pi < wprimes.length; pi++) { if (k % wprimes[pi] === 0) { okk = false; break; } }
+          if (okk) tc++;
+        }
+      }
+      var mob = 0, terms = 0;
+      if (Uq >= Lq) {
+        (function rec(kk, d, mu) {
+          mob += mu * (Math.floor(Uq / d) - Math.floor((Lq - 1) / d)); terms++;
+          for (var x = kk; x < idx; x++) { var nd = d * pr[x]; if (nd > Uq) break; rec(x + 1, nd, -mu); }
         })(0, 1, 1);
       }
-      var dv = direct[q] || 0, good = sum === dv; if (!good) ok = false;
-      cao.push({ q: q, L: Lq, U: Uq, mob: sum, dir: dv, terms: terms, ok: good });
+      var dv = direct[q] || 0;
+      var good = (tc === dv) && (mob === dv);
+      if (!good) ok = false;
+      cao.push({ q: q, L: Lq, U: Uq, tc: tc, mob: mob, dir: dv, terms: terms, ok: good, wprimes: wprimes });
     });
-    var Osum = cao.reduce(function (s, r) { return s + r.mob; }, 0);
-    return { a: a, b: b, lo: lo, hi: hi, K: K, spf: spf, direct: direct, ex: ex, primes: primes, O: O, A: primes.length, cao: cao, caoOk: ok && Osum === O, conserv: K === O + primes.length };
+    var O_tc  = cao.reduce(function (s, r) { return s + r.tc; }, 0);
+    var O_mob = cao.reduce(function (s, r) { return s + r.mob; }, 0);
+    var A = primes.length, A_rec = K - O_tc;
+    return {
+      a: a, b: b, lo: lo, hi: hi, K: K,
+      spf: spf, direct: direct, ex: ex, primes: primes,
+      O: O, O_tc: O_tc, O_mob: O_mob, A: A, A_rec: A_rec,
+      cao: cao,
+      caoOk: ok && O_tc === O && O_mob === O,
+      conserv: (K === O + A) && (A_rec === A)
+    };
   }
 
   /* ---------- estado ---------- */
@@ -856,6 +840,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var sec = document.createElement('section'); sec.id = 'view-lab'; sec.className = 'hidden';
     sec.innerHTML = '<div class="panel">' +
       '<h2 id="lab-title"></h2><p class="note" id="lab-sub"></p>' +
+      '<p class="lab-note" id="lab-note"></p>' +
       '<div class="lab-ctrl">' +
       '<div class="lab-field"><label for="lab-a"><span id="lab-la"></span></label><input type="range" id="lab-a" min="2" max="' + AMAX + '" step="1"><div class="lab-out" id="lab-ao"></div></div>' +
       '<div class="lab-field"><label for="lab-b"><span id="lab-lb"></span></label><input type="range" id="lab-b" min="3" max="' + BMAX + '" step="1"><div class="lab-out" id="lab-bo"></div></div>' +
@@ -871,7 +856,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       '<div class="lab-sec"><h3 id="lab-maph"></h3><div class="lab-mapwrap" id="lab-wrap"><canvas id="lab-map"></canvas></div><div class="lab-tip" id="lab-tip"></div></div>' +
       '<details id="lab-caod"><summary id="lab-caos"></summary><div id="lab-caob"></div></details>' +
       '<details id="lab-pld"><summary id="lab-pls"></summary><div class="lab-row"><button type="button" class="btn secondary mini" id="lab-plc"></button></div><div class="lab-plist" id="lab-plist"></div></details>' +
-      '<details id="lab-thd"><summary id="lab-ths"></summary><pre class="lab-theory" id="lab-th"></pre></details>' +
+      '<details id="lab-thd"><summary id="lab-ths"></summary><div class="lab-th" id="lab-th"></div></details>' +
       '</div>';
     about.parentNode.insertBefore(sec, about.nextSibling);
     wire();
@@ -885,10 +870,26 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     $('lab-reset').addEventListener('click', function () { S.a = DEF.a; S.b = DEF.b; S.unit = false; S.sel = null; render(); });
     $('lab-all').addEventListener('click', function () { S.sel = null; render(); });
     $('lab-plc').addEventListener('click', function () { cp((S.R ? S.R.primes : []).join(', '), this); });
+    $('lab-thd').addEventListener('toggle', function () { if (this.open) typeset(); });
     var cv = $('lab-map');
     cv.addEventListener('pointermove', function (e) { if (e.pointerType !== 'touch') tip(hit(e)); });
     cv.addEventListener('click', function (e) { var i = hit(e); if (i < 0) return; tip(i); var g = groupOf(S.R.lo + i); S.sel = S.sel === g ? null : g; render(true); });
     window.addEventListener('resize', function () { if (!$('view-lab').classList.contains('hidden')) drawMap(); });
+  }
+
+  function typeset() {
+    var el = $('lab-th'); if (!el) return;
+    if (window.renderMathInElement) {
+      try {
+        window.renderMathInElement(el, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\(', right: '\\)', display: false }
+          ],
+          throwOnError: false
+        });
+      } catch (e) {}
+    }
   }
 
   function cp(text, btn) {
@@ -901,11 +902,15 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   function texts() {
     var t = T();
     $('tab-lab').textContent = t.tab; $('lab-title').textContent = t.title; $('lab-sub').textContent = t.sub;
+    $('lab-note').innerHTML = t.nota;
     $('lab-la').textContent = t.la; $('lab-lb').textContent = t.lb; $('lab-unitl').textContent = t.unit;
     $('lab-reset').textContent = t.reset; $('lab-exl').textContent = t.examples; $('lab-idh').textContent = t.ident;
     $('lab-famh').textContent = t.fam; $('lab-famn').textContent = t.famHint; $('lab-all').textContent = t.all;
     $('lab-maph').textContent = t.map; $('lab-caos').textContent = t.cao; $('lab-pls').textContent = t.plist;
-    $('lab-plc').textContent = t.copy; $('lab-ths').textContent = t.theory; $('lab-th').textContent = t.th;
+    $('lab-plc').textContent = t.copy; $('lab-ths').textContent = t.theory;
+    var th = $('lab-th');
+    if (th.dataset.lang !== (lang || 'es')) { th.innerHTML = t.th; th.dataset.lang = (lang || 'es'); }
+    if ($('lab-thd').open) typeset();
     var pre = $('lab-pre'); pre.innerHTML = '';
     PRESETS.forEach(function (p) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'btn secondary mini'; b.style.margin = '2px';
@@ -969,11 +974,12 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     $('lab-kpi').innerHTML = [[t.interval, '[' + R.lo + ', ' + R.hi + ')'], [t.kCap, R.K], [t.kComp, R.O], [t.kPrim, R.A], [t.kSat, 'σ = ' + sat]]
       .map(function (k) { return '<div class="ui3-card"><div class="ui3-k">' + k[0] + '</div><div class="ui3-v small">' + k[1] + '</div></div>'; }).join('');
     var ok = R.conserv && R.caoOk, id = $('lab-ident'); id.className = 'lab-ident' + (ok ? '' : ' bad');
-    var l1 = b + '² − ' + a + '² = ' + R.hi + ' − ' + R.lo + ' = ' + R.K + ' = (' + (b - a) + ')(' + (b + a) + ')';
+    var l1 = b + '² − ' + a + '² = ' + R.hi + ' − ' + R.lo + ' = ' + R.K + ' = (' + (b - a) + ')(' + (b + a) + ')';  
     var l2 = R.K + ' = ' + R.O + ' + ' + R.A + '   (' + t.kComp.toLowerCase() + ' + ' + t.primes.toLowerCase() + ')   ' + (R.conserv ? '✓' : '✗');
+    var l2b = 'T-CCA · A = K − O = ' + R.K + ' − ' + R.O_tc + ' = ' + R.A_rec + '   ' + (R.A_rec === R.A ? '✓' : '✗');
     var l3 = 'T-CAO: ' + (R.caoOk ? '✓ ' + t.caoOk : '✗ ' + t.caoBad);
     var l4 = b === a + 1 ? '<br>' + t.caoExact + ' = ' + R.A + (R.A >= 1 ? ' ✓' : ' ✗') : '';
-    id.innerHTML = l1 + '<br>' + l2 + '<br>' + l3 + l4;
+    id.innerHTML = l1 + '<br>' + l2 + '<br>' + l2b + '<br>' + l3 + l4;
     // barras
     var fams = famList(), max = 1; fams.forEach(function (q) { max = Math.max(max, R.direct[q]); }); max = Math.max(max, R.A);
     var rows = fams.map(function (q, k) { return bar(q, k, R.direct[q], max); });
@@ -987,7 +993,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     drawMap(); tip(-1);
     // comprobación T-CAO
     var h = '<div class="lab-caoh">' + t.cols.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</div>';
-    h += R.cao.map(function (r) { return '<div class="lab-caor"><span>' + r.q + '</span><span>' + (r.U >= r.L ? r.L + '–' + r.U : '∅') + '</span><span>' + r.mob + '</span><span>' + r.dir + '</span><span class="' + (r.ok ? 'okc' : 'koc') + '">' + (r.ok ? '✓' : '✗') + '</span></div>'; }).join('');
+    h += R.cao.map(function (r) { return '<div class="lab-caor"><span>' + r.q + '</span><span>' + (r.U >= r.L ? r.L + '–' + r.U : '∅') + '</span><span>' + r.tc + '</span><span>' + r.mob + '</span><span>' + r.dir + '</span><span class="' + (r.ok ? 'okc' : 'koc') + '">' + (r.ok ? '✓' : '✗') + '</span></div>'; }).join('');
     $('lab-caob').innerHTML = h;
     $('lab-pls').textContent = t.plist + ' (' + R.A + ')';
     $('lab-plist').textContent = R.primes.join(', ');
