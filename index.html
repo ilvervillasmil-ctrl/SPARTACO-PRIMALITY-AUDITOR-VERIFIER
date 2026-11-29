@@ -386,6 +386,16 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   var BASE = new URL('.', location.href).href;
   var FILES = ['modules/auditor/auditor_descarte.py', 'modules/interfaz/interfaz_3_AUDITOR.py'];
   var CERTS = [
+    "OM337_prime_10000bits_0fc17e2173b3cf91.json",
+    "OM337_prime_10000bits_18bead429a9bbc07.json",
+    "OM337_prime_10000bits_fc5c9d55b37264ea.json",
+    "OM337_prime_10000bits_0ea3bf6eebd62e0a.json",
+    "OM337_prime_10000bits_4ec08fe55c04952c.json",
+    "OM337_prime_10000bits_3b84608828a7e94c.json",
+    "OM337_prime_10000bits_1a33a37f7f11ec7e.json",
+    "OM337_prime_10000bits_650514d264ffd8f3.json",
+    "OM337_prime_10000bits_c5bd1c3fbb1cf4a0.json",
+    "OM337_prime_10000bits_01bcf546366c2379.json",
     "OM337_prime_10000bits_399a96862684bd48.json",
     "OM337_prime_1024bits_9d4faafa2400d5c2.json",
     "OM337_prime_12000bits_0fd3df27aad1050f.json",
@@ -606,7 +616,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       cof: 'Cofactores', onlyPrimes: 'Los primos son los enteros del intervalo que ninguna familia ocupa.',
       terms: 'términos', legendre: 'Comprobación numérica para este a (no demuestra la conjetura de Legendre): primos entre a² y (a+1)²',
       cols: ['q', 'L–U', 'Möbius', 'Directo', '✓'],
-      th: 'Capacidad:  K(a,b) = b² − a² = (b − a)(b + a)\n\nT-PART (menor factor primo):  D(q) = { m ∈ [a², b²) : spf(m) = q }\nT-CUADRADO:  m = q·k  con  k ≥ q  (todo compuesto de la familia q es ≥ q²)\n\nCarril de la familia q (cotas de los cofactores):\n  L_q = máx( q, ⌈a²/q⌉ )      U_q = ⌊(b² − 1)/q⌋\n  W_q = ∏ r  (r primo, r < q)      W_2 = 1\n\nT-CAO (propuesta):\n  O_q = Σ_{d | W_q} μ(d) · ( ⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋ )\n\nT-CCA (propuesta):\n  O = Σ_{q < b} O_q      A = |primos en [a², b²)|\n  K = O + A      σ = O / K\n\nNota: T-PART de tu tratado trata los compuestos impares; aquí la familia q = 2 agrupa los pares para particionar todo el intervalo.'
+      th: 'Capacidad:  K(a,b) = b² − a² = (b − a)(b + a)\n\nT-PART (menor factor primo):  D(q) = { m ∈ [a², b²) : spf(m) = q }\nT-CUADRADO:  m = q·k  con  k ≥ q  (todo compuesto de la familia q es ≥ q²)\n\nCarril de la familia q (cotas de los cofactores):\n  L_q = máx( q, ⌈a²/q⌉ )      U_q = ⌊(b² − 1)/q⌋\n  W_q = ∏ r  (r primo, r < q)      W_2 = 1\n\nT-CAO (propuesta):\n  O_q = Σ_{d | W_q} μ(d) · ( ⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋ )\n\nT-CCA (propuesta):\n  O = Σ_{q < b} O_q      A = |primos en [a², b²)|\n  K = O + A      σ = O / K\n\nNota: T-PART  tratado trata los compuestos impares; aquí la familia q = 2 agrupa los pares para particionar todo el intervalo.'
     },
     en: {
       tab: 'Laboratory', title: 'Laboratory · arithmetic occupancy',
@@ -622,7 +632,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       cof: 'Cofactors', onlyPrimes: 'Primes are the integers of the interval that no family occupies.',
       terms: 'terms', legendre: 'Numeric check for this a (it does not prove Legendre’s conjecture): primes between a² and (a+1)²',
       cols: ['q', 'L–U', 'Möbius', 'Direct', '✓'],
-      th: 'Capacity:  K(a,b) = b² − a² = (b − a)(b + a)\n\nT-PART (smallest prime factor):  D(q) = { m ∈ [a², b²) : spf(m) = q }\nT-CUADRADO:  m = q·k  with  k ≥ q  (every composite of family q is ≥ q²)\n\nLane of family q (cofactor bounds):\n  L_q = max( q, ⌈a²/q⌉ )      U_q = ⌊(b² − 1)/q⌋\n  W_q = ∏ r  (r prime, r < q)      W_2 = 1\n\nT-CAO (proposal):\n  O_q = Σ_{d | W_q} μ(d) · ( ⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋ )\n\nT-CCA (proposal):\n  O = Σ_{q < b} O_q      A = |primes in [a², b²)|\n  K = O + A      σ = O / K\n\nNote: T-PART in your treatise covers odd composites; here family q = 2 groups the even numbers so the whole interval is partitioned.'
+      th: 'Capacity:  K(a,b) = b² − a² = (b − a)(b + a)\n\nT-PART (smallest prime factor):  D(q) = { m ∈ [a², b²) : spf(m) = q }\nT-CUADRADO:  m = q·k  with  k ≥ q  (every composite of family q is ≥ q²)\n\nLane of family q (cofactor bounds):\n  L_q = max( q, ⌈a²/q⌉ )      U_q = ⌊(b² − 1)/q⌋\n  W_q = ∏ r  (r prime, r < q)      W_2 = 1\n\nT-CAO (proposal):\n  O_q = Σ_{d | W_q} μ(d) · ( ⌊U_q/d⌋ − ⌊(L_q − 1)/d⌋ )\n\nT-CCA (proposal):\n  O = Σ_{q < b} O_q      A = |primes in [a², b²)|\n  K = O + A      σ = O / K\n\nNote: T-PART in treatise covers odd composites; here family q = 2 groups the even numbers so the whole interval is partitioned.'
     }
   };
   function T() { var l = 'es'; try { l = lang; } catch (e) {} return I18N[l === 'en' ? 'en' : 'es']; }
