@@ -96,14 +96,41 @@ Enter an integer and, optionally, provide evidence such as a candidate factor, m
 
 ## What is included
 
-|Component                               |Role                                                                                                 |
-|----------------------------------------|-----------------------------------------------------------------------------------------------------|
-|`modules/auditor/auditor_descarte.py`   |Independent mathematical auditor and TANA certificate verifier                                       |
-|`modules/interfaz/interfaz_3_AUDITOR.py`|Desktop interface for integer auditing, JSON verification, verdicts, and certificate-chain inspection|
-|`modules/auditor/docs/TANA.md`          |Mathematical description of the certification framework                                              |
-|`modules/certificates/`                 |90 supplied JSON certificates, including the 50,381-bit example                                      |
+The repository provides an integrated public environment for independent mathematical auditing, deterministic primality verification, and interactive arithmetic experimentation.
 
-The auditor provides six evidence channels: **FACTOR · MODULO · PINZA · TD · RESTO · TANA**\. Each has a defined role; the certificate channel is responsible for deterministic primality certification through a verified proof chain\.
+### Core components
+
+| Component | Repository Path | Functional Responsibility |
+|:----------|:----------------|:--------------------------|
+| **Mathematical Auditor & Verifier** | [`auditor_descarte.py`](modules/auditor/auditor_descarte.py) | Independent mathematical auditing, arithmetic evidence evaluation, and deterministic TANA certificate verification. |
+| **Desktop Application** | [`interfaz_3_AUDITOR.py`](modules/interfaz/interfaz_3_AUDITOR.py) | Interactive integer auditing, JSON certificate verification, mathematical verdicts, and recursive certificate-chain inspection. |
+| **Arithmetic Occupancy Laboratory** | [`index.html`](index.html) | Interactive exploration of quadratic intervals, arithmetic families, composite occupancy, exact prime counting, and mathematical cross-verification. |
+| **TANA Mathematical Framework** | [`TANA.md`](modules/auditor/docs/TANA.md) | Mathematical foundations, certification principles, and formal description of the verification framework. |
+| **Certificate Repository** | [`certificates/`](modules/certificates/) | Collection of 90 supplied JSON mathematical certificates, including the 50,381-bit primality certificate. |
+| **Application Launcher** | [`rum.py`](rum.py) | Official entry point for launching the desktop application. |
+| **Integrity Manifest** | [`SHA256SUMS`](SHA256SUMS) | SHA-256 integrity verification of the files recorded in the distribution manifest. |
+
+### Mathematical evidence architecture
+
+The SPARTACO auditor integrates six complementary mathematical evidence channels:
+
+**FACTOR · MODULO · PINZA · TD · RESTO · TANA**
+
+Each channel has a defined mathematical responsibility within the auditing architecture.
+
+The TANA certificate channel provides deterministic primality certification through a successfully verified mathematical proof chain.
+
+### Interactive mathematical experimentation
+
+The Arithmetic Occupancy Laboratory complements the auditing and certification environment by providing interactive access to arithmetic partitioning, quadratic boundaries, Möbius inclusion-exclusion, smallest prime factor classification, occupancy cross-verification, and arithmetic capacity conservation.
+
+Together, these components establish three complementary public capabilities:
+
+- **Mathematical Auditing** — Independent evaluation of arithmetic evidence.
+- **Deterministic Verification** — Reproducible validation of compatible mathematical certificates.
+- **Experimental Mathematics** — Interactive exploration and cross-verification of arithmetic structures.
+
+All three capabilities operate independently of the proprietary UIS–OMEGA computational engine, preserving the separation between mathematical production, public verification, and intellectual property.
 
 ## Run the verifier locally
 
