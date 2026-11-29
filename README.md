@@ -259,6 +259,40 @@ This project is intended for mathematical researchers, software engineers, crypt
 
 A certified prime is a mathematical result\. It is **not automatically a secure cryptographic key**, and the verifier is not a replacement for a security\-reviewed key\-generation system\.
 
+
+## Software & Component Versioning
+
+SPARTACO / OM337 implements an independent, modular versioning architecture in which the global software distribution, individual computational components, mathematical verification contracts, and licensing instruments maintain distinct version identities.
+
+### Official Version Registry
+
+| Versioned Entity | Current Version | Scope |
+|:-----------------|:---------------:|:------|
+| **SPARTACO Primality Auditor & Verifier** | `v1.0.0` | Global public software distribution |
+| **Mathematical Auditor Engine** | `v0.9.3` | Independent mathematical auditing and certificate verification engine |
+| **Application Bootstrap** | `v1.0.0` | Desktop application initialization and execution |
+| **Mathematical Verification Contract** | `VPSI-CONTRACT-1.0` | Mathematical verification requirements and contractual semantics |
+| **Community License** | `v1.0` | Legal framework governing public distribution and authorized use |
+
+### Versioning Principles
+
+The global software version identifies the complete integrated distribution. It does not replace, override, or imply numerical equivalence with the individual versions of its constituent components.
+
+Each versioned entity maintains its own functional responsibility, technical identity, and independent development lifecycle.
+
+The versioning architecture is governed by the following principles:
+
+- **Version Independence:** individual components evolve according to their own technical and functional requirements.
+- **Functional Autonomy:** each component retains its defined responsibilities within the integrated software architecture.
+- **Explicit Compatibility:** integration is governed by functional and contractual compatibility rather than numerical version equivalence.
+- **Technical Traceability:** component versions preserve their individual development and modification history.
+- **Mathematical Reproducibility:** verification environments can be identified through their specific component and contract versions.
+- **Distribution Integrity:** each official software release identifies a specific integrated configuration of its constituent components.
+
+A new global software release does not necessarily require modifications to every internal component. Likewise, an internal component may evolve independently before its incorporation into a subsequent official distribution.
+
+**Version independence does not imply functional isolation. Integration is established through compatibility, not numerical equivalence.**
+
 ## Project information
 
 **Auditor:** v0\.9\.3
