@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SPARTACO / OM337 — Auditor</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <link rel="icon" href="data:,">
 <style>
 /* ===============================================================
@@ -625,6 +628,20 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   #view-lab .lab-bar{grid-template-columns:12px 52px minmax(0,1fr) 8.2em;gap:6px;padding:7px 8px}
   #view-lab .lab-caoh,#view-lab .lab-caor{grid-template-columns:2.6em minmax(0,1fr) 3.6em 3.6em 1.4em;font-size:11px;gap:4px}
   #view-lab .lab-ident{font-size:13px}
+  #view-lab .lab-eq, 
+  #view-lab .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 6px 0;
+}
+#view-lab .lab-eq { margin: 8px 0; text-align: center; }
+#view-lab .katex { font-size: 1.05em; }
+@media (max-width: 700px) {
+  #view-lab .lab-eq, #view-lab .katex-display { font-size: 0.92em; }
+  #view-lab .katex { font-size: 0.95em; }
+}
 }
 </style>
 <script id="laboratorio-js">
@@ -884,6 +901,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         window.renderMathInElement(el, {
           delimiters: [
             { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
             { left: '\\(', right: '\\)', display: false }
           ],
           throwOnError: false
