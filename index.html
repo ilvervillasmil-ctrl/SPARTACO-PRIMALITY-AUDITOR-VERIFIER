@@ -1007,11 +1007,42 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
   function sel() {
     var R = S.R, t = T(), el = $('lab-sel'), g = S.sel;
-    if (g === null) { el.style.display = 'none'; return; }
+
+    if (g === null) {
+      el.style.display = 'none';
+      return;
+    }
+
     el.style.display = 'block';
-    if (g === 'P') { el.innerHTML = '<b>' + t.primes + ':</b> ' + R.A + '. ' + t.onlyPrimes + ' A = ' + R.hi + ' − ' + R.lo + ' − ' + R.O + ' = ' + R.A; return; }
-    var r = R.cao.filter(function (x) { return x.q === g; })[0], q2 = g * g, ex = (R.ex[g] || []).map(function (m) { return g + '·' + (m / g) + ' = ' + m; }).join(', ');
-    el.innerHTML = '<b>q = ' + g + '</b> · O<sub>q</sub> = ' + R.direct[g] + ' · ' + t.cof + ' k ∈ [' + r.L + ', ' + r.U + '] · ' + r.terms + ' ' + t.terms + ' (Möbius) · ' + t.birth + ' = ' + q2 + ' (' + (q2 >= R.lo && q2 < R.hi ? t.inI : t.notInI) + ')' +
+
+    if (g === 'P') {
+      el.innerHTML = '<b>' + t.primes + ':</b> ' + R.A + '. ' +
+        t.onlyPrimes + ' A = ' + R.hi + ' − ' + R.lo +
+        ' − ' + R.O + ' = ' + R.A;
+      return;
+    }
+
+    var r = R.cao.filter(function (x) {
+      return x.q === g;
+    })[0];
+
+    var q2 = g * g;
+
+    var ex = (R.ex[g] || []).map(function (m) {
+      return g + '·' + (m / g) + ' = ' + m;
+    }).join(', ');
+
+    var Wq_txt = r.wprimes.length ? r.wprimes.join('·') : '1';
+
+    el.innerHTML = '<b>q = ' + g + '</b> · O<sub>q</sub> = ' +
+      r.tc + ' (T-CUADRADO) = ' +
+      r.mob + ' (Möbius, ' + r.terms + ' ' + t.terms + ') = ' +
+      r.dir + ' (SPF) · ' +
+      'W_q = ' + Wq_txt + ' · ' +
+      t.cof + ' k ∈ [' + r.L + ', ' + r.U + '] · ' +
+      'gcd(k, W_q) = 1 · ' +
+      t.birth + ' = ' + q2 + ' (' +
+      (q2 >= R.lo && q2 < R.hi ? t.inI : t.notInI) + ')' +
       (ex ? '<br><b>' + t.members + ':</b> ' + ex : '');
   }
 
