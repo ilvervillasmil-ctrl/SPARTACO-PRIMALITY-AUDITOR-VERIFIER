@@ -72,7 +72,7 @@ Primality is a mathematical property, not a label assigned by software\. A deter
 
 **SPARTACO / OM337** provides an independent primality\-certificate verifier and mathematical evidence auditor\. It is designed to validate compatible certificates **regardless of which system generated the prime or constructed its proof**\.
 
-The repository also includes **40 JSON certificate files** produced within the SPARTACO SECURITY / OMEGA337 technology line, spanning multiple integer sizes and including a **50,381\-bit** example\. These certificates give users immediately available material for exploring and reproducing the verification process offline\.
+The repository also includes **90 JSON certificate files** produced within the SPARTACO SECURITY / OMEGA337 technology line, spanning multiple integer sizes and including a **50,381\-bit** example\. These certificates give users immediately available material for exploring and reproducing the verification process offline\.
 
 **The discovery engine and the independent verifier are separate components\.**
 
