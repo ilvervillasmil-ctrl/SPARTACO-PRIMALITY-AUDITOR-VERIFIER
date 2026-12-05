@@ -1088,9 +1088,9 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       '<div class="lab-sec"><h3 id="lab-famh"></h3><p class="note" id="lab-famn" style="margin:0 0 6px"></p>' +
       '<div class="lab-row" style="margin:0 0 6px"><button type="button" class="btn secondary mini" id="lab-all"></button></div>' +
       '<div class="lab-bars" id="lab-bars"></div><div class="lab-sel" id="lab-sel"></div></div>' +
-      '<div class="lab-sec"><h3 id="lab-maph"></h3><div class="lab-mapwrap" id="lab-wrap"><canvas id="lab-map"></canvas></div><div class="lab-row"><button type="button" id="lab-prev">◀</button><span id="lab-page"></span><button type="button" id="lab-next">▶</button></div><div class="lab-tip" id="lab-tip"></div></div>' +
+      '<div class="lab-sec"><h3 id="lab-maph"></h3><div class="lab-row"><label>Zoom <input id="lab-zoom" type="range" min="6" max="96" value="22"><span id="lab-zoom-out"></span></label><label>Altura / Height <input id="lab-height" type="range" min="300" max="1200" step="100" value="600"></label></div><div class="lab-mapwrap" id="lab-wrap"><canvas id="lab-map"></canvas></div><div class="lab-row"><button type="button" id="lab-prev">◀</button><span id="lab-page"></span><button type="button" id="lab-next">▶</button></div><div class="lab-tip" id="lab-tip"></div></div>' +
       '<details id="lab-caod"><summary id="lab-caos"></summary><div id="lab-caob"></div></details>' +
-      '<details id="lab-pld"><summary id="lab-pls"></summary><div class="lab-row"><button type="button" class="btn secondary mini" id="lab-plc"></button></div><div class="lab-plist" id="lab-plist"></div></details>' +
+      '<details id="lab-pld"><summary id="lab-pls"></summary><div class="lab-row"><button type="button" class="btn secondary mini" id="lab-plc"></button></div><div class="lab-row"><button id="lab-pr-prev">◀</button><span id="lab-pr-page"></span><button id="lab-pr-next">▶</button><button id="lab-pr-export">Exportar todos / Export all</button></div><div class="lab-plist" id="lab-plist"></div></details>' +
       '<details id="lab-thd"><summary id="lab-ths"></summary><div class="lab-th" id="lab-th"></div></details>' +
       '</div></div>';
     about.parentNode.insertBefore(sec, about.nextSibling);
@@ -1099,6 +1099,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
 
   function wire() {
+    ['lab-zoom','lab-height'].forEach(function(id){ $(id).oninput=function(){if(S.R){if(selectedNumber!==null)pageOffset=selectedNumber-S.R.lo;drawMap();tip(selectedNumber===null?-1:selectedNumber-S.R.lo-pageOffset);}}; });
     $('lab-cancel').onclick = function(){ stopLab(); $('lab-status').textContent = 'Cancelado / Cancelled'; };
     $('lab-prev').onclick = function(){ pageOffset = Math.max(0,pageOffset-(geo ? geo.n : 1)); drawMap(); tip(-1); };
     $('lab-next').onclick = function(){ if(geo && S.R && pageOffset+geo.n<S.R.K){pageOffset+=geo.n; drawMap(); tip(-1);} };
@@ -1132,12 +1133,15 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       S.a = DEF_M[S.m].a; S.b = DEF_M[S.m].b; S.unit = false; S.sel = null; render();
     });
     $('lab-all').addEventListener('click', function () { S.sel = null; render(); });
-    $('lab-plc').addEventListener('click', function () { cp((S.R ? S.R.primes.slice(0,1000) : []).join(', '), this); });
+    $('lab-plc').addEventListener('click', function () { cp((S.R ? S.R.primes.slice(primeOffset,primeOffset+1000) : []).join(', '), this); });
+    $('lab-pr-prev').onclick=function(){primeOffset=Math.max(0,primeOffset-1000);primePage();};
+    $('lab-pr-next').onclick=function(){if(S.R&&primeOffset+1000<S.R.A){primeOffset+=1000;primePage();}};
+    $('lab-pr-export').onclick=function(){if(!S.R)return;var parts=[];for(var i=0;i<S.R.primes.length;i+=1000)parts.push(S.R.primes.slice(i,i+1000).join('\n')+'\n');var u=URL.createObjectURL(new Blob(parts,{type:'text/plain'}));var a=document.createElement('a');a.href=u;a.download='SPARTACO_primes.txt';a.click();setTimeout(function(){URL.revokeObjectURL(u);},1000);};
     $('lab-thd').addEventListener('toggle', function () { if (this.open) typeset(); });
     var cv = $('lab-map');
-    cv.addEventListener('pointermove', function (e) { if (e.pointerType !== 'touch') tip(hit(e)); });
+    cv.addEventListener('pointermove', function (e) { if (e.pointerType !== 'touch' && selectedNumber === null) tip(hit(e)); });
     cv.addEventListener('click', function (e) {
-      var i = hit(e); if (i < 0) return; tip(i);
+      var i = hit(e); if (i < 0) return; selectedNumber = S.R.lo + pageOffset + i;
       var g = groupOf(S.R.lo + pageOffset + i); S.sel = S.sel === g ? null : g; render(true);
     });
     window.addEventListener('resize', function () { if (!$('view-lab').classList.contains('hidden')) drawMap(); });
@@ -1215,11 +1219,12 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
 
   /* ---------- mapa ---------- */
-  var geo = null, pageOffset = 0;
+  var geo = null, pageOffset = 0, selectedNumber = null, primeOffset = 0;
   function drawMap() {
     var R = S.R, cv = $('lab-map'), wrap = $('lab-wrap'); if (!R) return;
     var W = wrap.clientWidth; if (!W) return;
-    var s = 6, cols = Math.max(1,Math.floor(W/s)), maxH = W < 520 ? 300 : 380;
+    var s = Number($('lab-zoom').value), cols = Math.max(1,Math.floor(W/s)), maxH = Math.max(s,Number($('lab-height').value));
+    $('lab-zoom-out').textContent = s+' px';
     var n = Math.min(R.K-pageOffset,cols*Math.floor(maxH/s)), rows = Math.ceil(n/cols);
     var dpr = Math.min(2,window.devicePixelRatio || 1), H = rows*s;
     cv.style.width = W+'px'; cv.style.height = H+'px'; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
@@ -1248,7 +1253,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var i = rw * geo.cols + c; return i < geo.n ? i : -1;
   }
   function tip(i) {
-    var t = T(), el = $('lab-tip'); if (i < 0) { el.textContent = t.tip; return; }
+    var t = T(), el = $('lab-tip'); if (i < 0 || !geo || i >= geo.n) { el.textContent = selectedNumber === null ? t.tip : String(selectedNumber); return; }
     var m = S.R.lo + pageOffset + i, q = S.R.spf[m];
     el.textContent = q === m ? m + ' · ' + t.isPrime : m + ' = ' + factorStr(m) + ' · spf = ' + q + ' · ' + t.fam1 + ' q = ' + q;
   }
@@ -1264,7 +1269,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     if(skipCompute){if(S.R) paint();return;}
     stopLab(); var epoch=labEpoch;
     var lim=LIMITS[S.m]; S.b=Math.min(lim.BMAX,Math.max(S.a+1,S.b));
-    S.R=null; geo=null; pageOffset=0;
+    S.R=null; geo=null; pageOffset=0; selectedNumber=null; primeOffset=0;
     $('lab-results').style.display='none'; $('lab-cancel').disabled=false;
     $('lab-a').value=S.a; $('lab-b').value=S.b; $('lab-unit').checked=S.unit; applyLimits();
     $('lab-ao').textContent='a = '+S.a; $('lab-bo').textContent='b = '+S.b;
@@ -1333,7 +1338,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     });
     $('lab-all').parentNode.style.display = S.sel === null ? 'none' : 'flex';
     sel();
-    drawMap(); tip(-1);
+    drawMap(); tip(selectedNumber === null ? -1 : selectedNumber - R.lo - pageOffset);
 
     var h = '<div class="lab-caoh">' + t.cols.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</div>';
     h += R.cao.map(function (r) {
@@ -1348,10 +1353,11 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     }).join('');
     $('lab-caob').innerHTML = h;
 
-    $('lab-pls').textContent = t.plist + ' (' + R.A + ') · vista/copia / view/copy ≤ 1000';
-    $('lab-plist').textContent = R.primes.slice(0,1000).join(', ') + (R.A>1000 ? ' … (1000 / '+R.A+')' : '');
+    $('lab-pls').textContent = t.plist + ' (' + R.A + ')';
+    primePage();
   }
 
+  function primePage(){var R=S.R;if(!R)return;var end=Math.min(R.A,primeOffset+1000);$('lab-plist').textContent=R.primes.slice(primeOffset,end).join(', ');$('lab-pr-page').textContent=(R.A?primeOffset+1:0)+'–'+end+' / '+R.A;$('lab-pr-prev').disabled=primeOffset===0;$('lab-pr-next').disabled=end>=R.A;}
   function bar(g, k, n, max) {
     var t = T(), R = S.R, pct = (n / R.K * 100).toFixed(1), c = g === 'P' ? color('P') : color(g, k);
     return '<button type="button" class="lab-bar" data-g="' + g + '" aria-pressed="' + (S.sel === g) + '">' +
@@ -1454,7 +1460,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 <h1>SPARTACO <span class="mono">/ OM337</span></h1>
 <p class="subtitle" data-i18n="subtitle"></p>
 </div>
-<span class="pill pill-ok">OFFLINE · v0.9.4</span>
+<span class="pill pill-ok">OFFLINE · v0.9.5</span>
 </div>
 <nav id="user-hbar" class="hbar">
 <button id="tab-audit" class="active" onclick="showTab('audit')" data-i18n="auditTab"></button>
