@@ -970,7 +970,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   function T() { var l = 'es'; try { l = lang; } catch (e) {} return I18N[l === 'en' ? 'en' : 'es']; }
   function $(id) { return document.getElementById(id); }
   function ipow(base, exp) { var r = 1; for (var i = 0; i < exp; i++) r *= base; return r; }
-  function fmt(n) { try { return Number(n).toLocaleString('es-ES'); } catch (e) { return String(n); } }
+  function fmt(n) { try { return n.toLocaleString('es-ES'); } catch (e) { return String(n); } }
 
   /* ---------- núcleo aritmético exacto ---------- */
   function compute(a, b, m) {
@@ -1009,19 +1009,24 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       var wprimes = pr.slice(0, idx);
 
       var tc = 0;
-      if (Uq >= Lq) {
-        for (var k = Lq; k <= Uq; k++) {
-          var okk = true;
-          for (var pi = 0; pi < wprimes.length; pi++) { if (k % wprimes[pi] === 0) { okk = false; break; } }
-          if (okk) tc++;
+      var BLOCK = 65536;
+      for (var start = Lq; start <= Uq;) {
+        var length = Math.min(BLOCK, Uq - start + 1);
+        var end = start + length - 1;
+        var occupied = new Uint8Array(length);
+        for (var pi = 0; pi < idx; pi++) {
+          var p = pr[pi];
+          for (var k = Math.ceil(start / p) * p; k <= end; k += p) occupied[k - start] = 1;
         }
+        for (var j = 0; j < length; j++) if (!occupied[j]) tc++;
+        start = end + 1;
       }
 
       var mob = 0, terms = 0;
       if (Uq >= Lq) {
         (function rec(kk, d, mu) {
           mob += mu * (Math.floor(Uq / d) - Math.floor((Lq - 1) / d)); terms++;
-          for (var z = kk; z < idx; z++) { var nd = d * pr[z]; if (nd > Uq) break; rec(z + 1, nd, -mu); }
+          for (var z = kk; z < idx; z++) { if (pr[z] > Math.floor(Uq / d)) break; rec(z + 1, d * pr[z], -mu); }
         })(0, 1, 1);
       }
 
@@ -1029,8 +1034,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       var good = (tc === dv) && (mob === dv);
       if (!good) allOk = false;
 
-      var maxOmBound = 0, pp = 1;
-      while (pp * q < hi) { pp *= q; maxOmBound++; if (maxOmBound > 60) break; }
+      var maxOmBound = 0, pp = 1n, Q = BigInt(q), H = BigInt(hi);
+      while (pp <= (H - 1n) / Q) { pp *= Q; maxOmBound++; }
 
       cao.push({
         q: q, L: Lq, U: Uq, tc: tc, mob: mob, dir: dv, terms: terms, ok: good,
