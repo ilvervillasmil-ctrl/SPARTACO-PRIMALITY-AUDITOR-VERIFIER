@@ -1006,7 +1006,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     pr.forEach(function (q, idx) {
       var Lq = Math.max(q, Math.ceil(lo / q));
       var Uq = Math.floor((hi - 1) / q);
-      var wprimes = pr.slice(0, idx);
+
 
       var tc = 0;
       var BLOCK = 65536;
@@ -1039,7 +1039,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 
       cao.push({
         q: q, L: Lq, U: Uq, tc: tc, mob: mob, dir: dv, terms: terms, ok: good,
-        wprimes: wprimes, maxOmBound: maxOmBound, omActual: omegaCount[q] || null
+        maxOmBound: maxOmBound, omActual: omegaCount[q] || null
       });
     });
 
@@ -1083,22 +1083,26 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       '<div class="lab-row"><label class="lab-chk"><input type="checkbox" id="lab-unit"><span id="lab-unitl"></span></label>' +
       '<button type="button" class="btn secondary mini" id="lab-reset"></button></div>' +
       '<div class="lab-row"><span class="note" id="lab-exl"></span><span id="lab-pre"></span></div>' +
-      '<div class="kpis4" id="lab-kpi"></div>' +
+      '<div class="lab-row"><span id="lab-status" role="status" aria-live="polite"></span><button type="button" id="lab-cancel" class="btn secondary mini">Cancelar / Cancel</button></div><div id="lab-results">' + '<div class="kpis4" id="lab-kpi"></div>' +
       '<h3 style="margin-top:12px" id="lab-idh"></h3><div class="lab-ident" id="lab-ident"></div>' +
       '<div class="lab-sec"><h3 id="lab-famh"></h3><p class="note" id="lab-famn" style="margin:0 0 6px"></p>' +
       '<div class="lab-row" style="margin:0 0 6px"><button type="button" class="btn secondary mini" id="lab-all"></button></div>' +
       '<div class="lab-bars" id="lab-bars"></div><div class="lab-sel" id="lab-sel"></div></div>' +
-      '<div class="lab-sec"><h3 id="lab-maph"></h3><div class="lab-mapwrap" id="lab-wrap"><canvas id="lab-map"></canvas></div><div class="lab-tip" id="lab-tip"></div></div>' +
+      '<div class="lab-sec"><h3 id="lab-maph"></h3><div class="lab-mapwrap" id="lab-wrap"><canvas id="lab-map"></canvas></div><div class="lab-row"><button type="button" id="lab-prev">◀</button><span id="lab-page"></span><button type="button" id="lab-next">▶</button></div><div class="lab-tip" id="lab-tip"></div></div>' +
       '<details id="lab-caod"><summary id="lab-caos"></summary><div id="lab-caob"></div></details>' +
       '<details id="lab-pld"><summary id="lab-pls"></summary><div class="lab-row"><button type="button" class="btn secondary mini" id="lab-plc"></button></div><div class="lab-plist" id="lab-plist"></div></details>' +
       '<details id="lab-thd"><summary id="lab-ths"></summary><div class="lab-th" id="lab-th"></div></details>' +
-      '</div>';
+      '</div></div>';
     about.parentNode.insertBefore(sec, about.nextSibling);
     wire();
     return true;
   }
 
   function wire() {
+    $('lab-cancel').onclick = function(){ stopLab(); $('lab-status').textContent = 'Cancelado / Cancelled'; };
+    $('lab-prev').onclick = function(){ pageOffset = Math.max(0,pageOffset-(geo ? geo.n : 1)); drawMap(); tip(-1); };
+    $('lab-next').onclick = function(){ if(geo && S.R && pageOffset+geo.n<S.R.K){pageOffset+=geo.n; drawMap(); tip(-1);} };
+
     $('lab-pow').addEventListener('click', function (e) {
       var btn = e.target.closest('button[data-m]'); if (!btn) return;
       var m = +btn.getAttribute('data-m'); if (m === S.m) return;
@@ -1128,13 +1132,13 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       S.a = DEF_M[S.m].a; S.b = DEF_M[S.m].b; S.unit = false; S.sel = null; render();
     });
     $('lab-all').addEventListener('click', function () { S.sel = null; render(); });
-    $('lab-plc').addEventListener('click', function () { cp((S.R ? S.R.primes : []).join(', '), this); });
+    $('lab-plc').addEventListener('click', function () { cp((S.R ? S.R.primes.slice(0,1000) : []).join(', '), this); });
     $('lab-thd').addEventListener('toggle', function () { if (this.open) typeset(); });
     var cv = $('lab-map');
     cv.addEventListener('pointermove', function (e) { if (e.pointerType !== 'touch') tip(hit(e)); });
     cv.addEventListener('click', function (e) {
       var i = hit(e); if (i < 0) return; tip(i);
-      var g = groupOf(S.R.lo + i); S.sel = S.sel === g ? null : g; render(true);
+      var g = groupOf(S.R.lo + pageOffset + i); S.sel = S.sel === g ? null : g; render(true);
     });
     window.addEventListener('resize', function () { if (!$('view-lab').classList.contains('hidden')) drawMap(); });
   }
@@ -1211,21 +1215,22 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
 
   /* ---------- mapa ---------- */
-  var geo = null;
+  var geo = null, pageOffset = 0;
   function drawMap() {
     var R = S.R, cv = $('lab-map'), wrap = $('lab-wrap'); if (!R) return;
     var W = wrap.clientWidth; if (!W) return;
-    var n = R.K, s, cols, rows, maxH = W < 520 ? 300 : 380;
-    for (s = 22; s >= 2; s--) { cols = Math.floor(W / s); rows = Math.ceil(n / cols); if (rows * s <= maxH) break; }
-    if (s < 2) s = 2; cols = Math.max(1, Math.floor(W / s)); rows = Math.ceil(n / cols);
-    var dpr = window.devicePixelRatio || 1, H = rows * s;
-    cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    var s = 6, cols = Math.max(1,Math.floor(W/s)), maxH = W < 520 ? 300 : 380;
+    var n = Math.min(R.K-pageOffset,cols*Math.floor(maxH/s)), rows = Math.ceil(n/cols);
+    var dpr = Math.min(2,window.devicePixelRatio || 1), H = rows*s;
+    cv.style.width = W+'px'; cv.style.height = H+'px'; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+    $('lab-page').textContent = fmt(R.lo+pageOffset)+' – '+fmt(R.lo+pageOffset+n-1)+' / '+fmt(R.K);
+    $('lab-prev').disabled = pageOffset===0; $('lab-next').disabled = pageOffset+n>=R.K;
     var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     var fams = famList(), idx = {}; fams.forEach(function (q, k) { idx[q] = k; });
     var gap = s >= 6 ? 1 : 0, digits = String(R.hi - 1).length, nums = digits * 0.56 * (s * 0.42) <= s - 3;
     if (nums) { ctx.font = Math.floor(s * 0.42) + 'px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
     for (var i = 0; i < n; i++) {
-      var m = R.lo + i, q = R.spf[m], g = q === m ? 'P' : q;
+      var m = R.lo + pageOffset + i, q = R.spf[m], g = q === m ? 'P' : q;
       var xx = (i % cols) * s, yy = Math.floor(i / cols) * s;
       ctx.globalAlpha = (S.sel === null || S.sel === g) ? 1 : 0.13;
       ctx.fillStyle = g === 'P' ? color('P') : color(g, idx[g]);
@@ -1244,16 +1249,45 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
   function tip(i) {
     var t = T(), el = $('lab-tip'); if (i < 0) { el.textContent = t.tip; return; }
-    var m = S.R.lo + i, q = S.R.spf[m];
+    var m = S.R.lo + pageOffset + i, q = S.R.spf[m];
     el.textContent = q === m ? m + ' · ' + t.isPrime : m + ' = ' + factorStr(m) + ' · spf = ' + q + ' · ' + t.fam1 + ' q = ' + q;
   }
 
   /* ---------- render ---------- */
+  var labWorker = null, labEpoch = 0, labTimer = null;
+  function stopLab(){
+    labEpoch++; clearTimeout(labTimer); labTimer=null;
+    if(labWorker){labWorker.terminate();labWorker=null;}
+    $('lab-cancel').disabled=true;
+  }
   function render(skipCompute) {
-    var lim = LIMITS[S.m];
-    S.b = Math.min(lim.BMAX, Math.max(S.a + 1, S.b));
-    if (!skipCompute) S.R = compute(S.a, S.b, S.m);
-    paint();
+    if(skipCompute){if(S.R) paint();return;}
+    stopLab(); var epoch=labEpoch;
+    var lim=LIMITS[S.m]; S.b=Math.min(lim.BMAX,Math.max(S.a+1,S.b));
+    S.R=null; geo=null; pageOffset=0;
+    $('lab-results').style.display='none'; $('lab-cancel').disabled=false;
+    $('lab-a').value=S.a; $('lab-b').value=S.b; $('lab-unit').checked=S.unit; applyLimits();
+    $('lab-ao').textContent='a = '+S.a; $('lab-bo').textContent='b = '+S.b;
+    $('lab-status').textContent='Calculando / Computing…';
+    labTimer=setTimeout(function(){
+      if(epoch!==labEpoch)return;
+      var url;
+      function fail(message){if(epoch!==labEpoch)return;stopLab();$('lab-status').textContent='Error: '+message;}
+      try {
+        var source=ipow.toString()+'\n'+compute.toString()+'\nself.onmessage=function(e){try{var d=e.data,r=compute(d.a,d.b,d.m);self.postMessage({result:r},[r.spf.buffer]);}catch(err){self.postMessage({error:String(err)});}};';
+        url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+        labWorker=new Worker(url);
+        labWorker.onerror=function(e){fail(e.message||'Worker');};
+        labWorker.onmessageerror=function(){fail('Invalid worker message');};
+        labWorker.onmessage=function(e){
+          if(epoch!==labEpoch)return;
+          if(e.data.error){fail(e.data.error);return;}
+          S.R=e.data.result; stopLab(); $('lab-results').style.display='';
+          try{paint();$('lab-status').textContent='Listo / Ready';}catch(err){$('lab-status').textContent='Error: '+err;}
+        };
+        labWorker.postMessage({a:S.a,b:S.b,m:S.m});
+      }catch(err){fail(String(err));}finally{if(url)URL.revokeObjectURL(url);}
+    },80);
   }
 
   function paint() {
@@ -1314,8 +1348,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     }).join('');
     $('lab-caob').innerHTML = h;
 
-    $('lab-pls').textContent = t.plist + ' (' + R.A + ')';
-    $('lab-plist').textContent = R.primes.join(', ');
+    $('lab-pls').textContent = t.plist + ' (' + R.A + ') · vista/copia / view/copy ≤ 1000';
+    $('lab-plist').textContent = R.primes.slice(0,1000).join(', ') + (R.A>1000 ? ' … (1000 / '+R.A+')' : '');
   }
 
   function bar(g, k, n, max) {
@@ -1338,7 +1372,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     }
     var r = R.cao.filter(function (x) { return x.q === g; })[0];
     var qm = ipow(g, 2), ex = (R.ex[g] || []).map(function (n) { return g + '·' + (n / g) + ' = ' + n; }).join(', ');
-    var Wq_txt = r.wprimes.length ? r.wprimes.join('·') : '1';
+    var wp = R.cao.filter(function(x){return x.q < g;}).map(function(x){return x.q;});
+    var Wq_txt = wp.length ? wp.join('·') : '1';
     var om = r.omActual;
     var omTxt = '';
     if (om) {
@@ -1356,7 +1391,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       (ex ? '<br><b>' + t.members + ':</b> ' + ex : '');
   }
 
-  function show() { if (!S.R) render(); else paint(); }
+  function show() { if (!S.R) {if(!labWorker && !labTimer) render();} else paint(); }
 
   function init() {
     if (!build()) return;
@@ -1419,7 +1454,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 <h1>SPARTACO <span class="mono">/ OM337</span></h1>
 <p class="subtitle" data-i18n="subtitle"></p>
 </div>
-<span class="pill pill-ok">OFFLINE · v0.9.3</span>
+<span class="pill pill-ok">OFFLINE · v0.9.4</span>
 </div>
 <nav id="user-hbar" class="hbar">
 <button id="tab-audit" class="active" onclick="showTab('audit')" data-i18n="auditTab"></button>
