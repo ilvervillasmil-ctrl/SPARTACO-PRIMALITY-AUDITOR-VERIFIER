@@ -1088,7 +1088,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       '<div class="lab-sec"><h3 id="lab-famh"></h3><p class="note" id="lab-famn" style="margin:0 0 6px"></p>' +
       '<div class="lab-row" style="margin:0 0 6px"><button type="button" class="btn secondary mini" id="lab-all"></button></div>' +
       '<div class="lab-bars" id="lab-bars"></div><div class="lab-sel" id="lab-sel"></div></div>' +
-      '<div class="lab-sec"><h3 id="lab-maph"></h3><div class="lab-row"><label>Zoom <input id="lab-zoom" type="range" min="6" max="96" value="22"><span id="lab-zoom-out"></span></label><label>Altura / Height <input id="lab-height" type="range" min="300" max="1200" step="100" value="600"></label></div><div class="lab-mapwrap" id="lab-wrap"><canvas id="lab-map"></canvas></div><div class="lab-row"><button type="button" id="lab-prev">◀</button><span id="lab-page"></span><button type="button" id="lab-next">▶</button></div><div class="lab-tip" id="lab-tip"></div></div>' +
+      '<div class="lab-sec"><h3 id="lab-maph"></h3><div class="lab-row"><label>Zoom <input id="lab-zoom" type="range" min="-4" max="96" value="22"><span id="lab-zoom-out"></span></label><button type="button" class="btn secondary mini" id="lab-fit" title="Ajustar todo el intervalo a la pantalla / Fit the whole interval to the screen">Ver todo / Fit all</button><button type="button" class="btn secondary mini" id="lab-boost" title="Realce de contraste de la vista agregada (herramienta de exploración; no es proporcional) / Contrast boost for the aggregate view (exploration tool; not proportional)">Contraste / Contrast</button><label>Altura / Height <input id="lab-height" type="range" min="300" max="1200" step="100" value="600"></label></div><div class="lab-mapwrap" id="lab-wrap"><canvas id="lab-map"></canvas></div><div class="lab-mapwrap" style="margin-top:6px"><canvas id="lab-ovw"></canvas></div><div class="lab-row"><button type="button" id="lab-prev">◀</button><span id="lab-page"></span><button type="button" id="lab-next">▶</button></div><div class="lab-tip" id="lab-tip"></div></div>' +
       '<details id="lab-caod"><summary id="lab-caos"></summary><div id="lab-caob"></div></details>' +
       '<details id="lab-pld"><summary id="lab-pls"></summary><div class="lab-row"><button type="button" class="btn secondary mini" id="lab-plc"></button></div><div class="lab-row"><button id="lab-pr-prev">◀</button><span id="lab-pr-page"></span><button id="lab-pr-next">▶</button><button id="lab-pr-export">Exportar todos / Export all</button></div><div class="lab-plist" id="lab-plist"></div></details>' +
       '<details id="lab-thd"><summary id="lab-ths"></summary><div class="lab-th" id="lab-th"></div></details>' +
@@ -1099,10 +1099,12 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
 
   function wire() {
-    ['lab-zoom','lab-height'].forEach(function(id){ $(id).oninput=function(){if(S.R){if(selectedNumber!==null)pageOffset=selectedNumber-S.R.lo;drawMap();tip(selectedNumber===null?-1:selectedNumber-S.R.lo-pageOffset);}}; });
+    ['lab-zoom','lab-height'].forEach(function(id){ $(id).oninput=function(){if(id==='lab-zoom')fitMode=false;if(S.R){if(selectedNumber!==null)pageOffset=selectedNumber-S.R.lo;drawMap();tip(selCell());}}; });
+    $('lab-boost').onclick = function(){ boostMode = !boostMode; if (S.R) { drawMap(); tip(-1); } };
+    $('lab-fit').onclick = function(){ fitMode = !fitMode; selectedNumber = null; if (S.R) { drawMap(); tip(-1); } };
     $('lab-cancel').onclick = function(){ stopLab(); $('lab-status').textContent = 'Cancelado / Cancelled'; };
-    $('lab-prev').onclick = function(){ pageOffset = Math.max(0,pageOffset-(geo ? geo.n : 1)); drawMap(); tip(-1); };
-    $('lab-next').onclick = function(){ if(geo && S.R && pageOffset+geo.n<S.R.K){pageOffset+=geo.n; drawMap(); tip(-1);} };
+    $('lab-prev').onclick = function(){ pageOffset = Math.max(0,pageOffset-(geo ? geo.span : 1)); drawMap(); tip(-1); };
+    $('lab-next').onclick = function(){ if(geo && S.R && pageOffset+geo.span<S.R.K){pageOffset+=geo.span; drawMap(); tip(-1);} };
 
     $('lab-pow').addEventListener('click', function (e) {
       var btn = e.target.closest('button[data-m]'); if (!btn) return;
@@ -1138,12 +1140,56 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     $('lab-pr-next').onclick=function(){if(S.R&&primeOffset+1000<S.R.A){primeOffset+=1000;primePage();}};
     $('lab-pr-export').onclick=function(){if(!S.R)return;var parts=[];for(var i=0;i<S.R.primes.length;i+=1000)parts.push(S.R.primes.slice(i,i+1000).join('\n')+'\n');var u=URL.createObjectURL(new Blob(parts,{type:'text/plain'}));var a=document.createElement('a');a.href=u;a.download='SPARTACO_primes.txt';a.click();setTimeout(function(){URL.revokeObjectURL(u);},1000);};
     $('lab-thd').addEventListener('toggle', function () { if (this.open) typeset(); });
-    var cv = $('lab-map');
-    cv.addEventListener('pointermove', function (e) { if (e.pointerType !== 'touch' && selectedNumber === null) tip(hit(e)); });
+    var cv = $('lab-map'), drag = null, suppress = false;
+    function maxOff() { var step = geo.cols * geo.g; return Math.floor((S.R.K - 1) / step) * step; }
+    cv.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'touch' || e.button !== 0 || !geo || !S.R || geo.fit) return;
+      drag = { y: e.clientY, off: pageOffset, moved: false }; try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (drag) {
+        var dy = e.clientY - drag.y; if (Math.abs(dy) > 4) drag.moved = true;
+        if (drag.moved) { pageOffset = Math.max(0, Math.min(maxOff(), drag.off - Math.round(dy / geo.s) * geo.cols * geo.g)); drawMap(); }
+        return;
+      }
+      if (e.pointerType !== 'touch' && selectedNumber === null) tip(hit(e));
+    });
+    function finDrag() { if (drag && drag.moved) { suppress = true; setTimeout(function () { suppress = false; }, 0); } drag = null; }
+    cv.addEventListener('pointerup', finDrag); cv.addEventListener('pointercancel', finDrag);
+    cv.addEventListener('wheel', function (e) {
+      if (!S.R || !geo || (geo.fit && !e.ctrlKey)) return; e.preventDefault();
+      var G = mapGeom();
+      if (e.ctrlKey) {                       /* zoom anclado a la celda bajo el cursor */
+        var r = cv.getBoundingClientRect(), i = hit(e), z = Math.max(-4, Math.min(96, G.z + (e.deltaY < 0 ? 1 : -1)));
+        if (z === G.z) return;
+        var c0 = Math.min(G.cols - 1, Math.max(0, Math.floor((e.clientX - r.left) / geo.s))), r0 = Math.max(0, Math.floor((e.clientY - r.top) / geo.s));
+        var anchor = S.R.lo + pageOffset + (i < 0 ? 0 : i) * geo.g;
+        fitMode = false; $('lab-zoom').value = z; var G2 = mapGeom();
+        pageOffset = Math.max(0, anchor - S.R.lo - (r0 * G2.cols + Math.min(c0, G2.cols - 1)) * G2.g);
+        drawMap(); tip(-1); return;
+      }
+      var rows = Math.max(1, Math.round(Math.abs(e.deltaY) / (e.deltaMode === 1 ? 1 : 40)));
+      pageOffset = Math.max(0, Math.min(maxOff(), pageOffset + (e.deltaY > 0 ? rows : -rows) * geo.cols * geo.g)); drawMap(); tip(-1);
+    }, { passive: false });
     cv.addEventListener('click', function (e) {
-      var i = hit(e); if (i < 0) return; selectedNumber = S.R.lo + pageOffset + i;
+      if (suppress) { suppress = false; return; }
+      var i = hit(e); if (i < 0) return;
+      if (geo.agg) {                         /* celda agregada: aísla su familia dominante */
+        var rg = cellRange(S.R, i, geo.g, geo.fit && geo.agg, geo.P), st = blockStats(S.R, rg[0], rg[1]);
+        S.sel = S.sel === st.dom ? null : st.dom; selectedNumber = null; render(true); return;
+      }
+      selectedNumber = S.R.lo + pageOffset + i;
       var g = groupOf(S.R.lo + pageOffset + i); S.sel = S.sel === g ? null : g; render(true);
     });
+    var ov = $('lab-ovw'), ovDown = false;
+    function ovGo(e) {
+      if (!S.R || !geo || geo.fit) return;
+      var r = ov.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      pageOffset = Math.max(0, Math.round(f * S.R.K - geo.span / 2)); drawMap(); tip(-1);
+    }
+    ov.addEventListener('pointerdown', function (e) { ovDown = true; try { ov.setPointerCapture(e.pointerId); } catch (x) {} ovGo(e); });
+    ov.addEventListener('pointermove', function (e) { if (ovDown) ovGo(e); });
+    ov.addEventListener('pointerup', function () { ovDown = false; }); ov.addEventListener('pointercancel', function () { ovDown = false; });
     window.addEventListener('resize', function () { if (!$('view-lab').classList.contains('hidden')) drawMap(); });
   }
 
@@ -1219,31 +1265,163 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
 
   /* ---------- mapa ---------- */
-  var geo = null, pageOffset = 0, selectedNumber = null, primeOffset = 0;
-  function drawMap() {
-    var R = S.R, cv = $('lab-map'), wrap = $('lab-wrap'); if (!R) return;
-    var W = wrap.clientWidth; if (!W) return;
-    var s = Number($('lab-zoom').value), cols = Math.max(1,Math.floor(W/s)), maxH = Math.max(s,Number($('lab-height').value));
-    $('lab-zoom-out').textContent = s+' px';
-    var n = Math.min(R.K-pageOffset,cols*Math.floor(maxH/s)), rows = Math.ceil(n/cols);
-    var dpr = Math.min(2,window.devicePixelRatio || 1), H = rows*s;
-    cv.style.width = W+'px'; cv.style.height = H+'px'; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
-    $('lab-page').textContent = fmt(R.lo+pageOffset)+' – '+fmt(R.lo+pageOffset+n-1)+' / '+fmt(R.K);
-    $('lab-prev').disabled = pageOffset===0; $('lab-next').disabled = pageOffset+n>=R.K;
-    var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    var fams = famList(), idx = {}; fams.forEach(function (q, k) { idx[q] = k; });
-    var gap = s >= 6 ? 1 : 0, digits = String(R.hi - 1).length, nums = digits * 0.56 * (s * 0.42) <= s - 3;
-    if (nums) { ctx.font = Math.floor(s * 0.42) + 'px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
-    for (var i = 0; i < n; i++) {
-      var m = R.lo + pageOffset + i, q = R.spf[m], g = q === m ? 'P' : q;
-      var xx = (i % cols) * s, yy = Math.floor(i / cols) * s;
-      ctx.globalAlpha = (S.sel === null || S.sel === g) ? 1 : 0.13;
-      ctx.fillStyle = g === 'P' ? color('P') : color(g, idx[g]);
-      ctx.fillRect(xx, yy, s - gap, s - gap);
-      if (nums) { ctx.fillStyle = '#04101c'; ctx.fillText(String(m), xx + (s - gap) / 2, yy + (s - gap) / 2 + 0.5); }
+  var geo = null, pageOffset = 0, selectedNumber = null, primeOffset = 0, fitMode = false, boostMode = false;
+  function isEn() { var l = 'es'; try { l = lang; } catch (e) {} return l === 'en'; }
+  /* Geometría del mapa. Cada celda mide s px y cubre g enteros consecutivos: n = lo + pageOffset + (y·cols + x)·g + k.
+     z ≥ 6 → celdas con número y borde (comportamiento original, g = 1).
+     1 ≤ z ≤ 5 → un entero por celda de z px (g = 1, EXACTO, sin números): hasta ~600 000 enteros visibles.
+     z ≤ 0 → AGREGADO: celdas de 2 px, g = 4^(1−z) enteros por celda (4, 16, 64, 256, 1024). */
+  function mapGeom() {
+    var W = $('lab-wrap').clientWidth, z = Number($('lab-zoom').value), agg = z < 1, hh = Number($('lab-height').value);
+    if (fitMode && S.R) {          /* AJUSTE EXACTO (PRRA): todo el intervalo en W×hh. s = máx(2, ⌊√(W·hh/K)⌋); si K > P = cols·filas, cada
+                                      celda j cubre [L + ⌊jK/P⌋, L + ⌊(j+1)K/P⌋) y Σ|I_j| = K exactamente. */
+      var K = S.R.K, f = Math.max(2, Math.min(96, Math.floor(Math.sqrt(W * hh / K)))), fc = Math.max(1, Math.floor(W / f)), fr = Math.max(1, Math.floor(hh / f)), P = fc * fr;
+      while (P < K && f > 2) { f--; fc = Math.max(1, Math.floor(W / f)); fr = Math.max(1, Math.floor(hh / f)); P = fc * fr; }   /* garantiza P ≥ K si cabe */
+      return { W: W, z: z, s: f, g: K > P ? K / P : 1, agg: K > P, fit: true, P: P, cols: fc, vr: fr };
     }
-    ctx.globalAlpha = 1; geo = { s: s, cols: cols, n: n };
+    var s = agg ? 2 : z, g = agg ? Math.pow(4, 1 - z) : 1, maxH = Math.max(s, hh);
+    return { W: W, z: z, s: s, g: g, agg: agg, fit: false, P: 0, cols: Math.max(1, Math.floor(W / s)), vr: Math.max(1, Math.floor(maxH / s)) };
   }
+  /* Rango [a,b) de enteros absolutos que cubre la celda i (ajuste exacto o bloques de g). */
+  var _rg = [0, 0];
+  function cellRange(R, i, g, fit, P) {
+    if (fit) { _rg[0] = R.lo + Math.floor(i * R.K / P); _rg[1] = R.lo + Math.floor((i + 1) * R.K / P); }
+    else { _rg[0] = R.lo + pageOffset + i * g; _rg[1] = Math.min(R.hi, _rg[0] + g); }
+    return _rg;
+  }
+  /* Vista agregada: la composición de un bloque grande es casi idéntica en todos los bloques, y la media exacta sale casi
+     uniforme. Para ver la variación se realza el contraste respecto de la media de la vista (GAIN). Solo afecta al color
+     dibujado; el tooltip y los conteos siguen siendo exactos. El realce se rotula en pantalla. */
+  var GAIN = 6;   /* solo se aplica si el usuario activa «Contraste» (boostMode); por defecto la vista es proporcional exacta */
+  function stretch(r, g, b, a, n) {
+    var mr = 0, mg = 0, mb = 0, ma = 0, i;
+    for (i = 0; i < n; i++) { mr += r[i]; mg += g[i]; mb += b[i]; ma += a[i]; }
+    mr /= n; mg /= n; mb /= n; ma /= n;
+    for (i = 0; i < n; i++) {
+      r[i] = Math.max(0, Math.min(255, Math.round(mr + GAIN * (r[i] - mr))));
+      g[i] = Math.max(0, Math.min(255, Math.round(mg + GAIN * (g[i] - mg))));
+      b[i] = Math.max(0, Math.min(255, Math.round(mb + GAIN * (b[i] - mb))));
+      a[i] = Math.max(0.05, Math.min(1, ma + GAIN * (a[i] - ma)));
+    }
+  }
+  function hsl2rgb(h, sl, l) {
+    var a = sl * Math.min(l, 1 - l);
+    function f(n) { var k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }
+    return [f(0), f(8), f(4)];
+  }
+  function palette(R) {
+    if (R._pal) return R._pal;
+    var fams = famList(), nF = fams.length, look = new Int32Array(nF ? fams[nF - 1] + 1 : 1).fill(-1);
+    var pr = new Uint8Array(nF + 1), pg = new Uint8Array(nF + 1), pb = new Uint8Array(nF + 1);
+    fams.forEach(function (q, k) { look[q] = k; var c = hsl2rgb(hue(k), 0.72, 0.60); pr[k] = c[0]; pg[k] = c[1]; pb[k] = c[2]; });
+    pr[nF] = 34; pg[nF] = 197; pb[nF] = 94;                    /* índice nF = primos (#22c55e) */
+    return (R._pal = { look: look, pr: pr, pg: pg, pb: pb, nF: nF });
+  }
+  /* Color de un bloque [start,end) de enteros absolutos: media exacta de los colores individuales.
+     Con una familia aislada (S.sel) el alfa es 0.13 + 0.87·(fracción de enteros del bloque en esa familia). */
+  var _cc = [0, 0, 0, 1];
+  function cellColor(R, start, end) {
+    var pal = palette(R), look = pal.look, PR = pal.pr, PG = pal.pg, PB = pal.pb, nF = pal.nF, spf = R.spf, sel = S.sel;
+    var r = 0, gg = 0, b = 0, ns = 0, m, q, k, selK = sel === null ? -2 : (sel === 'P' ? nF : look[sel]);
+    for (m = start; m < end; m++) {
+      q = spf[m]; k = q === m ? nF : look[q];
+      if (k === selK) ns++;
+      r += PR[k]; gg += PG[k]; b += PB[k];
+    }
+    var n = end - start;
+    _cc[0] = Math.round(r / n); _cc[1] = Math.round(gg / n); _cc[2] = Math.round(b / n);
+    _cc[3] = sel === null ? 1 : Math.round((0.13 + 0.87 * ns / n) * 1000) / 1000;
+    return _cc;
+  }
+  /* Conteo exacto de un bloque: primos y familia dominante (empate: la menor q; 'P' solo si estrictamente mayor). */
+  function blockStats(R, start, end) {
+    var cnt = {}, m, q, key, best = null, bc = 0;
+    for (m = start; m < end; m++) { q = R.spf[m]; key = q === m ? 'P' : q; cnt[key] = (cnt[key] || 0) + 1; }
+    Object.keys(cnt).forEach(function (k) { if (cnt[k] > bc) { bc = cnt[k]; best = k === 'P' ? 'P' : Number(k); } });
+    return { n: end - start, np: cnt.P || 0, dom: best, domN: bc };
+  }
+  function drawMap() {
+    var R = S.R, cv = $('lab-map'); if (!R) return;
+    var G = mapGeom(), W = G.W; if (!W) return;
+    var s = G.s, g = G.g, cols = G.cols, en = isEn();
+    var gl = G.fit ? '≈' + (Math.round(g * 10) / 10) : g;
+    $('lab-zoom-out').textContent = (G.fit ? (en ? 'fit · ' : 'ajuste · ') : '') + (G.agg ? (en ? 'aggregate ×' : 'agregado ×') + gl : s + ' px' + (s < 6 ? (en ? ' · exact, 1 integer/cell' : ' · exacto, 1 entero/celda') : ''));
+    $('lab-fit').classList.toggle('active', fitMode); $('lab-boost').classList.toggle('active', boostMode);
+    if (G.fit) pageOffset = 0; else { pageOffset = Math.max(0, Math.min(pageOffset, R.K - 1)); pageOffset -= pageOffset % g; }
+    var n = G.fit && G.agg ? G.P : Math.min(Math.ceil((R.K - pageOffset) / g), cols * G.vr), rows = Math.ceil(n / cols);
+    var span = G.fit ? R.K : Math.min(R.K - pageOffset, n * g);
+    var dpr = Math.min(2, window.devicePixelRatio || 1), H = rows * s, bw = Math.round(W * dpr), bh = Math.round(H * dpr);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    if (cv.width !== bw) cv.width = bw;
+    if (cv.height !== bh) cv.height = bh;
+    cv.title = en ? 'Wheel: scroll · Ctrl+wheel: zoom · drag: pan · click: isolate family' : 'Rueda: desplazar · Ctrl+rueda: zoom · arrastrar: mover · clic: aislar familia';
+    $('lab-page').textContent = fmt(R.lo + pageOffset) + ' – ' + fmt(R.lo + pageOffset + span - 1) + ' / ' + fmt(R.K) + (G.agg ? ' · ' + (en ? 'AGGREGATE ×' : 'AGREGADO ×') + gl + ' · ' + (boostMode ? (en ? 'contrast ×' + GAIN + ' (enhanced, not proportional)' : 'contraste ×' + GAIN + ' (realzado, no proporcional)') : (en ? 'exact proportional' : 'proporcional exacto')) : '');
+    $('lab-prev').disabled = pageOffset === 0; $('lab-next').disabled = pageOffset + span >= R.K;
+    var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    var gap = s >= 6 ? 1 : 0, i, xx, yy;
+    if (s < 6) {                             /* modo píxel: exacto (g = 1) o agregado (g > 1) */
+      var cr = new Uint8Array(n), cg = new Uint8Array(n), cb = new Uint8Array(n), ca = new Float32Array(n), c, rg;
+      for (i = 0; i < n; i++) {
+        rg = cellRange(R, i, g, G.fit && G.agg, G.P); c = cellColor(R, rg[0], rg[1]);
+        cr[i] = c[0]; cg[i] = c[1]; cb[i] = c[2]; ca[i] = c[3];
+      }
+      if (G.agg && boostMode) stretch(cr, cg, cb, ca, n);
+      var tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H;
+      var tctx = tmp.getContext('2d'), img = tctx.createImageData(W, H), d = img.data, px, py, u, v, o, al;
+      for (i = 0; i < n; i++) {
+        al = Math.round(ca[i] * 255); px = (i % cols) * s; py = Math.floor(i / cols) * s;
+        for (v = 0; v < s; v++) for (u = 0; u < s; u++) { o = ((py + v) * W + px + u) * 4; d[o] = cr[i]; d[o + 1] = cg[i]; d[o + 2] = cb[i]; d[o + 3] = al; }
+      }
+      tctx.putImageData(img, 0, 0);
+      ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; ctx.drawImage(tmp, 0, 0, W, H);
+    } else {
+      var fams = famList(), idx = {}; fams.forEach(function (q, k) { idx[q] = k; });
+      var digits = String(R.hi - 1).length, nums = digits * 0.56 * (s * 0.42) <= s - 3;
+      if (nums) { ctx.font = Math.floor(s * 0.42) + 'px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
+      for (i = 0; i < n; i++) {
+        var m = R.lo + pageOffset + i, q = R.spf[m], gr = q === m ? 'P' : q;
+        xx = (i % cols) * s; yy = Math.floor(i / cols) * s;
+        ctx.globalAlpha = (S.sel === null || S.sel === gr) ? 1 : 0.13;
+        ctx.fillStyle = gr === 'P' ? color('P') : color(gr, idx[gr]);
+        ctx.fillRect(xx, yy, s - gap, s - gap);
+        if (nums) { ctx.fillStyle = '#04101c'; ctx.fillText(String(m), xx + (s - gap) / 2, yy + (s - gap) / 2 + 0.5); }
+      }
+    }
+    ctx.globalAlpha = 1; geo = { s: s, cols: cols, n: n, g: g, span: span, agg: G.agg, fit: G.fit, P: G.P };
+    drawOverview(span);
+  }
+  /* Barra-resumen: TODO el intervalo en una banda (1 columna de píxeles = K/W enteros, color medio exacto),
+     con el recuadro de la región visible. La banda se recalcula solo si cambian R, el ancho o la familia aislada. */
+  var ovw = null;
+  function drawOverview(span) {
+    var R = S.R, cv = $('lab-ovw'); if (!R || !cv) return;
+    var W = cv.parentNode.clientWidth; if (!W) return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1), H = 26, key = W + '|' + dpr + '|' + S.sel + '|' + boostMode;
+    cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.style.cursor = 'pointer'; cv.style.touchAction = 'none';
+    if (cv.width !== Math.round(W * dpr)) cv.width = Math.round(W * dpr);
+    if (cv.height !== Math.round(H * dpr)) cv.height = Math.round(H * dpr);
+    if (!ovw || ovw.R !== R || ovw.key !== key) {
+      var off = document.createElement('canvas'); off.width = W; off.height = 1;
+      var oc = off.getContext('2d'), bins = Math.min(W, R.K), per = R.K / bins, x, a, e, c;
+      var or_ = new Uint8Array(bins), og = new Uint8Array(bins), ob = new Uint8Array(bins), oa = new Float32Array(bins);
+      for (x = 0; x < bins; x++) {
+        a = R.lo + Math.floor(x * per); e = R.lo + Math.floor((x + 1) * per);
+        c = cellColor(R, a, e); or_[x] = c[0]; og[x] = c[1]; ob[x] = c[2]; oa[x] = c[3];
+      }
+      if (per > 1 && boostMode) stretch(or_, og, ob, oa, bins);
+      for (x = 0; x < bins; x++) {
+        oc.fillStyle = 'rgba(' + or_[x] + ',' + og[x] + ',' + ob[x] + ',' + oa[x] + ')';
+        oc.fillRect(x * W / bins, 0, Math.max(1, W / bins), 1);
+      }
+      ovw = { R: R, key: key, off: off };
+    }
+    var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(ovw.off, 0, 0, W, H);
+    var x0 = pageOffset / R.K * W, x1 = (pageOffset + span) / R.K * W, wd = Math.max(4, x1 - x0);
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(x0, 0, wd, H);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(x0 + 1, 1, wd - 2, H - 2);
+  }
+  function selCell() { return (selectedNumber === null || !geo || !S.R || geo.fit) ? -1 : Math.floor((selectedNumber - S.R.lo - pageOffset) / geo.g); }
   function hit(e) {
     if (!geo || !S.R) return -1;
     var r = $('lab-map').getBoundingClientRect();
@@ -1254,7 +1432,14 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
   function tip(i) {
     var t = T(), el = $('lab-tip'); if (i < 0 || !geo || i >= geo.n) { el.textContent = selectedNumber === null ? t.tip : String(selectedNumber); return; }
-    var m = S.R.lo + pageOffset + i, q = S.R.spf[m];
+    var rg = cellRange(S.R, i, geo.g, geo.fit && geo.agg, geo.P), m = rg[0];
+    if (geo.agg) {
+      var st = blockStats(S.R, rg[0], rg[1]), en = isEn();
+      el.textContent = fmt(m) + ' – ' + fmt(m + st.n - 1) + ' · ' + (en ? 'AGGREGATE ×' : 'AGREGADO ×') + st.n + ' · ' + (en ? 'primes ' : 'primos ') + st.np +
+        ' (' + (100 * st.np / st.n).toFixed(1) + ' %) · ' + (en ? 'dominant: ' : 'dominante: ') + (st.dom === 'P' ? (en ? 'primes' : 'primos') : 'q = ' + st.dom);
+      return;
+    }
+    var q = S.R.spf[m];
     el.textContent = q === m ? m + ' · ' + t.isPrime : m + ' = ' + factorStr(m) + ' · spf = ' + q + ' · ' + t.fam1 + ' q = ' + q;
   }
 
@@ -1338,7 +1523,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     });
     $('lab-all').parentNode.style.display = S.sel === null ? 'none' : 'flex';
     sel();
-    drawMap(); tip(selectedNumber === null ? -1 : selectedNumber - R.lo - pageOffset);
+    drawMap(); tip(selCell());
 
     var h = '<div class="lab-caoh">' + t.cols.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</div>';
     h += R.cao.map(function (r) {
