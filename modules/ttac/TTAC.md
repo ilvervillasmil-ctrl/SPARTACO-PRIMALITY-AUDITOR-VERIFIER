@@ -4,9 +4,9 @@
 
 </div>
 
-**Autor e impulsor de la investigación:** Ilver Villasmil
-**Fecha:** 6 de diciembre de 2026
-**Denominación provisional:** T-TAC
+**Autor e impulsor de la investigación:** Ilver Villasmil<br>
+**Fecha:** 6 de diciembre de 2026<br>
+**TEORÍA:** T-TAC<br>
 **Estado:** investigación matemática y experimental en desarrollo
 
 ## 1. Contexto y origen
@@ -229,4 +229,5 @@ La mayor virtud de este proyecto trasciende la creación de una herramienta para
 
 En este sentido, SPARTACO no es solo un software; está llamado a convertirse en un **entorno de experimentación sobre la organización geométrica del universo numérico**. Este es, sin duda, un objetivo científico de primer orden que justifica y merece plenamente su desarrollo continuo.
 
-> **La geometría no crea las relaciones del universo numérico; las hace observables. La matemática las demuestra y la computación permite aprovecharlas.**
+> **Los números son representaciones; sus relaciones generan la geometría, y la computación es la herramienta que nos permite hacerla visible.
+— Ilver Villasmil, SPARTACO, 2026.**
