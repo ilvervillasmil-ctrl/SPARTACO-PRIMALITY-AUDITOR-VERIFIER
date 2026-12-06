@@ -1907,8 +1907,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   /* ===== Estado geométrico / cámara / animación / selección (no tocan la clasificación) ===== */
   var V = { rx: -22, ry: 35, rz: 0, zoom: 0.8, px: 0, py: 0, auto: 0, tauto: 0, playing: true, dir: 1, speed: 20, sync: true, tratio: 1.6, dirty: true, raf: 0, last: 0, user: false, frames: 0, draws: 0 };
   var U = { mode: 'mult', view: 'all', sec: 'none', secK: 0, layer: -1, sep: 0, sepMode: 'caras', alpha: 0.55, cube: true, torus: true, axes: true, center: true, conns: true, torKind: 'gen', Ct: 40, Ng: 300, onlyInc: false };
-  var tok = 0, pend = 0;
-  var BIG = { BMAXIND: 26, GAGG: 24, SIEVEMAX: 4000000n, NUMMAX: 1000000000000n };
+  var tok = 0, pend = 0, pendingRecalc = false, glWant = false;
+  var BIG = { BMAXIND: 26, GAGG: 24, SIEVEMAX: 4000000, NUMMAX: 1000000000000 };   /* numéricos: serializables al Worker */
 
   /* ----- primos base (para generadores del toroide y clasificación hasta 10^12) ----- */
   var BASE = null;
@@ -1927,8 +1927,61 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   var C = null;   /* arrays de celdas */
   function part(i, B, G) { return Math.floor(i * B / G); }
   function cellOfCoord(x, B, G) { var i = Math.floor(((x + 1) * G - 1) / B); if (i < 0) i = 0; if (i > G - 1) i = G - 1; while (part(i, B, G) > x) i--; while (part(i + 1, B, G) <= x) i++; return i; }
+  /* ----- Trabajo pesado en un Worker (hilo separado); cancelable; los resultados obsoletos se descartan ----- */
+  function scanJob(d) {
+    /* d = { L, B, G, p, j, K, kind:'sieve'|'rows' } — recorrido exacto del dominio; devuelve fracciones por celda */
+    var t0 = Date.now(), B = d.B, G = d.G, N = G * G * G, p = d.p, K = d.K, i, k, x, y, z;
+    function part(i, B, G) { return Math.floor(i * B / G); }
+    function cellOf(x, B, G) { var i = Math.floor(((x + 1) * G - 1) / B); if (i < 0) i = 0; if (i > G - 1) i = G - 1; while (part(i, B, G) > x) i--; while (part(i + 1, B, G) <= x) i++; return i; }
+    var vol = new Float32Array(N); for (z = 0; z < G; z++) for (y = 0; y < G; y++) for (x = 0; x < G; x++) vol[x + G * (y + G * z)] = (part(x + 1, B, G) - part(x, B, G)) * (part(y + 1, B, G) - part(y, B, G)) * (part(z + 1, B, G) - part(z, B, G));
+    var fMult = new Float32Array(N), fFam = new Float32Array(N), fPr = new Float32Array(N), fCo = new Float32Array(N), cx = new Uint16Array(B);
+    for (i = 0; i < B; i++) cx[i] = cellOf(i, B, G);
+    if (d.kind === 'rows') {
+      var xs = new Array(G + 1); for (i = 0; i <= G; i++) xs[i] = part(i, B, G);
+      for (z = 0; z < B; z++) { var cz = cx[z]; for (y = 0; y < B; y++) { var cy = cx[y], row = (d.Bp * (y % p) + d.B2p * (z % p) + d.Lp) % p, t = (p - row) % p;
+        for (i = 0; i < G; i++) { var c0 = xs[i], c1 = xs[i + 1]; fMult[i + G * (cy + G * cz)] += Math.floor((c1 - 1 - t) / p) - Math.floor((c0 - 1 - t) / p); } } }
+      for (k = 0; k < N; k++) fMult[k] /= (vol[k] || 1);
+      return { fMult: fMult, fFam: fFam, fPr: fPr, fCo: fCo, spf: null, ms: Date.now() - t0 };
+    }
+    var Ln = d.L, bp = [], cc = new Uint8Array(1000001), a, q, s, st0, spf = new Uint32Array(K);
+    for (i = 2; i <= 1000000; i++) { if (!cc[i]) { bp.push(i); for (var jj = i * i; jj <= 1000000; jj += i) cc[jj] = 1; } }
+    for (a = 0; a < bp.length; a++) { q = bp[a]; if (q * q > Ln + K - 1) break; st0 = Math.max(q * q, Math.ceil(Ln / q) * q); for (s = st0; s < Ln + K; s += q) if (!spf[s - Ln]) spf[s - Ln] = q; }
+    var pr = bp.slice(0, d.j), nm = pr.length, rs = pr.map(function (q) { return Ln % q; }), rp = Ln % p, xx = 0, yy = 0, zz = 0, cell, n, co, a2;
+    for (i = 0; i < K; i++) {
+      n = Ln + i; cell = cx[xx] + G * (cx[yy] + G * cx[zz]);
+      if (rp === 0) fMult[cell]++;
+      if (spf[i] === 0 && n >= 2) fPr[cell]++;
+      if (spf[i] === p && n >= p * p) fFam[cell]++;
+      co = 1; for (a2 = 0; a2 < nm; a2++) { if (rs[a2] === 0) co = 0; if (++rs[a2] === pr[a2]) rs[a2] = 0; }
+      if (co) fCo[cell]++;
+      if (++rp === p) rp = 0;
+      if (++xx === B) { xx = 0; if (++yy === B) { yy = 0; zz++; } }
+    }
+    for (k = 0; k < N; k++) { var v = vol[k] || 1; fMult[k] /= v; fPr[k] /= v; fFam[k] /= v; fCo[k] /= v; }
+    return { fMult: fMult, fFam: fFam, fPr: fPr, fCo: fCo, spf: spf, ms: Date.now() - t0 };
+  }
+  var worker = null, jobId = 0, jobs = {}, workerFail = false;
+  function ttGetWorker() {
+    if (worker || workerFail) return worker;
+    try {
+      var src = document.getElementById('ttac-motor').textContent + '\nvar BIG = ' + JSON.stringify(BIG) + ';\nvar LIB = (' + expLib.toString() + ')(self.TTAC, BIG);\nvar scanJob = ' + scanJob.toString() +
+        ';\nself.onmessage = function (e) { var d = e.data, r, tr = []; try { if (d.t === "exp") r = LIB.EXPS[d.i].run(d.P); else { r = scanJob(d); ["fMult","fFam","fPr","fCo"].forEach(function (k) { tr.push(r[k].buffer); }); if (r.spf) tr.push(r.spf.buffer); } self.postMessage({ id: d.id, r: r }, tr); } catch (x) { self.postMessage({ id: d.id, err: String(x && x.message || x) }); } };';
+      worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      worker.onmessage = function (e) { var d = e.data, cb = jobs[d.id]; if (cb) { delete jobs[d.id]; cb(d); } };
+      worker.onerror = function () { workerFail = true; try { worker.terminate(); } catch (x) {} worker = null; };
+    } catch (x) { workerFail = true; worker = null; }
+    return worker;
+  }
+  function ttRunJob(msg, cb) {
+    var w = ttGetWorker(), id = ++jobId; msg.id = id;
+    if (!w) { setTimeout(function () { var d; try { d = { id: id, r: msg.t === 'exp' ? EXPS[msg.i].run(msg.P) : scanJob(msg) }; } catch (x) { d = { id: id, err: String(x.message || x) }; } cb(d); }, 10); return id; }
+    jobs[id] = cb; w.postMessage(msg); return id;
+  }
+  function cancelJobs() { jobs = {}; if (worker) { try { worker.terminate(); } catch (x) {} worker = null; } }
+
   function recompute() {
-    var t0 = performance.now(), my = ++tok; M.notes = [];
+    if (wired && $('view-tor').classList.contains('hidden')) { pendingRecalc = true; return; }   /* pestaña oculta: no se lanza ningún cálculo; se hará al volver */
+    var t0 = performance.now(), my = ++tok; M.notes = []; cancelJobs();      /* cualquier cálculo anterior queda obsoleto */
     var Lraw = ($('tt-L').value || '0').trim(), Braw = ($('tt-B').value || '').trim(), praw = ($('tt-p').value || '').trim();
     if (!/^[0-9]+$/.test(Lraw)) { return err(Lg('L debe ser un entero no negativo.', 'L must be a non-negative integer.')); }
     if (!/^[0-9]+$/.test(Braw) || BigInt(Braw) < 2n || BigInt(Braw) > 1000000000n) { return err(Lg('B debe ser un entero entre 2 y 10^9.', 'B must be an integer between 2 and 10^9.')); }
@@ -1937,55 +1990,36 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var pc = classify(M.p); if (pc.st !== 'primo') M.notes.push(Lg('p no es primo: se usa como módulo; los teoremas T-TAC exigen p primo.', 'p is not prime: used as a modulus; T-TAC theorems require prime p.'));
     err('');
     var B = Number(M.B), G = B <= BIG.BMAXIND ? B : BIG.GAGG, N = G * G * G, p = Number(M.p), Lp = Number(M.L % M.p), Bp = Number(M.B % M.p), B2p = Number((M.B * M.B) % M.p);
-    M.G = G; M.indiv = G === B; M.cells = N;
+    M.G = G; M.indiv = G === B; M.cells = N; M.sieve = null; M.scan = false;
     var cx = new Float32Array(N), cy = new Float32Array(N), cz = new Float32Array(N), sz = 2 / G;
-    var fMult = new Float32Array(N), fFam = new Float32Array(N), fPr = new Float32Array(N), fCo = new Float32Array(N), vol = new Float32Array(N);
+    var fMult = new Float32Array(N), fFam = new Float32Array(N), fPr = new Float32Array(N), fCo = new Float32Array(N);
     var bnd = new Uint8Array(N), lay = new Uint16Array(N), ix = new Uint16Array(N), iy = new Uint16Array(N), iz = new Uint16Array(N);
-    var i, x, y, z, k, r = (G - 1) / 2;
+    var x, y, z, k, r = (G - 1) / 2;
     for (z = 0; z < G; z++) for (y = 0; y < G; y++) for (x = 0; x < G; x++) {
       k = x + G * (y + G * z); cx[k] = (x + 0.5) / G * 2 - 1; cy[k] = (y + 0.5) / G * 2 - 1; cz[k] = (z + 0.5) / G * 2 - 1; ix[k] = x; iy[k] = y; iz[k] = z;
       bnd[k] = (x === 0 || y === 0 || z === 0 || x === G - 1 || y === G - 1 || z === G - 1) ? 1 : 0;
       lay[k] = Math.round(Math.max(Math.abs(x - r), Math.abs(y - r), Math.abs(z - r)));
-      var bx = part(x + 1, B, G) - part(x, B, G), by = part(y + 1, B, G) - part(y, B, G), bz = part(z + 1, B, G) - part(z, B, G); vol[k] = bx * by * bz;
     }
-    /* clasificación disponible solo si el dominio es verificable aquí */
-    var Umax = M.L + M.K - 1n, canSieve = M.K <= BIG.SIEVEMAX && Umax <= BIG.NUMMAX;
-    var jj = M.j, pr = basePrimes().slice(0, jj), Ln = canSieve ? Number(M.L) : 0, spf = null;
-    if (canSieve) {
-      var K = Number(M.K); spf = new Uint32Array(K); var bp = basePrimes(), q, s, st0;
-      for (var a = 0; a < bp.length; a++) { q = bp[a]; if (q * q > Ln + K - 1) break; st0 = Math.max(q * q, Math.ceil(Ln / q) * q); for (s = st0; s < Ln + K; s += q) if (!spf[s - Ln]) spf[s - Ln] = q; }
-      M.sieve = { spf: spf, L: Ln, K: K }; M.scan = true;
-      /* un solo recorrido del dominio: n = L + i (cada entero una sola vez) */
-      var cxT = new Uint16Array(B), nm = pr.length, rs = pr.map(function (q) { return Ln % q; });
-      for (i = 0; i < B; i++) cxT[i] = cellOfCoord(i, B, G);
-      var rp = Ln % p, xx = 0, yy = 0, zz = 0, cell, n, co, a2;
-      for (i = 0; i < K; i++) {
-        n = Ln + i; cell = cxT[xx] + G * (cxT[yy] + G * cxT[zz]);
-        if (rp === 0) fMult[cell]++;
-        if (spf[i] === 0 && n >= 2) fPr[cell]++;
-        if (spf[i] === p && n >= p * p) fFam[cell]++;
-        co = 1; for (a2 = 0; a2 < nm; a2++) { if (rs[a2] === 0) co = 0; if (++rs[a2] === pr[a2]) rs[a2] = 0; }
-        if (co) fCo[cell]++;
-        if (++rp === p) rp = 0;
-        if (++xx === B) { xx = 0; if (++yy === B) { yy = 0; zz++; } }
-      }
-      for (k = 0; k < N; k++) { var v = vol[k] || 1; fMult[k] /= v; fPr[k] /= v; fFam[k] /= v; fCo[k] /= v; }
-    } else {
-      M.sieve = null; M.scan = false;
+    var Umax = M.L + M.K - 1n, canSieve = M.K <= BIG.SIEVEMAX && Umax <= BIG.NUMMAX, job = null;
+    if (canSieve) job = { t: 'scan', kind: 'sieve', L: Number(M.L), B: B, G: G, p: p, j: M.j, K: Number(M.K) };
+    else {
       M.notes.push(Lg('Dominio fuera del rango verificable aquí (K > 4·10^6 o L+K > 10^12): primos, familia T-PART y candidatos coprimos NO disponibles; las incidencias modulares siguen siendo exactas.', 'Domain beyond what can be verified here (K > 4·10^6 or L+K > 10^12): primes, T-PART family and coprime candidates NOT available; modular incidences remain exact.'));
-      if (M.indiv) {   /* incidencias exactas por residuos, celda a celda (BigInt-derivado) */
-        for (z = 0; z < B; z++) for (y = 0; y < B; y++) for (x = 0; x < B; x++) { k = x + B * (y + B * z); fMult[k] = ((Lp + x + Bp * y + B2p * z) % p === 0) ? 1 : 0; }
-      } else if (B * B * G <= 6e7) {
-        var xs = new Array(G + 1); for (i = 0; i <= G; i++) xs[i] = part(i, B, G);
-        for (z = 0; z < B; z++) { var cz2 = cellOfCoord(z, B, G); for (y = 0; y < B; y++) { var cy2 = cellOfCoord(y, B, G), row = (Bp * (y % p) + B2p * (z % p) + Lp) % p, t = (p - row) % p;
-          for (i = 0; i < G; i++) { var c0 = xs[i], c1 = xs[i + 1]; fMult[i + G * (cy2 + G * cz2)] += Math.floor((c1 - 1 - t) / p) - Math.floor((c0 - 1 - t) / p); } } }
-        for (k = 0; k < N; k++) fMult[k] /= (vol[k] || 1);
-      } else M.notes.push(Lg('B demasiado grande para la densidad por recorrido de filas en la vista; la ocupación exacta se da por T-TAC-12 (forma cerrada).', 'B too large for row-scan density in the view; exact occupancy is given by T-TAC-12 (closed form).'));
+      if (M.indiv) { for (z = 0; z < B; z++) for (y = 0; y < B; y++) for (x = 0; x < B; x++) { k = x + B * (y + B * z); fMult[k] = ((Lp + x + Bp * y + B2p * z) % p === 0) ? 1 : 0; } }
+      else if (B * B * G <= 6e8) job = { t: 'scan', kind: 'rows', B: B, G: G, p: p, Lp: Lp, Bp: Bp, B2p: B2p };
+      else M.notes.push(Lg('B demasiado grande para la densidad por recorrido de filas; la ocupación exacta se da por T-TAC-12 (forma cerrada).', 'B too large for row-scan density; exact occupancy is given by T-TAC-12 (closed form).'));
     }
-    C = { cx: cx, cy: cy, cz: cz, sz: sz, fMult: fMult, fFam: fFam, fPr: fPr, fCo: fCo, vol: vol, bnd: bnd, lay: lay, ix: ix, iy: iy, iz: iz, G: G, N: N, B: B, dx: null, dy: null, dz: null, vis: null, nvis: 0, col: null, rp: null };
-    buildSep(); buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); V.dirty = true; request();
-    M.ms = Math.round(performance.now() - t0); $('tt-status').textContent = Lg('Cálculo matemático: ', 'Mathematical computation: ') + M.ms + ' ms · ' + Lg('celdas gráficas: ', 'graphic cells: ') + fmtB(BigInt(N)) + ' ' + Lg('de ', 'of ') + fmtB(M.K) + ' ' + Lg('enteros', 'integers') + (M.indiv ? ' (' + Lg('individual', 'individual') + ')' : ' (' + Lg('agregado, partición exacta ⌊iB/G⌋', 'aggregated, exact partition ⌊iB/G⌋') + ')');
-    $('tt-notes').innerHTML = M.notes.map(function (s) { return '<div>⚠ ' + esc(s) + '</div>'; }).join('');
+    C = { cx: cx, cy: cy, cz: cz, sz: sz, fMult: fMult, fFam: fFam, fPr: fPr, fCo: fCo, bnd: bnd, lay: lay, ix: ix, iy: iy, iz: iz, G: G, N: N, B: B, dx: null, dy: null, dz: null, vis: null, nvis: 0, col: null, rgba: null };
+    buildSep(); buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); V.dirty = true; request(); glUpload();
+    function stat(extra) { M.ms = Math.round(performance.now() - t0); $('tt-status').textContent = Lg('Cálculo matemático: ', 'Mathematical computation: ') + M.ms + ' ms · ' + Lg('celdas gráficas: ', 'graphic cells: ') + fmtB(BigInt(N)) + ' ' + Lg('de ', 'of ') + fmtB(M.K) + ' ' + Lg('enteros', 'integers') + (M.indiv ? ' (' + Lg('individual', 'individual') + ')' : ' (' + Lg('agregado, partición exacta ⌊iB/G⌋', 'aggregated, exact partition ⌊iB/G⌋') + ')') + (extra || ''); $('tt-notes').innerHTML = M.notes.map(function (s) { return '<div>⚠ ' + esc(s) + '</div>'; }).join(''); }
+    if (!job) { stat(''); return; }
+    stat(' · ' + Lg('calculando en segundo plano…', 'computing in the background…'));
+    ttRunJob(job, function (d) {
+      if (my !== tok) return;                       /* resultado obsoleto: descartado */
+      if (d.err) { M.notes.push('Worker: ' + d.err); stat(''); return; }
+      var R = d.r; C.fMult = R.fMult; C.fFam = R.fFam; C.fPr = R.fPr; C.fCo = R.fCo;
+      if (R.spf) { M.sieve = { spf: R.spf, L: job.L, K: job.K }; M.scan = true; }
+      buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); glUpload(); V.dirty = true; request(); stat(' · ' + Lg('recorrido del dominio en Worker: ', 'domain scan in Worker: ') + R.ms + ' ms');
+    });
   }
   function err(m) { var e = $('tt-err'); if (e) e.textContent = m || ''; return false; }
 
@@ -2024,7 +2058,13 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         col[k] = 'hsla(' + h + ',90%,' + (U.mode === 'pr' ? 55 : 62) + '%,' + a + ')'; }
     }
     C.col = col;
+    var rg = new Float32Array(N * 4), c4, hh, ss, ll, aa, mm;
+    for (k = 0; k < N; k++) { mm = /hsla\(([\d.]+),(\d+)%,([\d.]+)%,([\d.]+)\)/.exec(col[k]);
+      if (mm) { c4 = hsl2rgb(+mm[1], +mm[2] / 100, +mm[3] / 100); rg[4 * k] = c4[0]; rg[4 * k + 1] = c4[1]; rg[4 * k + 2] = c4[2]; rg[4 * k + 3] = +mm[4]; }
+      else { mm = /rgba\((\d+),(\d+),(\d+),([\d.]+)\)/.exec(col[k]); rg[4 * k] = mm[1] / 255; rg[4 * k + 1] = mm[2] / 255; rg[4 * k + 2] = mm[3] / 255; rg[4 * k + 3] = +mm[4]; } }
+    C.rgba = rg; if (GL.on) glUpload();
   }
+  function hsl2rgb(h, s, l) { h = ((h % 360) + 360) % 360 / 360; var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q; function f(t) { if (t < 0) t += 1; if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; } return [f(h + 1 / 3), f(h), f(h - 1 / 3)]; }
   function selCellIndex() {
     if (M.sel === null) return -1; var c = TT.inv(M.L, M.B, M.sel); if (!TT.enDominio(M.L, M.B, M.sel)) return -1;
     return cellOfCoord(Number(c.x), C.B, C.G) + C.G * (cellOfCoord(Number(c.y), C.B, C.G) + C.G * cellOfCoord(Number(c.z), C.B, C.G));
@@ -2085,6 +2125,48 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     el.innerHTML = h.map(function (s) { return '<div>' + s + '</div>'; }).join('');
   }
 
+
+  /* ===== Renderizador WebGL2 instanciado (alternativa medible a Canvas 2D). Misma proyección; las celdas siguen ordenadas por profundidad. ===== */
+  var GL = { on: false, ok: null, gl: null, cv: null, prog: null, vao: null, ibuf: null, qbuf: null, cap: 0, data: null, loc: {}, u: {} };
+  function glInit() {
+    if (GL.ok !== null) return GL.ok;
+    try {
+      var c = $('tt-gl'), g = c && c.getContext('webgl2', { premultipliedAlpha: true, antialias: false, alpha: true }); if (!g) { GL.ok = false; return false; }
+      function sh(t, s) { var o = g.createShader(t); g.shaderSource(o, s); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(o)); return o; }
+      var vs = '#version 300 es\nin vec2 aCorner; in vec3 aPos; in vec3 aDir; in vec4 aCol; uniform vec3 uR0, uR1, uR2; uniform vec2 uWH, uPan; uniform float uSep, uScale, uHalf, uDist; out vec4 vCol;\nvoid main(){ vec3 p = aPos + aDir * uSep * 0.5; vec3 v = vec3(dot(uR0,p), dot(uR1,p), dot(uR2,p)); float f = uScale * uDist / (uDist + v.z + 0.0001); vec2 s = vec2(uWH.x*0.5 + uPan.x + v.x*f, uWH.y*0.5 + uPan.y - v.y*f) + aCorner * uHalf * f; gl_Position = vec4(s.x/uWH.x*2.0-1.0, 1.0-s.y/uWH.y*2.0, 0.0, 1.0); vCol = aCol; }';
+      var fs = '#version 300 es\nprecision mediump float; in vec4 vCol; out vec4 o; void main(){ o = vec4(vCol.rgb * vCol.a, vCol.a); }';
+      var pr = g.createProgram(); g.attachShader(pr, sh(g.VERTEX_SHADER, vs)); g.attachShader(pr, sh(g.FRAGMENT_SHADER, fs)); g.linkProgram(pr); if (!g.getProgramParameter(pr, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(pr));
+      GL.gl = g; GL.cv = c; GL.prog = pr; GL.vao = g.createVertexArray(); g.bindVertexArray(GL.vao);
+      GL.qbuf = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, GL.qbuf); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
+      var a = g.getAttribLocation(pr, 'aCorner'); g.enableVertexAttribArray(a); g.vertexAttribPointer(a, 2, g.FLOAT, false, 0, 0);
+      GL.ibuf = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, GL.ibuf);
+      [['aPos', 3, 0], ['aDir', 3, 12], ['aCol', 4, 24]].forEach(function (t) { var l = g.getAttribLocation(pr, t[0]); g.enableVertexAttribArray(l); g.vertexAttribPointer(l, t[1], g.FLOAT, false, 40, t[2]); g.vertexAttribDivisor(l, 1); });
+      ['uR0', 'uR1', 'uR2', 'uWH', 'uPan', 'uSep', 'uScale', 'uHalf', 'uDist'].forEach(function (n) { GL.u[n] = g.getUniformLocation(pr, n); });
+      g.bindVertexArray(null); GL.ok = true;
+    } catch (e) { GL.ok = false; GL.err = String(e.message || e); }
+    return GL.ok;
+  }
+  function glUpload() { /* los datos por celda no cambian con la cámara; solo se reordenan al dibujar */ }
+  function glRelease() { if (!GL.gl) return; var g = GL.gl; try { g.deleteBuffer(GL.ibuf); g.deleteBuffer(GL.qbuf); g.deleteVertexArray(GL.vao); g.deleteProgram(GL.prog); } catch (e) {} GL.ok = null; GL.gl = null; GL.data = null; GL.cap = 0; }
+  function glDraw(arr, n, mC, sep, sz) {
+    var g = GL.gl, dpr = Math.min(2, window.devicePixelRatio || 1), bw = Math.round(W * dpr), bh = Math.round(H * dpr);
+    if (GL.cv.width !== bw || GL.cv.height !== bh) { GL.cv.width = bw; GL.cv.height = bh; }
+    g.viewport(0, 0, bw, bh); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
+    if (GL.cap < n) { GL.cap = Math.max(n, C.N); GL.data = new Float32Array(GL.cap * 10); }
+    var d = GL.data, o = 0, k, i, rg = C.rgba;
+    for (i = 0; i < n; i++) { k = arr[i]; d[o++] = C.cx[k]; d[o++] = C.cy[k]; d[o++] = C.cz[k]; d[o++] = C.dx[k]; d[o++] = C.dy[k]; d[o++] = C.dz[k]; d[o++] = rg[4 * k]; d[o++] = rg[4 * k + 1]; d[o++] = rg[4 * k + 2]; d[o++] = rg[4 * k + 3]; }
+    g.useProgram(GL.prog); g.bindVertexArray(GL.vao); g.bindBuffer(g.ARRAY_BUFFER, GL.ibuf); g.bufferData(g.ARRAY_BUFFER, d.subarray(0, n * 10), g.DYNAMIC_DRAW);
+    g.uniform3f(GL.u.uR0, mC[0], mC[1], mC[2]); g.uniform3f(GL.u.uR1, mC[3], mC[4], mC[5]); g.uniform3f(GL.u.uR2, mC[6], mC[7], mC[8]);
+    g.uniform2f(GL.u.uWH, W, H); g.uniform2f(GL.u.uPan, V.px, V.py); g.uniform1f(GL.u.uSep, sep); g.uniform1f(GL.u.uScale, Math.min(W, H) * 0.34 * V.zoom); g.uniform1f(GL.u.uHalf, sz * 0.5 * (M.indiv ? 0.8 : 0.92)); g.uniform1f(GL.u.uDist, DIST);
+    g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, n); g.bindVertexArray(null);
+  }
+  function setRenderer(kind) {
+    var want = kind === 'gl' && glInit();
+    if (kind === 'gl' && !want) { $('tt-rend').value = 'canvas'; $('tt-rendmsg').textContent = Lg('WebGL2 no disponible: se mantiene Canvas 2D.', 'WebGL2 unavailable: keeping Canvas 2D.') + (GL.err ? ' ' + GL.err : ''); }
+    else $('tt-rendmsg').textContent = want ? 'WebGL2 ' + Lg('instanciado', 'instanced') : 'Canvas 2D';
+    GL.on = !!want; $('tt-gl').style.display = want ? 'block' : 'none'; $('tt-cv').style.background = want ? 'transparent' : '#050d1a'; V.dirty = true; request();
+  }
+
   /* ===== Motor de renderizado (solo geometría gráfica; cámara y animación no recalculan matemática) ===== */
   var cv, ctx, W = 0, H = 0, proj = null;
   function resize() { if (!cv) return; var r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); W = Math.max(200, Math.round(r.width)); H = Math.round(r.height); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); V.dirty = true; request(); }
@@ -2098,7 +2180,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   function P3(m, x, y, z) { var X = m[0] * x + m[1] * y + m[2] * z, Y = m[3] * x + m[4] * y + m[5] * z, Z = m[6] * x + m[7] * y + m[8] * z, f = Math.min(W, H) * 0.34 * V.zoom * DIST / (DIST + Z + 0.0001); return [W / 2 + V.px + X * f, H / 2 + V.py - Y * f, Z, f]; }
   function draw() {
     if (!ctx || !C) return; V.draws++;
-    ctx.clearRect(0, 0, W, H); var mC = rotMat(V.auto), mT = rotMat(V.sync ? V.auto : V.tauto), k, i, n = C.nvis, q;
+    ctx.clearRect(0, 0, W, H); if (GL.on && !U.cube) { GL.gl.clearColor(0, 0, 0, 0); GL.gl.clear(GL.gl.COLOR_BUFFER_BIT); } var mC = rotMat(V.auto), mT = rotMat(V.sync ? V.auto : V.tauto), k, i, n = C.nvis, q;
     var sep = U.sep * 1.2, sz = C.sz;
     proj = { ids: [], x: [], y: [], r: [] };
     /* —— toroide (detrás o delante según profundidad: se dibuja primero sus puntos con z>0) —— */
@@ -2107,7 +2189,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       if (U.torKind === 'gen') { var sel = selFactors(); TOR.gen.forEach(function (g, gi) { var pt = torusPoint(g.u, g.v, TOR.Ct, TOR.Ht, 0), s = P3(mT, pt[0], pt[1], pt[2]); torPts.push({ s: s, c: g.q === Number(M.p) ? '#ffd24a' : sel[g.q] ? '#ff6bd5' : 'rgba(110,200,255,0.75)', r: (g.q === Number(M.p) || sel[g.q]) ? 5 : 2.2, g: g }); }); }
       else { var D = TOR.dom; for (var vv = 0; vv < D.Hg; vv++) for (var uu = 0; uu < D.Cg; uu++) { var pt2 = torusPoint(uu, vv, D.Cg, D.Hg, 0), s2 = P3(mT, pt2[0], pt2[1], pt2[2]), dv = D.d[uu + D.Cg * vv]; torPts.push({ s: s2, c: D.has && dv > 0 ? 'hsla(' + (U.mode === 'pr' ? 140 : 20) + ',90%,60%,' + Math.min(1, 0.25 + dv * (U.mode === 'mult' ? Number(M.p) : 1) * 0.5) + ')' : 'hsla(' + (210 + 90 * uu / D.Cg) + ',60%,55%,0.55)', r: Math.max(2, s2[3] * 0.045) }); } }
       torPts.sort(function (a, b) { return b.s[2] - a.s[2]; });
-      if (U.cube) torPts.forEach(function (t) { if (t.s[2] > 0) { ctx.fillStyle = t.c; ctx.beginPath(); ctx.arc(t.s[0], t.s[1], t.r, 0, 6.2832); ctx.fill(); } });
+      if (U.cube && !GL.on) torPts.forEach(function (t) { if (t.s[2] > 0) { ctx.fillStyle = t.c; ctx.beginPath(); ctx.arc(t.s[0], t.s[1], t.r, 0, 6.2832); ctx.fill(); } });
     }
     /* —— ejes —— */
     if (U.axes) { var ax = [[1.3, 0, 0, '#ff5d5d', 'x'], [0, 1.3, 0, '#5dff8a', 'y'], [0, 0, 1.3, '#5da8ff', 'z']], o0 = P3(mC, -1.1, -1.1, -1.1); ax.forEach(function (a) { var e = P3(mC, -1.1 + a[0] * 0.9, -1.1 + a[1] * 0.9, -1.1 + a[2] * 0.9); ctx.strokeStyle = a[3]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(o0[0], o0[1]); ctx.lineTo(e[0], e[1]); ctx.stroke(); ctx.fillStyle = a[3]; ctx.font = '11px ui-monospace,monospace'; ctx.fillText(a[4], e[0] + 3, e[1] - 3); }); }
@@ -2119,9 +2201,10 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       var arr = Array.prototype.slice.call(vis, 0, n); arr.sort(function (a, b) { return dep[b] - dep[a]; });
       var selK = selCellIndex(), cSel = null;
       for (i = 0; i < n; i++) { k = arr[i]; var X = C.cx[k] + C.dx[k] * sep * 0.5, Y = C.cy[k] + C.dy[k] * sep * 0.5, Zc = C.cz[k] + C.dz[k] * sep * 0.5, s = P3(mC, X, Y, Zc), px = sz * 0.5 * s[3] * (M.indiv ? 0.8 : 0.92);
-        ctx.fillStyle = C.col[k]; ctx.fillRect(s[0] - px, s[1] - px, px * 2, px * 2);
+        if (!GL.on) { ctx.fillStyle = C.col[k]; ctx.fillRect(s[0] - px, s[1] - px, px * 2, px * 2); }
         proj.ids.push(k); proj.x.push(s[0]); proj.y.push(s[1]); proj.r.push(Math.max(px, 2));
         if (k === selK) cSel = s; }
+      if (GL.on) glDraw(arr, n, mC, sep * 0.5 * 2 / 1, sz);
       if (selK >= 0 && cSel) { var rr = Math.max(7, sz * 0.5 * cSel[3] + 4); ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeRect(cSel[0] - rr, cSel[1] - rr, rr * 2, rr * 2); ctx.lineWidth = 1.6; ctx.strokeStyle = '#fff'; ctx.strokeRect(cSel[0] - rr, cSel[1] - rr, rr * 2, rr * 2); }
       else if (M.sel !== null) { ctx.fillStyle = '#ffd24a'; ctx.font = 'bold 12px ui-monospace,monospace'; ctx.fillText(Lg('n seleccionado fuera del dominio visible (identidad conservada)', 'selected n outside the visible domain (identity kept)'), 10, 18); }
       /* centro geométrico */
@@ -2131,7 +2214,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         if (M.sel !== null && selK >= 0 && cSel && U.torKind === 'gen') { var fs = selFactors(); torPts.forEach(function (t) { if (t.g && fs[t.g.q]) { ctx.strokeStyle = 'rgba(255,107,213,0.9)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(cSel[0], cSel[1]); ctx.lineTo(t.s[0], t.s[1]); ctx.stroke(); } }); }
         else if (U.torKind === 'gen') { var tp = torPts.filter(function (t) { return t.g && t.g.q === Number(M.p); })[0]; if (tp) { var drawn = 0; ctx.strokeStyle = 'rgba(255,210,74,0.16)'; ctx.lineWidth = 0.7; for (i = 0; i < n && drawn < 250; i++) { k = arr[i]; if (metric(k) > 0 && U.mode !== 'st') { var s3 = P3(mC, C.cx[k] + C.dx[k] * sep * 0.5, C.cy[k] + C.dy[k] * sep * 0.5, C.cz[k] + C.dz[k] * sep * 0.5); ctx.beginPath(); ctx.moveTo(tp.s[0], tp.s[1]); ctx.lineTo(s3[0], s3[1]); ctx.stroke(); drawn++; } } } }
       }
-      if (U.torus) torPts.forEach(function (t) { if (t.s[2] <= 0) { ctx.fillStyle = t.c; ctx.beginPath(); ctx.arc(t.s[0], t.s[1], t.r, 0, 6.2832); ctx.fill(); } });
+      if (U.torus) torPts.forEach(function (t) { if (GL.on || t.s[2] <= 0) { ctx.fillStyle = t.c; ctx.beginPath(); ctx.arc(t.s[0], t.s[1], t.r, 0, 6.2832); ctx.fill(); } });
     } else if (U.torus) torPts.forEach(function (t) { ctx.fillStyle = t.c; ctx.beginPath(); ctx.arc(t.s[0], t.s[1], t.r, 0, 6.2832); ctx.fill(); });
     /* toroide: puntos seleccionables */
     if (U.torus && U.torKind === 'gen') torPts.forEach(function (t) { proj.ids.push(-1 - t.g.q); proj.x.push(t.s[0]); proj.y.push(t.s[1]); proj.r.push(6); });
@@ -2150,7 +2233,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   /* ===== Interacción (ratón, táctil, pinza) ===== */
   var ptrs = {}, dragInfo = null, pinch0 = 0, zoom0 = 1;
   function wireCanvas() {
-    cv.addEventListener('pointerdown', function (e) { cv.setPointerCapture(e.pointerId); ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(ptrs); V.user = true;
+    cv.addEventListener('pointerdown', function (e) { try { cv.setPointerCapture(e.pointerId); } catch (x) {} ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(ptrs); V.user = true;
       if (ids.length === 2) { var a = ptrs[ids[0]], b = ptrs[ids[1]]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); zoom0 = V.zoom; dragInfo = null; } else dragInfo = { x: e.clientX, y: e.clientY, moved: false, pan: e.shiftKey || e.button === 2 }; });
     cv.addEventListener('pointermove', function (e) { if (!ptrs[e.pointerId]) return; var pr = ptrs[e.pointerId], ids = Object.keys(ptrs);
       if (ids.length === 2) { ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var a = ptrs[ids[0]], b = ptrs[ids[1]]; V.zoom = Math.max(0.2, Math.min(8, zoom0 * Math.hypot(a.x - b.x, a.y - b.y) / (pinch0 || 1))); $('tt-zoom').value = V.zoom; V.dirty = true; request(); return; }
@@ -2209,7 +2292,10 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
 
   /* ===== Experimentos E-01 … E-12 (reproducibles, parámetros editables, exportación JSON) ===== */
-  function mu(n) { return Number(n); }
+  /* Biblioteca de experimentos: se ejecuta en un Worker (hilo separado) o, si no hay Worker, en el hilo principal. Autocontenida. */
+  function expLib(TT, BIG) {
+    var BASE2 = null;
+    function basePrimes() { if (BASE2) return BASE2; var N = 1000000, c = new Uint8Array(N + 1), out = [], i, j; for (i = 2; i <= N; i++) { if (!c[i]) { out.push(i); for (j = i * i; j <= N; j += i) c[j] = 1; } } return (BASE2 = out); }
   function timed(f) { var t = performance.now(), r = f(); return [r, Math.round((performance.now() - t) * 100) / 100]; }
   function sieveSpf(L, K) { var spf = new Uint32Array(K), bp = basePrimes(), q, s; for (var a = 0; a < bp.length; a++) { q = bp[a]; if (q * q > L + K - 1) break; for (s = Math.max(q * q, Math.ceil(L / q) * q); s < L + K; s += q) if (!spf[s - L]) spf[s - L] = q; } return spf; }
   var EXPS = [
@@ -2237,27 +2323,46 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       if (U <= 20000000n && U <= BIG.NUMMAX) { var Ln = Number(L), Un = Number(U), qn = Number(q), d = timed(function () { var spf = sieveSpf(Ln, Un - Ln + 1), c = 0; for (var i = 0; i < spf.length; i++) if (spf[i] === qn && Ln + i >= qn * qn) c++; return c; }); r.directa_criba = { valor: String(d[0]), ms: d[1] };
         var ac = timed(function () { var BLK = 4096, spf = sieveSpf(Ln, Un - Ln + 1), pre = [0], c = 0; for (var i = 0; i < spf.length; i++) { if (spf[i] === qn && Ln + i >= qn * qn) c++; if ((i + 1) % BLK === 0) pre.push(c); } return pre[pre.length - 1] + (c - pre[pre.length - 1]); }); r.acumulativa_puntos_de_control = { valor: String(ac[0]), ms: ac[1] }; r.concuerdan = String(a[0]) === String(d[0]) && String(d[0]) === String(ac[0]); } else r.nota = 'U fuera del rango verificable por criba aquí; solo la forma analítica.';
       return { resultado: r, metodo: 'T-TAC-12 vs recorrido directo vs prefijos acumulativos' }; } },
-    { id: 'E-12', es: 'Tiempo, memoria y operaciones', en: 'Time, memory and operations', par: { B: '60', L: '1', p: '7' }, run: function (P) { var B = BigInt(P.B), L = BigInt(P.L), p = BigInt(P.p), K = B ** 3n, U = L + K - 1n, r = {}; var a = timed(function () { return TT.ocupacionFamilia(p, L, U); }); r.analitico = { valor: String(a[0]), ms: a[1], operaciones: 'O(2^π(p))', memoria_bytes: 0 };
+    { id: 'E-12', es: 'Tiempo, memoria y operaciones', en: 'Time, memory and operations', par: { B: '60', L: '2', p: '7' }, run: function (P) { var B = BigInt(P.B), L = BigInt(P.L), p = BigInt(P.p), K = B ** 3n, U = L + K - 1n, r = {}; var a = timed(function () { return TT.ocupacionFamilia(p, L, U); }); r.analitico = { valor: String(a[0]), ms: a[1], operaciones: 'O(2^π(p))', memoria_bytes: 0 };
       if (K <= BIG.SIEVEMAX && U <= BIG.NUMMAX) { var d = timed(function () { var spf = sieveSpf(Number(L), Number(K)), c = 0, pn = Number(p); for (var i = 0; i < spf.length; i++) if (spf[i] === pn && Number(L) + i >= pn * pn) c++; return c; }); r.directo = { valor: String(d[0]), ms: d[1], operaciones: Number(K), memoria_bytes: Number(K) * 4 }; r.coinciden = String(a[0]) === String(d[0]); } else r.directo = 'fuera del rango verificable aquí';
-      r.celdas_graficas = (B <= 26n ? Number(B) ** 3 : 24 ** 3); r.memoria_celdas_aprox_bytes = r.celdas_graficas * 60; r.nota = 'No se ejecuta aquí la comparación contra el motor del Laboratorio (interfaz distinta): queda pendiente de una medición conjunta.'; return { resultado: r, metodo: 'medición con performance.now()' }; } }
+      r.celdas_graficas = (B <= 26n ? Number(B) ** 3 : 24 ** 3); r.memoria_celdas_aprox_bytes = r.celdas_graficas * 60; r.nota = 'La comparación con el motor del Laboratorio (laboratorio_actual) la añade la interfaz en el hilo principal cuando L ≥ 2 y L+B³ ≤ 5·10^6.'; return { resultado: r, metodo: 'medición con performance.now()' }; } }
   ];
+    return { EXPS: EXPS, basePrimes: basePrimes, sieveSpf: sieveSpf };
+  }
+  var LIB = expLib(TT, BIG), EXPS = LIB.EXPS, sieveSpf = LIB.sieveSpf;
   var lastExp = null;
   function renderExperiments() {
-    var h = ''; EXPS.forEach(function (e, i) { h += '<details class="tt-th"><summary><span class="tt-id">' + e.id + '</span> <b>' + esc(Lg(e.es, e.en)) + '</b></summary><div class="tt-row">' + Object.keys(e.par).map(function (k) { return '<label>' + k + ' <input data-e="' + i + '" data-k="' + k + '" value="' + esc(e.par[k]) + '" style="width:' + Math.max(60, e.par[k].length * 10) + 'px"></label>'; }).join('') + '<button type="button" class="btn secondary mini" data-run="' + i + '">' + Lg('Ejecutar', 'Run') + '</button><button type="button" class="btn secondary mini" data-exp="' + i + '">' + Lg('Exportar JSON', 'Export JSON') + '</button></div><div id="tt-e' + i + '"></div></details>'; });
+    var h = ''; EXPS.forEach(function (e, i) { h += '<details class="tt-th"><summary><span class="tt-id">' + e.id + '</span> <b>' + esc(Lg(e.es, e.en)) + '</b></summary><div class="tt-row">' + Object.keys(e.par).map(function (k) { return '<label>' + k + ' <input data-e="' + i + '" data-k="' + k + '" value="' + esc(e.par[k]) + '" style="width:' + Math.max(60, e.par[k].length * 10) + 'px"></label>'; }).join('') + '<button type="button" class="btn secondary mini" data-run="' + i + '">' + Lg('Ejecutar', 'Run') + '</button><button type="button" class="btn secondary mini" data-stop="' + i + '">' + Lg('Detener', 'Stop') + '</button><button type="button" class="btn secondary mini" data-exp="' + i + '">' + Lg('Exportar JSON', 'Export JSON') + '</button></div><div id="tt-e' + i + '"></div></details>'; });
     $('tt-exps').innerHTML = h;
     $('tt-exps').querySelectorAll('button[data-run]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); runExp(Number(b.getAttribute('data-run'))); }; });
+    $('tt-exps').querySelectorAll('button[data-stop]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); stopExp(Number(b.getAttribute('data-stop'))); }; });
     $('tt-exps').querySelectorAll('button[data-exp]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); var i = Number(b.getAttribute('data-exp')); if (!lastExp || lastExp.i !== i) runExp(i); exportJSON(); }; });
   }
   function runExp(i) {
     var e = EXPS[i], P = {}, el = $('tt-e' + i); $('tt-exps').querySelectorAll('input[data-e="' + i + '"]').forEach(function (inp) { P[inp.getAttribute('data-k')] = inp.value.trim(); });
-    el.innerHTML = '<span class="tt-dim">' + Lg('Calculando…', 'Computing…') + '</span>'; var my = ++pend;
-    setTimeout(function () { if (my !== pend) return;          /* resultado obsoleto: descartado */
-      var t0 = performance.now(), res; try { res = e.run(P); } catch (x) { res = { error: String(x.message || x) }; } var ms = Math.round(performance.now() - t0);
+    el.innerHTML = '<span class="tt-dim">' + Lg('Calculando en segundo plano…', 'Computing in the background…') + '</span>'; var my = ++pend, t0 = performance.now();
+    ttRunJob({ t: 'exp', i: i, P: P }, function (d) {
+      if (my !== pend) return;                                  /* resultado obsoleto o experimento detenido: descartado */
+      var res = d.err ? { error: d.err } : d.r, ms = Math.round(performance.now() - t0);
+      if (!d.err && e.id === 'E-12') labCompare(res, P);
       lastExp = { i: i, id: e.id, params: P, result: res, ms: ms };
       var h = res.error ? '<div class="tt-warn">' + esc(res.error) + '</div>' : '';
       if (res.rows) { var ks = Object.keys(res.rows[0] || {}); h += '<div style="overflow:auto"><table class="tt-tab"><thead><tr>' + ks.map(function (k) { return '<th>' + esc(k) + '</th>'; }).join('') + '</tr></thead><tbody>' + res.rows.map(function (r) { return '<tr>' + ks.map(function (k) { return '<td>' + esc(r[k]) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; }
       var rest = {}; Object.keys(res).forEach(function (k) { if (k !== 'rows' && k !== 'error') rest[k] = res[k]; }); if (Object.keys(rest).length) h += '<pre class="tt-pre">' + esc(JSON.stringify(rest, null, 1)) + '</pre>';
-      el.innerHTML = h + '<div class="tt-dim">' + ms + ' ms · ' + VERSION + '</div>'; }, 20);
+      el.innerHTML = h + '<div class="tt-dim">' + ms + ' ms · ' + VERSION + '</div>';
+    });
+  }
+  function stopExp(i) {                                        /* detener: descarta el resultado y reinicia el Worker; la vista matemática se relanza si estaba calculando */
+    pend++; var calc = C && /segundo plano|background/.test($('tt-status').textContent); cancelJobs(); if (calc) recompute();
+    var el = $('tt-e' + i); if (el) el.innerHTML = '<span class="tt-warn">' + Lg('Experimento detenido. Puedes modificar los parámetros y ejecutar de nuevo.', 'Experiment stopped. You can edit the parameters and run again.') + '</span>';
+  }
+  /* E-12: comparación con el motor del Laboratorio existente (misma función de cálculo; hilo principal; solo dominios pequeños) */
+  function labCompare(res, P) {
+    var r = res.resultado; if (!r) return; var L = Number(P.L), K = Math.pow(Number(P.B), 3), p = Number(P.p);
+    if (typeof window.__labCompute !== 'function') { r.laboratorio_actual = 'no disponible en esta página'; return; }
+    if (L < 2 || L + K > 5000000) { r.laboratorio_actual = 'omitido: el motor del Laboratorio criba [0, L+K); aquí se limita a L ≥ 2 y L+K ≤ 5·10^6'; return; }
+    var t0 = performance.now(), R = window.__labCompute(L, L + K, 1), ms = Math.round((performance.now() - t0) * 100) / 100;
+    r.laboratorio_actual = { valor_familia_p: String(R.direct[p] || 0), ms: ms, memoria_bytes_spf: 4 * (L + K), coincide_con_analitico: String(R.direct[p] || 0) === String(r.analitico.valor) };
   }
   function exportJSON() {
     if (!lastExp) return;
@@ -2294,7 +2399,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       sl('tt-speed', Lg('Velocidad °/s', 'Speed °/s'), 0, 180, 1, 20) + sl('tt-ratio', Lg('Toroide/cubo', 'Torus/cube'), -3, 3, 0.1, 1.6) + ck('tt-sync', Lg('sincronizar', 'sync'), true) + '<span class="tt-dim"><span id="tt-angle">0°</span> · <span id="tt-raf"></span></span></div>' +
       '<div class="tt-grid">' + sl('tt-rx', 'X°', -180, 180, 1, -22) + sl('tt-ry', 'Y°', -180, 180, 1, 35) + sl('tt-rz', 'Z°', -180, 180, 1, 0) + '<label class="tt-f">Zoom <input type="range" id="tt-zoom" min="0.2" max="8" step="0.05" value="0.8"></label></div>' +
       '<div class="tt-row"><label class="tt-f">' + Lg('Ir a n', 'Go to n') + ' <input id="tt-go" placeholder="37, 1000003" style="width:200px"></label><button type="button" class="btn secondary mini" id="tt-gob">' + Lg('Ir', 'Go') + '</button><span id="tt-err" class="tt-warn"></span></div>' +
-      '<canvas id="tt-cv" style="width:100%;height:540px;touch-action:none;background:#050d1a;border:1px solid rgba(34,211,238,.25);border-radius:8px;display:block"></canvas>' +
+      '<div class="tt-row"><label class="tt-f">' + Lg('Renderizador', 'Renderer') + ' <select id="tt-rend"><option value="canvas">Canvas 2D</option><option value="gl">WebGL2 (' + Lg('instanciado', 'instanced') + ')</option></select></label><span class="tt-dim" id="tt-rendmsg">Canvas 2D</span></div>' +
+      '<div style="position:relative;width:100%;height:540px"><canvas id="tt-gl" style="position:absolute;left:0;top:0;width:100%;height:100%;display:none;background:#050d1a;border-radius:8px"></canvas><canvas id="tt-cv" style="position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none;background:#050d1a;border:1px solid rgba(34,211,238,.25);border-radius:8px;display:block"></canvas></div>' +
       '<div id="tt-status" class="tt-dim"></div><div id="tt-notes" class="tt-warn"></div>' +
       '<div class="tt-two"><div><h3>' + Lg('Entero seleccionado', 'Selected integer') + '</h3><div id="tt-sel"></div></div><div><h3>' + Lg('Identidades del experimento', 'Experiment identities') + '</h3><div id="tt-info"></div></div></div>' +
       '</div><div id="tt-teo" class="hidden"><div id="tt-theorems"></div></div><div id="tt-exp" class="hidden"><div id="tt-exps"></div></div></div>';
@@ -2315,6 +2421,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     q('tt-Ct').addEventListener('change', function () { U.Ct = Math.max(2, Number(q('tt-Ct').value) || 40); buildTorus(); infoPanel(); V.dirty = true; request(); });
     q('tt-Ng').addEventListener('change', function () { U.Ng = Math.max(12, Number(q('tt-Ng').value) || 300); buildTorus(); infoPanel(); selInfo(); V.dirty = true; request(); });
     rd('tt-j', function (v) { M.j = v; recompute(); });
+    q('tt-rend').onchange = function () { setRenderer(q('tt-rend').value); };
     q('tt-mode').onchange = function () { U.mode = q('tt-mode').value; buildVis(); colorize(); buildTorus(); V.dirty = true; request(); };
     q('tt-view').onchange = function () { U.view = q('tt-view').value; buildVis(); V.dirty = true; request(); };
     q('tt-sec').onchange = function () { U.sec = q('tt-sec').value; buildVis(); V.dirty = true; request(); };
@@ -2335,11 +2442,37 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     q('tt-zoom').oninput = function () { V.zoom = Number(q('tt-zoom').value); V.dirty = true; request(); };
     q('tt-gob').onclick = goTo; q('tt-go').addEventListener('keydown', function (e) { if (e.key === 'Enter') goTo(); });
     document.querySelectorAll('#view-tor .tt-sub button').forEach(function (b) { b.onclick = function () { subtab = b.getAttribute('data-st'); document.querySelectorAll('#view-tor .tt-sub button').forEach(function (x) { x.classList.toggle('active', x === b); }); ['geo', 'teo', 'exp'].forEach(function (s) { $('tt-' + s).classList.toggle('hidden', s !== subtab); }); if (subtab === 'geo') { resize(); } }; });
-    onResize = function () { resize(); }; window.addEventListener('resize', onResize);
+    if (!onResize) { onResize = function () { resize(); }; window.addEventListener('resize', onResize); }
     renderTheorems(); renderExperiments(); wired = true;
   }
-  function showTor() { if (!wired) { wire(); recompute(); } resize(); V.dirty = true; V.last = 0; request(); }
-  function hideTor() { if (V.raf) { cancelAnimationFrame(V.raf); V.raf = 0; } }   /* un solo ciclo activo; se libera al abandonar la pestaña */
+    function showTor() {
+    if (!wired) { wire(); recompute(); }
+    else {
+      if (!onResize) { onResize = function () { resize(); }; window.addEventListener('resize', onResize); }
+      if (pendingRecalc) { pendingRecalc = false; recompute(); }
+      if (glWant) { glWant = false; setRenderer('gl'); }
+    }
+    resize(); V.dirty = true; V.last = 0; request();
+  }
+  /* Al abandonar la pestaña: un solo ciclo de animación, se cancelan cálculos, se liberan buffers gráficos y manejadores de eventos globales */
+  function hideTor() {
+    if (V.raf) { cancelAnimationFrame(V.raf); V.raf = 0; }
+    if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
+    if ($('tt-status') && /segundo plano|background/.test($('tt-status').textContent)) pendingRecalc = true;
+    cancelJobs(); pend++;
+    if (GL.on) { glWant = true; glRelease(); GL.on = false; $('tt-gl').style.display = 'none'; $('tt-cv').style.background = '#050d1a'; }
+  }
+  /* Cambio de idioma: se reconstruye la interfaz conservando todos los valores y el estado matemático/visual */
+  function rebuildLang() {
+    if (!built) return; var sec = $('view-tor'), visible = !sec.classList.contains('hidden'), st = {}, sub = subtab, rend = GL.on || glWant;
+    document.querySelectorAll('#view-tor input, #view-tor select').forEach(function (e) { if (e.id) st[e.id] = e.type === 'checkbox' ? e.checked : e.value; });
+    hideTor(); sec.remove(); $('tab-tor').remove(); built = false; wired = false; build(); wire();
+    Object.keys(st).forEach(function (id) { var e = $(id); if (!e) return; if (e.type === 'checkbox') e.checked = st[id]; else e.value = st[id]; var o = $(id + '-o'); if (o) o.textContent = st[id]; });
+    $('tt-play').textContent = V.playing ? '⏸' : '▶'; subtab = sub;
+    document.querySelectorAll('#view-tor .tt-sub button').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-st') === sub); }); ['geo', 'teo', 'exp'].forEach(function (s) { $('tt-' + s).classList.toggle('hidden', s !== sub); });
+    glWant = rend; if (visible) { sec.classList.remove('hidden'); $('view-tor').classList.remove('hidden'); $('tab-tor').classList.add('active'); recompute(); showTor(); } else { recompute(); }
+  }
+  function bench(n) { var t0 = performance.now(), i; for (i = 0; i < n; i++) draw(); if (GL.on) GL.gl.finish(); return (performance.now() - t0) / n; }
   function init() {
     if (!build()) return;
     var orig = window.showTab, st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -2348,7 +2481,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       if (v === 'tor') { ['audit', 'chain', 'about', 'lab'].forEach(function (x) { var s = $('view-' + x), bb = $('tab-' + x); if (s) s.classList.add('hidden'); if (bb) bb.classList.remove('active'); }); t.classList.remove('hidden'); b.classList.add('active'); showTor(); }
       else { t.classList.add('hidden'); b.classList.remove('active'); hideTor(); if (typeof orig === 'function') orig(v); }
     };
-    window.__ttac = { M: M, V: V, U: U, recompute: recompute, draw: draw, classify: classify, get C() { return C; }, get proj() { return proj; }, goTo: goTo, request: request, tick: tick, THEOREMS: THEOREMS, EXPS: EXPS };
+    var lt = null; new MutationObserver(function () { clearTimeout(lt); lt = setTimeout(rebuildLang, 30); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    window.__ttac = { bench: bench, GL: GL, setRenderer: setRenderer, rebuildLang: rebuildLang, M: M, V: V, U: U, recompute: recompute, draw: draw, classify: classify, get C() { return C; }, get proj() { return proj; }, goTo: goTo, request: request, tick: tick, THEOREMS: THEOREMS, EXPS: EXPS };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
