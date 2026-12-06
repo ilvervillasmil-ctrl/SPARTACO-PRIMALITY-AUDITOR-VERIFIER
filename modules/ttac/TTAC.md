@@ -1,4 +1,8 @@
+<div align="center">
+ 
 # SPARTACO — Teoría Toroidal Aritmética Coacoplada
+
+</div>
 
 **Autor e impulsor de la investigación:** Ilver Villasmil
 **Fecha:** 6 de diciembre de 2026
@@ -35,23 +39,23 @@ Las geometrías comparten identidades numéricas, no necesariamente una misma ca
 
 Sea B un entero positivo y L el origen del dominio cúbico. Para 0 ≤ x,y,z < B:
 
-\[
- n=L+x+By+B^2z. 
-\]
+$$
+n=L+x+By+B^2z.
+$$
 
 La división euclidiana proporciona una inversa única. El dominio contiene B³ enteros y puede descomponerse en B capas disjuntas de B² posiciones.
 
 Para B ≥ 2, la frontera y el interior satisfacen:
 
-\[
- I(B)=(B-2)^3,\qquad S(B)=B^3-(B-2)^3=6B^2-12B+8. 
-\]
+$$
+I(B)=(B-2)^3,\qquad S(B)=B^3-(B-2)^3=6B^2-12B+8.
+$$
 
 En particular, el cubo de lado 3 contiene una posición interior y 26 exteriores: las proporciones 1/27 y 26/27 que motivaron el estudio de las capas concéntricas. Para lados impares B=2r+1:
 
-\[
- (2r+1)^3=1+\sum_{k=1}^{r}(24k^2+2). 
-\]
+$$
+(2r+1)^3=1+\sum_{k=1}^{r}(24k^2+2).
+$$
 
 La reflexión central satisface n+n’=2L+B³−1. El crecimiento recursivo B₀=p, Bₖ₊₁=Bₖ³ produce Bₖ=p^(3^k).
 
@@ -59,17 +63,17 @@ La reflexión central satisface n+n’=2L+B³−1. El crecimiento recursivo B₀
 
 Para un primo p, la divisibilidad de una posición cúbica equivale a:
 
-\[
- x+By+B^2z\equiv-L\pmod p. 
-\]
+$$
+x+By+B^2z\equiv-L\pmod p.
+$$
 
 Si B es congruente con 0, 1 o −1 módulo p, la relación adopta respectivamente las formas x, x+y+z o x−y+z, congruentes con −L. Esto explica la dependencia de la orientación espacial respecto de la dimensión elegida.
 
 En la sección discreta x=y, la ecuación se convierte en:
 
-\[
- (B+1)x+B^2z\equiv-L\pmod p. 
-\]
+$$
+(B+1)x+B^2z\equiv-L\pmod p.
+$$
 
 Si B≡−1 módulo p, basta la condición z≡−L módulo p. Esta reducción es exacta y ejemplifica la posibilidad de simplificar una relación mediante la elección de una sección.
 
@@ -83,17 +87,45 @@ En un dominio cíclico de capacidad M, el desplazamiento +q tiene M/mcd(M,q) pos
 
 Para un primo q, sea W_q el producto de los primos menores que q. La familia de compuestos de menor factor primo q es:
 
-\[
- \mathcal F_q={qk:k\ge q,\ \gcd(k,W_q)=1}. 
-\]
+$$
+\mathcal F_q=\{qk:k\ge q,\ \gcd(k,W_q)=1\}.
+$$
 
 A partir de q², su patrón tiene período qW_q y ocupación φ(W_q) por período completo. La ocupación de intervalos puede evaluarse mediante inversión de Möbius. Para primoriales sucesivos P_j que dividen P_{j+1}, se conserva la proyección:
 
-\[
- (n\bmod P_{j+1})\bmod P_j=n\bmod P_j. 
-\]
+$$
+(n\bmod P_{j+1})\bmod P_j=n\bmod P_j.
+$$
 
 Estas identidades se deducen de la división euclidiana, el conteo discreto, la aritmética modular y la factorización. Su integración constituye el objeto de investigación; no se reivindican como descubrimientos inéditos de las identidades clásicas individuales.
+
+### Reducción simultánea de incidencias primoriales
+
+Si tenemos una dimensión cúbica divisible por un primorial:
+
+$$
+P=\prod_{i=1}^{k}p_i
+$$
+
+Entonces, simultáneamente para todos los primos que componen ese primorial:
+
+$$
+n\equiv L+x\pmod{p_i}
+$$
+
+Y, más generalmente:
+
+$$
+n\equiv L+x\pmod P
+$$
+
+Esto significa que podemos determinar la incidencia de todos esos factores primos mediante una sola coordenada del cubo.
+
+$$
+\gcd(n,P)=\gcd(L+x,P)
+$$
+
+Identidad exacta cuando P divide a B. La clasificación respecto de los factores de P permanece constante a lo largo de las otras dos dimensiones. Esto proporciona una línea de investigación concreta: determinar qué configuraciones geométricas permiten concentrar la mayor cantidad de información aritmética en el menor número de dimensiones. La identidad es demostrable directamente; su aprovechamiento computacional es lo que debemos experimentar.
 
 ## 5. Significado computacional
 
@@ -133,48 +165,68 @@ No se presupone que los primos formen una distribución periódica global ni que
 
 SPARTACO propone un entorno donde la matemática determina la geometría, la geometría hace observables las relaciones y la experimentación permite contrastarlas. La finalidad es estudiar la estructura del universo numérico desde perspectivas complementarias, con exactitud, reproducibilidad y apertura a la falsación.
 
-> El número permanece. La geometría se transforma. Las relaciones aritméticas se hacen observables.
+## 10. Implicaciones científicas
+
+La teoría y su implementación abren líneas de investigación con impacto directo en varias disciplinas:
+
+*   Reducción dimensional de relaciones aritméticas.
+*   Compresión estructural de información matemática.
+*   Reutilización de clasificaciones entre superficies y volúmenes.
+*   Predicción analítica de patrones espaciales.
+*   Exploración modular de primos de precisión arbitraria.
+*   Formulación de nuevas hipótesis mediante experimentación geométrica.
+*   Desarrollo de métodos de cálculo basados en invariantes.
 
 
 
-## Conclusiones y Perspectivas Futuras: La Geometría como Motor de Descubrimiento Matemático
+## Conclusiones y Perspectivas Futuras
 
-Tradicionalmente, el método científico y computacional emplea la matemática para construir y describir geometrías. Sin embargo, este proyecto propone y explora una inversión paradigmática de dicho enfoque: **utilizar la geometría como un mecanismo heurístico y estructural para identificar y revelar relaciones matemáticas subyacentes.**
+Tradicionalmente, el método científico y computacional emplea la matemática para construir y describir geometrías. Sin embargo, este proyecto propone y explora un enfoque complementario: **utilizar la geometría como un mecanismo de exploración estructural, identificación y deducción de relaciones matemáticas subyacentes, mediante correspondencias aritméticas exactas.**
 
 ### Evidencia Algebraica de la Correspondencia Geo-Aritmética
 
 Tomemos como ejemplo el modelo de nuestro cubo tridimensional, definido por la ecuación:
 
-\[
- n = L + x + By + B^2z 
-\]
+$$
+n = L + x + By + B^2z
+$$
 
 En este marco, una propiedad fundamental de la teoría de números, como lo es la divisibilidad por un número primo \(p\), se transforma directamente en una condición de incidencia espacial:
 
-\[
- x + By + B^2z \equiv -L \pmod p 
-\]
+$$
+x + By + B^2z \equiv -L \pmod p
+$$
 
 Bajo ciertas condiciones de configuración (donde \(B \equiv 0\)), la expresión tridimensional colapsa a una condición unidimensional exacta:
 
-\[
- x \equiv -L \pmod p 
-\]
+$$
+x \equiv -L \pmod p
+$$
 
 Este fenómeno resulta de especial relevancia científica porque la reducción dimensional y la transformación de la propiedad **no dependen de aproximaciones estadísticas ni de heurísticas empíricas**. Se trata de una **consecuencia algebraica necesaria**, lo que garantiza la preservación de la integridad del dato original.
 
-### Los Tres Principios Fundacionales de T-TAC
+### Los Cuatro Principios Fundacionales de T-TAC
 
-A raíz de estas observaciones, se propone la incorporación de tres principios rectores en el documento fundacional del proyecto T-TAC:
+A raíz de estas observaciones, se propone la incorporación de cuatro principios rectores en el documento fundacional del proyecto T-TAC:
 
 1. **Principio de Conservación:** La identidad aritmética permanece estrictamente invariable ante transformaciones geométricas.
 2. **Principio de Manifestación:** Una misma relación aritmética puede adquirir diferentes expresiones espaciales, dependiendo del sistema de representación elegido.
 3. **Principio de Reducción:** Determinadas configuraciones geométricas tienen la capacidad de reducir la dimensionalidad de un problema aritmético complejo, sin perder la información relevante necesaria para su resolución.
+4. **Principio de Coacoplamiento Aritmético:** Diferentes espacios geométricos pueden intercambiar información matemática mediante identidades compartidas y transformaciones exactas, sin alterar la naturaleza aritmética de los objetos representados.
 
-Mientras que los dos primeros principios pueden formalizarse rigurosamente a través de nuestras correspondencias exactas ya establecidas, el tercer principio cuenta con ejemplos algebraicos concretos que demuestran su viabilidad, aunque su alcance general y sus beneficios computacionales representan una de las líneas de investigación más prometedoras a futuro.
+| Principio | Función |
+| :--- | :--- |
+| Conservación | Preserva la identidad. |
+| Manifestación | Revela las relaciones. |
+| Reducción | Simplifica las condiciones matemáticas. |
+| Coacoplamiento | Permite compartir información entre geometrías. |
+
+Mientras que los tres primeros principios pueden formalizarse rigurosamente a través de nuestras correspondencias exactas ya establecidas, el tercer y cuarto principio cuentan con ejemplos algebraicos concretos que demuestran su viabilidad, aunque su alcance general y sus beneficios computacionales representan una de las líneas de investigación más prometedoras a futuro.
 
 ### El Verdadero Potencial de SPARTACO
 
 La mayor virtud de este proyecto trasciende la creación de una herramienta para resolver problemas ya conocidos. Estamos construyendo un instrumento metodológico diseñado para **formular nuevas preguntas que aún no nos hemos planteado**.
 
 En este sentido, SPARTACO no es solo un software; está llamado a convertirse en un **entorno de experimentación sobre la organización geométrica del universo numérico**. Este es, sin duda, un objetivo científico de primer orden que justifica y merece plenamente su desarrollo continuo.
+
+> **La geometría no crea las relaciones del universo numérico; las hace observables. La matemática las demuestra y la computación permite aprovecharlas.**
