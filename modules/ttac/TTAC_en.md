@@ -6,7 +6,7 @@
 
 **Author and research promoter:** Ilver Villasmil
 **Date:** December 6, 2026
-**Provisional designation:** T-TAC
+**THEORY:** T-TAC
 **Status:** mathematical and experimental research in development
 
 ## 1. Context and origin
