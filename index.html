@@ -1088,7 +1088,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       '<div class="lab-sec"><h3 id="lab-famh"></h3><p class="note" id="lab-famn" style="margin:0 0 6px"></p>' +
       '<div class="lab-row" style="margin:0 0 6px"><button type="button" class="btn secondary mini" id="lab-all"></button></div>' +
       '<div class="lab-bars" id="lab-bars"></div><div class="lab-sel" id="lab-sel"></div></div>' +
-      '<div class="lab-sec"><h3 id="lab-maph"></h3><div class="lab-row"><label>Zoom <input id="lab-zoom" type="range" min="-4" max="96" value="22"><span id="lab-zoom-out"></span></label><button type="button" class="btn secondary mini" id="lab-fit" title="Ajustar todo el intervalo a la pantalla / Fit the whole interval to the screen">Ver todo / Fit all</button><button type="button" class="btn secondary mini" id="lab-boost" title="Realce de contraste de la vista agregada (herramienta de exploración; no es proporcional) / Contrast boost for the aggregate view (exploration tool; not proportional)">Contraste / Contrast</button><label>Altura / Height <input id="lab-height" type="range" min="300" max="1200" step="100" value="600"></label></div><div class="lab-mapwrap" id="lab-wrap"><canvas id="lab-map"></canvas></div><div class="lab-mapwrap" style="margin-top:6px"><canvas id="lab-ovw"></canvas></div><div class="lab-row"><button type="button" id="lab-prev">◀</button><span id="lab-page"></span><button type="button" id="lab-next">▶</button></div><div class="lab-tip" id="lab-tip"></div></div>' +
+      '<div class="lab-sec"><h3 id="lab-maph"></h3><div class="lab-row"><label>Zoom <input id="lab-zoom" type="range" min="-4" max="96" value="22"><span id="lab-zoom-out"></span></label><button type="button" class="btn secondary mini" id="lab-fit" title="Ajustar todo el intervalo a la pantalla / Fit the whole interval to the screen">Ver todo / Fit all</button><button type="button" class="btn secondary mini" id="lab-boost" title="Realce de contraste de la vista agregada (herramienta de exploración; no es proporcional) / Contrast boost for the aggregate view (exploration tool; not proportional)">Contraste / Contrast</button><button type="button" class="btn secondary mini" id="lab-rule-btn" title="Regla lateral con el primer entero de cada fila / Side ruler with the first integer of each row">Regla / Ruler</button><label>Altura / Height <input id="lab-height" type="range" min="300" max="1200" step="100" value="600"></label></div><div class="lab-row"><label>Ir a n / Go to n <input id="lab-goto" type="text" inputmode="numeric" placeholder="37, 1000003" style="width:140px"></label><button type="button" class="btn secondary mini" id="lab-go">Ir / Go</button></div><div class="lab-tip" id="lab-prefix"></div><div class="lab-mapwrap" id="lab-wrap" style="display:flex;align-items:flex-start"><canvas id="lab-rule" style="flex:none"></canvas><canvas id="lab-map" style="flex:none"></canvas></div><div class="lab-mapwrap" style="margin-top:6px"><canvas id="lab-ovw"></canvas></div><div class="lab-row"><button type="button" id="lab-prev">◀</button><span id="lab-page"></span><button type="button" id="lab-next">▶</button></div><div class="lab-tip" id="lab-tip"></div></div>' +
       '<details id="lab-caod"><summary id="lab-caos"></summary><div id="lab-caob"></div></details>' +
       '<details id="lab-pld"><summary id="lab-pls"></summary><div class="lab-row"><button type="button" class="btn secondary mini" id="lab-plc"></button></div><div class="lab-row"><button id="lab-pr-prev">◀</button><span id="lab-pr-page"></span><button id="lab-pr-next">▶</button><button id="lab-pr-export">Exportar todos / Export all</button></div><div class="lab-plist" id="lab-plist"></div></details>' +
       '<details id="lab-thd"><summary id="lab-ths"></summary><div class="lab-th" id="lab-th"></div></details>' +
@@ -1099,12 +1099,16 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
 
   function wire() {
-    ['lab-zoom','lab-height'].forEach(function(id){ $(id).oninput=function(){if(id==='lab-zoom')fitMode=false;if(S.R){if(selectedNumber!==null)pageOffset=selectedNumber-S.R.lo;drawMap();tip(selCell());}}; });
+    /* cambios de geometría (zoom, altura, regla, ajuste): el entero ancla conserva su sitio en pantalla (SNM-2) */
+    function rezoom(fn) { if (!S.R) { fn(); return; } var a = currentAnchor(); fn(); applyAnchor(a); drawMap(); tip(selCell()); }
+    $('lab-zoom').oninput = function () { rezoom(function () { fitMode = false; }); };
+    $('lab-height').oninput = function () { rezoom(function () {}); };
+    $('lab-rule-btn').onclick = function () { rezoom(function () { rulerMode = !rulerMode; }); };
     $('lab-boost').onclick = function(){ boostMode = !boostMode; if (S.R) { drawMap(); tip(-1); } };
-    $('lab-fit').onclick = function(){ fitMode = !fitMode; selectedNumber = null; if (S.R) { drawMap(); tip(-1); } };
+    $('lab-fit').onclick = function(){ rezoom(function () { fitMode = !fitMode; }); };
     $('lab-cancel').onclick = function(){ stopLab(); $('lab-status').textContent = 'Cancelado / Cancelled'; };
-    $('lab-prev').onclick = function(){ pageOffset = Math.max(0,pageOffset-(geo ? geo.span : 1)); drawMap(); tip(-1); };
-    $('lab-next').onclick = function(){ if(geo && S.R && pageOffset+geo.span<S.R.K){pageOffset+=geo.span; drawMap(); tip(-1);} };
+    $('lab-prev').onclick = function(){ if (!geo || !S.R) return; pageOffset = Math.max(0, pageOffset - geo.span); drawMap(); tip(-1); };
+    $('lab-next').onclick = function(){ if (!geo || !S.R) return; pageOffset += geo.span; drawMap(); tip(-1); };
 
     $('lab-pow').addEventListener('click', function (e) {
       var btn = e.target.closest('button[data-m]'); if (!btn) return;
@@ -1140,8 +1144,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     $('lab-pr-next').onclick=function(){if(S.R&&primeOffset+1000<S.R.A){primeOffset+=1000;primePage();}};
     $('lab-pr-export').onclick=function(){if(!S.R)return;var parts=[];for(var i=0;i<S.R.primes.length;i+=1000)parts.push(S.R.primes.slice(i,i+1000).join('\n')+'\n');var u=URL.createObjectURL(new Blob(parts,{type:'text/plain'}));var a=document.createElement('a');a.href=u;a.download='SPARTACO_primes.txt';a.click();setTimeout(function(){URL.revokeObjectURL(u);},1000);};
     $('lab-thd').addEventListener('toggle', function () { if (this.open) typeset(); });
-    var cv = $('lab-map'), drag = null, suppress = false;
-    function maxOff() { var step = geo.cols * geo.g; return Math.floor((S.R.K - 1) / step) * step; }
+    var cv = $('lab-map'), drag = null, suppress = false, lastWheel = 0, streak = 0;
     cv.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'touch' || e.button !== 0 || !geo || !S.R || geo.fit) return;
       drag = { y: e.clientY, off: pageOffset, moved: false }; try { cv.setPointerCapture(e.pointerId); } catch (x) {}
@@ -1149,7 +1152,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     cv.addEventListener('pointermove', function (e) {
       if (drag) {
         var dy = e.clientY - drag.y; if (Math.abs(dy) > 4) drag.moved = true;
-        if (drag.moved) { pageOffset = Math.max(0, Math.min(maxOff(), drag.off - Math.round(dy / geo.s) * geo.cols * geo.g)); drawMap(); }
+        if (drag.moved) { pageOffset = drag.off - Math.round(dy / geo.s) * geo.cols * geo.g; drawMap(); }
         return;
       }
       if (e.pointerType !== 'touch' && selectedNumber === null) tip(hit(e));
@@ -1158,18 +1161,16 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     cv.addEventListener('pointerup', finDrag); cv.addEventListener('pointercancel', finDrag);
     cv.addEventListener('wheel', function (e) {
       if (!S.R || !geo || (geo.fit && !e.ctrlKey)) return; e.preventDefault();
-      var G = mapGeom();
-      if (e.ctrlKey) {                       /* zoom anclado a la celda bajo el cursor */
-        var r = cv.getBoundingClientRect(), i = hit(e), z = Math.max(-4, Math.min(96, G.z + (e.deltaY < 0 ? 1 : -1)));
+      var G = mapGeom(), r = cv.getBoundingClientRect();
+      if (e.ctrlKey) {                       /* zoom anclado al entero bajo el cursor */
+        var z = Math.max(-4, Math.min(96, G.z + (e.deltaY < 0 ? 1 : -1)));
         if (z === G.z) return;
-        var c0 = Math.min(G.cols - 1, Math.max(0, Math.floor((e.clientX - r.left) / geo.s))), r0 = Math.max(0, Math.floor((e.clientY - r.top) / geo.s));
-        var anchor = S.R.lo + pageOffset + (i < 0 ? 0 : i) * geo.g;
-        fitMode = false; $('lab-zoom').value = z; var G2 = mapGeom();
-        pageOffset = Math.max(0, anchor - S.R.lo - (r0 * G2.cols + Math.min(c0, G2.cols - 1)) * G2.g);
-        drawMap(); tip(-1); return;
+        var i = hit(e), a = i < 0 ? currentAnchor() : { n: cellStartOf(i), px: e.clientX - r.left, py: e.clientY - r.top };
+        $('lab-zoom').value = z; fitMode = false; applyAnchor(a); drawMap(); tip(selCell()); return;
       }
-      var rows = Math.max(1, Math.round(Math.abs(e.deltaY) / (e.deltaMode === 1 ? 1 : 40)));
-      pageOffset = Math.max(0, Math.min(maxOff(), pageOffset + (e.deltaY > 0 ? rows : -rows) * geo.cols * geo.g)); drawMap(); tip(-1);
+      var now = Date.now(); streak = now - lastWheel < 150 ? Math.min(streak + 1, 60) : 0; lastWheel = now;
+      var rows = e.shiftKey ? G.vr : Math.max(1, Math.round(Math.abs(e.deltaY) / (e.deltaMode === 1 ? 1 : 40))) * (1 + Math.floor(streak / 3));
+      pageOffset += (e.deltaY > 0 ? rows : -rows) * geo.cols * geo.g; drawMap(); tip(selCell());
     }, { passive: false });
     cv.addEventListener('click', function (e) {
       if (suppress) { suppress = false; return; }
@@ -1181,11 +1182,28 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       selectedNumber = S.R.lo + pageOffset + i;
       var g = groupOf(S.R.lo + pageOffset + i); S.sel = S.sel === g ? null : g; render(true);
     });
+    /* Ir a n: localiza, centra y marca cualquier entero del intervalo */
+    function goTo() {
+      var R = S.R; if (!R) return;
+      var raw = $('lab-goto').value.trim(), en = isEn(), n = NaN, msg = '';
+      if (/^[0-9]+$/.test(raw)) n = Number(raw);
+      else if (/^[0-9]{1,3}([ .,_][0-9]{3})+$/.test(raw)) n = Number(raw.replace(/[ .,_]/g, ''));   /* separadores de miles bien formados */
+      else msg = en ? 'Invalid input: only a non-negative integer is accepted (digits, optional thousands separators).' : 'Entrada no válida: solo se acepta un entero no negativo (cifras, con separadores de miles opcionales).';
+      if (!msg && !Number.isSafeInteger(n)) msg = en ? 'Integer beyond exact double precision (2^53).' : 'Entero fuera de la precisión exacta de doble (2^53).';
+      if (!msg && !(n >= R.lo && n < R.hi)) msg = (en ? 'n outside the interval [' : 'n fuera del intervalo [') + fmt(R.lo) + ', ' + fmt(R.hi) + ')';
+      if (msg) { $('lab-prefix').textContent = msg; $('lab-goto').style.outline = '2px solid #ef4444'; return; }
+      $('lab-goto').style.outline = '';
+      selectedNumber = n;
+      var G = mapGeom();
+      if (!G.fit) { var k = n - R.lo, start = k - k % G.g; pageOffset = setOffset(G, start - (Math.floor(G.vr / 2) * G.cols + Math.floor(G.cols / 2)) * G.g); }
+      drawMap(); tip(selCell());
+    }
+    $('lab-go').onclick = goTo; $('lab-goto').addEventListener('keydown', function (e) { if (e.key === 'Enter') goTo(); });
     var ov = $('lab-ovw'), ovDown = false;
     function ovGo(e) {
       if (!S.R || !geo || geo.fit) return;
       var r = ov.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-      pageOffset = Math.max(0, Math.round(f * S.R.K - geo.span / 2)); drawMap(); tip(-1);
+      pageOffset = Math.round(f * oMax(mapGeom())); drawMap(); tip(selCell());
     }
     ov.addEventListener('pointerdown', function (e) { ovDown = true; try { ov.setPointerCapture(e.pointerId); } catch (x) {} ovGo(e); });
     ov.addEventListener('pointermove', function (e) { if (ovDown) ovGo(e); });
@@ -1265,14 +1283,15 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
 
   /* ---------- mapa ---------- */
-  var geo = null, pageOffset = 0, selectedNumber = null, primeOffset = 0, fitMode = false, boostMode = false;
+  var geo = null, pageOffset = 0, selectedNumber = null, primeOffset = 0, fitMode = false, boostMode = false, rulerMode = true;
+  var RW = 78, MINF = 6;   /* ancho de la regla (px) y cuerpo mínimo legible de la fuente (px) */
   function isEn() { var l = 'es'; try { l = lang; } catch (e) {} return l === 'en'; }
   /* Geometría del mapa. Cada celda mide s px y cubre g enteros consecutivos: n = lo + pageOffset + (y·cols + x)·g + k.
      z ≥ 6 → celdas con número y borde (comportamiento original, g = 1).
      1 ≤ z ≤ 5 → un entero por celda de z px (g = 1, EXACTO, sin números): hasta ~600 000 enteros visibles.
      z ≤ 0 → AGREGADO: celdas de 2 px, g = 4^(1−z) enteros por celda (4, 16, 64, 256, 1024). */
   function mapGeom() {
-    var W = $('lab-wrap').clientWidth, z = Number($('lab-zoom').value), agg = z < 1, hh = Number($('lab-height').value);
+    var W = $('lab-wrap').clientWidth - (rulerMode ? RW : 0), z = Number($('lab-zoom').value), agg = z < 1, hh = Number($('lab-height').value);
     if (fitMode && S.R) {          /* AJUSTE EXACTO (PRRA): todo el intervalo en W×hh. s = máx(2, ⌊√(W·hh/K)⌋); si K > P = cols·filas, cada
                                       celda j cubre [L + ⌊jK/P⌋, L + ⌊(j+1)K/P⌋) y Σ|I_j| = K exactamente. */
       var K = S.R.K, f = Math.max(2, Math.min(96, Math.floor(Math.sqrt(W * hh / K)))), fc = Math.max(1, Math.floor(W / f)), fr = Math.max(1, Math.floor(hh / f)), P = fc * fr;
@@ -1317,78 +1336,222 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     pr[nF] = 34; pg[nF] = 197; pb[nF] = 94;                    /* índice nF = primos (#22c55e) */
     return (R._pal = { look: look, pr: pr, pg: pg, pb: pb, nF: nF });
   }
+  /* AC-1  Conteos acumulados por clase (sin tabla densa por familia).
+     Clase k = índice de familia (0..nF−1) o nF = primos.  Se guardan puntos de control cada CPB enteros:
+       A_k(x) = #{ n ∈ [L,x) : clase(n)=k }  para x = L + j·CPB ;   memoria = ⌈K/CPB⌉·(nF+1) enteros.
+     AC-2  C_k(a,b) = A_k(b) − A_k(a), con A_k(x) = A_k(punto de control anterior) + recorrido de < CPB enteros.
+     Un bloque de g enteros cuesta ≤ 2·CPB en lugar de g; los conteos son enteros exactos (igual resultado que recorrer). */
+  var CPB = 2048;
+  function checkpoints(R) {
+    if (R._cp) return R._cp;
+    var pal = palette(R), look = pal.look, nF = pal.nF, nc = nF + 1, spf = R.spf, nb = Math.ceil(R.K / CPB) + 1;
+    var cp = new Int32Array(nb * nc), run = new Int32Array(nc), m, j = 0, q;
+    for (m = R.lo; m < R.hi; m++) {
+      if (((m - R.lo) % CPB) === 0) { cp.set(run, ((m - R.lo) / CPB) * nc); }
+      q = spf[m]; run[q === m ? nF : look[q]]++;
+    }
+    cp.set(run, Math.ceil(R.K / CPB) * nc);
+    return (R._cp = cp);
+  }
+  var _cnt = null;
+  function classCounts(R, a, b) {
+    var pal = palette(R), look = pal.look, nF = pal.nF, nc = nF + 1, spf = R.spf, m, q;
+    if (!_cnt || _cnt.length !== nc) { _cnt = new Int32Array(nc); _cnt.tmp = new Int32Array(nc); }
+    var out = _cnt; out.fill(0);
+    if (b - a <= 2 * CPB) { for (m = a; m < b; m++) { q = spf[m]; out[q === m ? nF : look[q]]++; } return out; }
+    var cp = checkpoints(R), tmp = out.tmp, ja = Math.floor((a - R.lo) / CPB), jb = Math.floor((b - R.lo) / CPB), k;
+    /* A(b) − A(a):  puntos de control + restos  (resto de a: [ja·CPB, a) se resta; resto de b: [jb·CPB, b) se suma) */
+    for (k = 0; k < nc; k++) out[k] = cp[jb * nc + k] - cp[ja * nc + k];
+    for (m = R.lo + ja * CPB; m < a; m++) { q = spf[m]; out[q === m ? nF : look[q]]--; }
+    for (m = R.lo + jb * CPB; m < b; m++) { q = spf[m]; out[q === m ? nF : look[q]]++; }
+    return out;
+  }
   /* Color de un bloque [start,end) de enteros absolutos: media exacta de los colores individuales.
      Con una familia aislada (S.sel) el alfa es 0.13 + 0.87·(fracción de enteros del bloque en esa familia). */
   var _cc = [0, 0, 0, 1];
   function cellColor(R, start, end) {
-    var pal = palette(R), look = pal.look, PR = pal.pr, PG = pal.pg, PB = pal.pb, nF = pal.nF, spf = R.spf, sel = S.sel;
-    var r = 0, gg = 0, b = 0, ns = 0, m, q, k, selK = sel === null ? -2 : (sel === 'P' ? nF : look[sel]);
-    for (m = start; m < end; m++) {
-      q = spf[m]; k = q === m ? nF : look[q];
-      if (k === selK) ns++;
-      r += PR[k]; gg += PG[k]; b += PB[k];
+    var pal = palette(R), look = pal.look, PR = pal.pr, PG = pal.pg, PB = pal.pb, nF = pal.nF, sel = S.sel;
+    var r = 0, gg = 0, b = 0, k, ns = 0, n = end - start, selK = sel === null ? -2 : (sel === 'P' ? nF : look[sel]), spf = R.spf, m, q, cn;
+    if (n <= 2 * CPB) {                      /* bloque pequeño: recorrido directo (más barato que sumar las nF+1 clases) */
+      for (m = start; m < end; m++) { q = spf[m]; k = q === m ? nF : look[q]; if (k === selK) ns++; r += PR[k]; gg += PG[k]; b += PB[k]; }
+    } else {                                 /* bloque grande: C_k(a,b) = A_k(b) − A_k(a) con puntos de control */
+      cn = classCounts(R, start, end);
+      for (k = 0; k <= nF; k++) { r += cn[k] * PR[k]; gg += cn[k] * PG[k]; b += cn[k] * PB[k]; }
+      ns = selK >= 0 ? cn[selK] : 0;
     }
-    var n = end - start;
     _cc[0] = Math.round(r / n); _cc[1] = Math.round(gg / n); _cc[2] = Math.round(b / n);
     _cc[3] = sel === null ? 1 : Math.round((0.13 + 0.87 * ns / n) * 1000) / 1000;
     return _cc;
   }
   /* Conteo exacto de un bloque: primos y familia dominante (empate: la menor q; 'P' solo si estrictamente mayor). */
   function blockStats(R, start, end) {
-    var cnt = {}, m, q, key, best = null, bc = 0;
-    for (m = start; m < end; m++) { q = R.spf[m]; key = q === m ? 'P' : q; cnt[key] = (cnt[key] || 0) + 1; }
-    Object.keys(cnt).forEach(function (k) { if (cnt[k] > bc) { bc = cnt[k]; best = k === 'P' ? 'P' : Number(k); } });
-    return { n: end - start, np: cnt.P || 0, dom: best, domN: bc };
+    var pal = palette(R), nF = pal.nF, fams = famList(), cn = classCounts(R, start, end), best = null, bc = 0, k;   /* un solo bloque por consulta: coste irrelevante */
+    for (k = 0; k < nF; k++) if (cn[k] > bc) { bc = cn[k]; best = fams[k]; }
+    if (cn[nF] > bc) { bc = cn[nF]; best = 'P'; }
+    return { n: end - start, np: cn[nF], dom: best, domN: bc };
   }
+  /* ===== Sincronización numérica (SNM) =====
+     SNM-1  posición de n:  k = n − L − o ;  i = ⌊k/g⌋ ;  y = ⌊i/C⌋ ;  x = i mod C   (también en ajuste: i por fronteras enteras)
+     SNM-2  zoom anclado: el entero ancla conserva su celda de pantalla (±½ celda) salvo en los extremos del intervalo, donde V-1 limita el desplazamiento (el entero sigue localizado y visible; solo cambia su celda de pantalla).
+     V-1    recorrido exacto: o_max = máx(0, ⌈K/(C·g)⌉ − R_vis)·C·g  → la última ventana termina en el último entero y está llena.
+     V-2    barra-resumen: o = redondeo(p·o_max), p ∈ [0,1]: 0 % = primera ventana, 100 % = última, lineal entre ambas. */
+  function oMax(G) {
+    if (G.fit || !S.R) return 0;
+    var step = G.cols * G.g, rows = Math.ceil(S.R.K / step);
+    return Math.max(0, rows - G.vr) * step;
+  }
+  function setOffset(G, o) {
+    if (G.fit) return 0;
+    o = Math.max(0, o); o -= o % G.g;
+    return Math.min(oMax(G), o);
+  }
+  function cellStartOf(i) { var rg = cellRange(S.R, i, geo.g, geo.fit && geo.agg, geo.P); return rg[0]; }
+  /* celda (índice) del entero seleccionado en la geometría vigente, o −1 si no está en la ventana */
+  function markerCell() {
+    var R = S.R; if (!R || !geo || selectedNumber === null) return -1;
+    var k = selectedNumber - R.lo, i;
+    if (geo.fit && geo.agg) {
+      i = Math.floor(k * geo.P / R.K);
+      var rg = cellRange(R, i, geo.g, true, geo.P);
+      if (selectedNumber < rg[0]) i--; else if (selectedNumber >= rg[1]) i++;
+    } else { k -= pageOffset; if (k < 0) return -1; i = Math.floor(k / geo.g); }
+    return (i >= 0 && i < geo.n) ? i : -1;
+  }
+  function selCell() { return markerCell(); }
+  /* ancla: el entero seleccionado si está visible; si no, el de la celda central. */
+  function currentAnchor() {
+    if (!S.R || !geo) return null;
+    var i = markerCell(), n;
+    if (i >= 0) n = selectedNumber;
+    else { i = Math.min(geo.n - 1, Math.floor(geo.rows / 2) * geo.cols + Math.floor(geo.cols / 2)); n = cellStartOf(i); }
+    return { n: n, px: (i % geo.cols + 0.5) * geo.s, py: (Math.floor(i / geo.cols) + 0.5) * geo.s };
+  }
+  function applyAnchor(a) {
+    var G = mapGeom(); if (!a || !S.R) return;
+    if (G.fit) { pageOffset = 0; return; }
+    var k = a.n - S.R.lo, start = k - k % G.g;
+    var c = Math.max(0, Math.min(G.cols - 1, Math.floor(a.px / G.s))), r = Math.max(0, Math.min(G.vr - 1, Math.floor(a.py / G.s)));
+    pageOffset = setOffset(G, start - (r * G.cols + c) * G.g);
+  }
+  /* ===== Escritura del número en la celda =====
+     Plan de escritura: reparte los d dígitos en 1, 2 o 3 líneas y elige el cuerpo mayor que cabe en la celda de s px
+     (ancho de glifo medido con measureText); se exige un cuerpo ≥ MINF px. Si las cifras completas no caben, se escriben
+     solo las últimas k cifras y el prefijo común de la ventana se indica en cabecera: n = P·10^k + sufijo (exacto). */
+  function glyphRatio(ctx) {
+    if (!glyphRatio.v) { ctx.save(); ctx.font = '100px ui-monospace,monospace'; glyphRatio.v = (ctx.measureText('0').width / 100) || 0.6; ctx.restore(); }
+    return glyphRatio.v;
+  }
+  function labelPlan(s, d, ratio) {
+    var best = null;
+    for (var L = 1; L <= 3 && L <= d; L++) {
+      var per = Math.ceil(d / L), f = Math.floor(Math.min((s - 2) / (per * ratio), (s - 2) / (L * 1.1), s * 0.5));
+      if (f >= MINF && (!best || f > best.f)) best = { L: L, per: per, f: f };
+    }
+    return best;
+  }
+  function minCell(d, ratio) { for (var s = 2; s <= 600; s++) if (labelPlan(s, d, ratio)) return s; return null; }
+  var _bf = { W: 0, H: 0, tmp: null, tctx: null, img: null, cap: 0, cr: null, cg: null, cb: null, ca: null };   /* búferes persistentes */
   function drawMap() {
     var R = S.R, cv = $('lab-map'); if (!R) return;
-    var G = mapGeom(), W = G.W; if (!W) return;
+    var G = mapGeom(), W = G.W; if (W < 20) return;
     var s = G.s, g = G.g, cols = G.cols, en = isEn();
     var gl = G.fit ? '≈' + (Math.round(g * 10) / 10) : g;
     $('lab-zoom-out').textContent = (G.fit ? (en ? 'fit · ' : 'ajuste · ') : '') + (G.agg ? (en ? 'aggregate ×' : 'agregado ×') + gl : s + ' px' + (s < 6 ? (en ? ' · exact, 1 integer/cell' : ' · exacto, 1 entero/celda') : ''));
-    $('lab-fit').classList.toggle('active', fitMode); $('lab-boost').classList.toggle('active', boostMode);
-    if (G.fit) pageOffset = 0; else { pageOffset = Math.max(0, Math.min(pageOffset, R.K - 1)); pageOffset -= pageOffset % g; }
+    $('lab-fit').classList.toggle('active', fitMode); $('lab-boost').classList.toggle('active', boostMode); $('lab-rule-btn').classList.toggle('active', rulerMode);
+    pageOffset = setOffset(G, pageOffset);
     var n = G.fit && G.agg ? G.P : Math.min(Math.ceil((R.K - pageOffset) / g), cols * G.vr), rows = Math.ceil(n / cols);
     var span = G.fit ? R.K : Math.min(R.K - pageOffset, n * g);
     var dpr = Math.min(2, window.devicePixelRatio || 1), H = rows * s, bw = Math.round(W * dpr), bh = Math.round(H * dpr);
     cv.style.width = W + 'px'; cv.style.height = H + 'px';
     if (cv.width !== bw) cv.width = bw;
     if (cv.height !== bh) cv.height = bh;
-    cv.title = en ? 'Wheel: scroll · Ctrl+wheel: zoom · drag: pan · click: isolate family' : 'Rueda: desplazar · Ctrl+rueda: zoom · arrastrar: mover · clic: aislar familia';
+    cv.title = en ? 'Wheel: scroll (Shift: page) · Ctrl+wheel: zoom · drag: pan · click: isolate family' : 'Rueda: desplazar (Mayús: página) · Ctrl+rueda: zoom · arrastrar: mover · clic: aislar familia';
     $('lab-page').textContent = fmt(R.lo + pageOffset) + ' – ' + fmt(R.lo + pageOffset + span - 1) + ' / ' + fmt(R.K) + (G.agg ? ' · ' + (en ? 'AGGREGATE ×' : 'AGREGADO ×') + gl + ' · ' + (boostMode ? (en ? 'contrast ×' + GAIN + ' (enhanced, not proportional)' : 'contraste ×' + GAIN + ' (realzado, no proporcional)') : (en ? 'exact proportional' : 'proporcional exacto')) : '');
-    $('lab-prev').disabled = pageOffset === 0; $('lab-next').disabled = pageOffset + span >= R.K;
+    $('lab-prev').disabled = pageOffset === 0; $('lab-next').disabled = pageOffset >= oMax(G);
     var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    var gap = s >= 6 ? 1 : 0, i, xx, yy;
+    var gap = s >= 6 ? 1 : 0, i, ratio = glyphRatio(ctx), info = '';
+    var firstS = String(R.lo + pageOffset), lastS = String(Math.min(R.hi - 1, R.lo + pageOffset + span - 1)), d = lastS.length, p = 0;
+    if (firstS.length === d) { while (p < d - 1 && firstS.charAt(p) === lastS.charAt(p)) p++; }
+    var k = d - p;
     if (s < 6) {                             /* modo píxel: exacto (g = 1) o agregado (g > 1) */
-      var cr = new Uint8Array(n), cg = new Uint8Array(n), cb = new Uint8Array(n), ca = new Float32Array(n), c, rg;
+      if (_bf.cap < n) { _bf.cap = n; _bf.cr = new Uint8Array(n); _bf.cg = new Uint8Array(n); _bf.cb = new Uint8Array(n); _bf.ca = new Float32Array(n); }
+      var cr = _bf.cr, cg = _bf.cg, cb = _bf.cb, ca = _bf.ca, c, rg;
       for (i = 0; i < n; i++) {
         rg = cellRange(R, i, g, G.fit && G.agg, G.P); c = cellColor(R, rg[0], rg[1]);
         cr[i] = c[0]; cg[i] = c[1]; cb[i] = c[2]; ca[i] = c[3];
       }
       if (G.agg && boostMode) stretch(cr, cg, cb, ca, n);
-      var tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H;
-      var tctx = tmp.getContext('2d'), img = tctx.createImageData(W, H), d = img.data, px, py, u, v, o, al;
+      if (!_bf.tmp) { _bf.tmp = document.createElement('canvas'); _bf.tctx = _bf.tmp.getContext('2d'); }
+      if (_bf.W !== W || _bf.H !== H) { _bf.tmp.width = W; _bf.tmp.height = H; _bf.img = _bf.tctx.createImageData(W, H); _bf.W = W; _bf.H = H; } else _bf.img.data.fill(0);
+      var dd = _bf.img.data, px, py, u, v, o, al;
       for (i = 0; i < n; i++) {
         al = Math.round(ca[i] * 255); px = (i % cols) * s; py = Math.floor(i / cols) * s;
-        for (v = 0; v < s; v++) for (u = 0; u < s; u++) { o = ((py + v) * W + px + u) * 4; d[o] = cr[i]; d[o + 1] = cg[i]; d[o + 2] = cb[i]; d[o + 3] = al; }
+        for (v = 0; v < s; v++) for (u = 0; u < s; u++) { o = ((py + v) * W + px + u) * 4; dd[o] = cr[i]; dd[o + 1] = cg[i]; dd[o + 2] = cb[i]; dd[o + 3] = al; }
       }
-      tctx.putImageData(img, 0, 0);
-      ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; ctx.drawImage(tmp, 0, 0, W, H);
+      _bf.tctx.putImageData(_bf.img, 0, 0);
+      ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; ctx.drawImage(_bf.tmp, 0, 0, W, H);
+      var mF = minCell(d, ratio), mS = p > 0 ? minCell(k, ratio) : null;
+      info = (en ? 'No room to write the number at ' + s + ' px per cell. Minimum cell to write it: ' : 'Sin espacio para escribir el número a ' + s + ' px por celda. Celda mínima para escribirlo: ') +
+        (mF ? mF + ' px (' + (en ? 'full digits' : 'cifras completas') + ')' : '—') + (mS ? ' · ' + mS + ' px (' + (en ? 'common prefix removed' : 'sin prefijo común') + ')' : '') + (en ? '. Use the ruler, the cursor or “Go to n”.' : '. Use la regla, el cursor o «Ir a n».');
     } else {
-      var fams = famList(), idx = {}; fams.forEach(function (q, k) { idx[q] = k; });
-      var digits = String(R.hi - 1).length, nums = digits * 0.56 * (s * 0.42) <= s - 3;
-      if (nums) { ctx.font = Math.floor(s * 0.42) + 'px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
+      var fams = famList(), idx = {}; fams.forEach(function (q, k2) { idx[q] = k2; });
+      var plan = labelPlan(s, d, ratio), mode = plan ? 'full' : '';   /* ÚNICA autoridad geométrica: labelPlan + measureText */
+      if (!plan && p > 0) { plan = labelPlan(s, k, ratio); mode = plan ? 'suf' : ''; }
+      if (plan) { ctx.font = plan.f + 'px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
+      var xx, yy;
       for (i = 0; i < n; i++) {
         var m = R.lo + pageOffset + i, q = R.spf[m], gr = q === m ? 'P' : q;
         xx = (i % cols) * s; yy = Math.floor(i / cols) * s;
         ctx.globalAlpha = (S.sel === null || S.sel === gr) ? 1 : 0.13;
         ctx.fillStyle = gr === 'P' ? color('P') : color(gr, idx[gr]);
         ctx.fillRect(xx, yy, s - gap, s - gap);
-        if (nums) { ctx.fillStyle = '#04101c'; ctx.fillText(String(m), xx + (s - gap) / 2, yy + (s - gap) / 2 + 0.5); }
+        if (plan) {
+          var txt = mode === 'suf' ? String(m).slice(p) : String(m), L = plan.L, per = Math.ceil(txt.length / L);
+          ctx.fillStyle = '#04101c';
+          for (var li = 0; li < L; li++) ctx.fillText(txt.slice(li * per, (li + 1) * per), xx + (s - gap) / 2, yy + (s - gap) / 2 + (li - (L - 1) / 2) * plan.f * 1.1 + 0.5);
+        }
+      }
+      if (mode === 'full') info = (en ? 'Full digits in each cell (' : 'Cifras completas en cada celda (') + plan.L + (en ? ' line(s), ' : ' línea(s), cuerpo ') + plan.f + ' px).';
+      else if (mode === 'suf') info = (en ? 'Cells show the last ' + k + ' digits. n = ' : 'Cada celda muestra las últimas ' + k + ' cifras. n = ') + Number(firstS.slice(0, p)) + '·10^' + k + ' + ' + (en ? 'suffix' : 'sufijo') + (en ? '  (window ' : '  (ventana ') + fmt(R.lo + pageOffset) + ' – ' + fmt(R.lo + pageOffset + span - 1) + ').';
+      else {
+        var mF2 = minCell(d, ratio), mS2 = p > 0 ? minCell(k, ratio) : null;
+        info = (en ? 'No room to write the number at ' + s + ' px per cell. Minimum cell to write it: ' : 'Sin espacio para escribir el número a ' + s + ' px por celda. Celda mínima para escribirlo: ') +
+          (mF2 ? mF2 + ' px (' + (en ? 'full digits' : 'cifras completas') + ')' : '—') + (mS2 ? ' · ' + mS2 + ' px (' + (en ? 'common prefix removed' : 'sin prefijo común') + ')' : '') + (en ? '. Use the ruler, the cursor or “Go to n”.' : '. Use la regla, el cursor o «Ir a n».');
       }
     }
-    ctx.globalAlpha = 1; geo = { s: s, cols: cols, n: n, g: g, span: span, agg: G.agg, fit: G.fit, P: G.P };
+    ctx.globalAlpha = 1; geo = { s: s, cols: cols, n: n, g: g, span: span, agg: G.agg, fit: G.fit, P: G.P, rows: rows, vr: G.vr };
+    $('lab-prefix').textContent = info;
+    drawMarker(ctx, W, H);
+    drawRuler(G, rows, H, dpr);
     drawOverview(span);
+  }
+  /* marca del entero seleccionado: anillo + etiqueta con su número, también en vista agregada y en ajuste */
+  function drawMarker(ctx, W, H) {
+    var mi = markerCell(); if (mi < 0) return;
+    var s = geo.s, mx = (mi % geo.cols) * s, my = Math.floor(mi / geo.cols) * s, pad = s < 8 ? 5 : 2, w = s + 2 * pad;
+    ctx.globalAlpha = 1; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.strokeRect(mx - pad, my - pad, w, w);
+    ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.strokeRect(mx - pad, my - pad, w, w);
+    var txt = fmt(selectedNumber); ctx.font = 'bold 11px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    var tw = ctx.measureText(txt).width + 10, bx = mx + s + pad + 4; if (bx + tw > W) bx = Math.max(0, mx - pad - 4 - tw);
+    var by = Math.max(0, Math.min(H - 16, my + s / 2 - 8));
+    ctx.fillStyle = '#0b1d33'; ctx.fillRect(bx, by, tw, 16); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, by + 0.5, tw - 1, 15);
+    ctx.fillStyle = '#fff'; ctx.fillText(txt, bx + 5, by + 8.5);
+  }
+  /* regla lateral: primer entero de cada fila (n = inicio de fila + x·g), a cualquier zoom */
+  function drawRuler(G, rows, H, dpr) {
+    var rc = $('lab-rule'); if (!rc) return;
+    if (!rulerMode) { rc.style.display = 'none'; return; }
+    rc.style.display = ''; rc.style.width = RW + 'px'; rc.style.height = H + 'px'; rc.style.flex = 'none';
+    var bw = Math.round(RW * dpr), bh = Math.round(H * dpr);
+    if (rc.width !== bw) rc.width = bw; if (rc.height !== bh) rc.height = bh;
+    var ctx = rc.getContext('2d'), R = S.R, s = G.s, every = Math.max(1, Math.ceil(12 / s)), mi = markerCell(), selRow = mi >= 0 ? Math.floor(mi / G.cols) : -1, y, a;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, RW, H);
+    ctx.font = '10px ui-monospace,monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (y = 0; y < rows; y += every) {
+      a = cellRange(R, y * G.cols, G.g, G.fit && G.agg, G.P)[0];
+      ctx.fillStyle = '#8fb2d3'; ctx.fillText(fmt(a), RW - 6, y * s + s / 2);
+    }
+    if (selRow >= 0) { a = cellRange(R, selRow * G.cols, G.g, G.fit && G.agg, G.P)[0]; ctx.font = 'bold 10px ui-monospace,monospace'; ctx.fillStyle = '#fff'; ctx.fillText(fmt(a), RW - 6, selRow * s + s / 2); }
   }
   /* Barra-resumen: TODO el intervalo en una banda (1 columna de píxeles = K/W enteros, color medio exacto),
      con el recuadro de la región visible. La banda se recalcula solo si cambian R, el ancho o la familia aislada. */
@@ -1421,7 +1584,6 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(x0, 0, wd, H);
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(x0 + 1, 1, wd - 2, H - 2);
   }
-  function selCell() { return (selectedNumber === null || !geo || !S.R || geo.fit) ? -1 : Math.floor((selectedNumber - S.R.lo - pageOffset) / geo.g); }
   function hit(e) {
     if (!geo || !S.R) return -1;
     var r = $('lab-map').getBoundingClientRect();
