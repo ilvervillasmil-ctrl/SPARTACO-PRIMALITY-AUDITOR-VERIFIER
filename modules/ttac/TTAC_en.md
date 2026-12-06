@@ -4,9 +4,9 @@
 
 </div>
 
-**Author and research promoter:** Ilver Villasmil
-**Date:** December 6, 2026
-**THEORY:** T-TAC
+**Author and research promoter:** Ilver Villasmil<br>
+**Date:** December 6, 2026<br>
+**THEORY:** T-TAC<br>
 **Status:** mathematical and experimental research in development
 
 ## 1. Context and origin
