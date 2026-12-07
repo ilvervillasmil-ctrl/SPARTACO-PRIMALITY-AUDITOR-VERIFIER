@@ -1,4 +1,4 @@
-/* SPARTACO — Motor aritmético exacto T-TAC v1.0 (identidades T-TAC-01 … T-TAC-16)
+/* SPARTACO — Motor aritmético exacto T-TAC v1.1 (identidades T-TAC-01 … T-TAC-16)
    Todo en BigInt. Sin coordenadas gráficas, sin punto flotante, sin tablas de coordenadas.
    Convención: cubo de lado B, origen L:  n = L + x + B·y + B²·z ,  0 ≤ x,y,z < B. */
 (function (root) {
@@ -13,6 +13,7 @@
   var T = {};
 
   /* T-TAC-01  Direccionamiento volumétrico:  n = L + x + B·y + B²·z  y su inversa por división euclidiana. */
+  T.gcd = gcd;
   T.dir = function (L, B, x, y, z) { return L + x + B * y + B * B * z; };
   T.inv = function (L, B, n) { var k = n - L; return { x: mod(k, B), y: mod(fdiv(k, B), B), z: fdiv(k, B * B) }; };
   T.enDominio = function (L, B, n) { return n >= L && n <= L + B * B * B - 1n; };
@@ -80,9 +81,16 @@
      a = máx(q, ⌈L/q⌉), b = ⌊U/q⌋ ; si a ≤ b:  O_q = Σ_{d | W_q} μ(d)(⌊b/d⌋ − ⌊(a−1)/d⌋) ; si a > b: 0. */
   T.multiplos = function (q, L, U) { return fdiv(U, q) - fdiv(L - 1n, q); };
   T.ocupacionFamilia = function (q, L, U) {
+    /* Möbius exacto sin operaciones de bits (JS las trunca a 32 bits): DFS sobre divisores libres de cuadrados de W_q,
+       podado cuando d > b (⌊b/d⌋ = ⌊(a−1)/d⌋ = 0). Solo hacen falta primos p < q con p ≤ b. */
     var a = cdiv(L, q); if (a < q) a = q; var b = fdiv(U, q); if (a > b) return 0n;
-    var ps = T.primosMenores(q), tot = 0n, m = ps.length;
-    for (var mask = 0; mask < (1 << m); mask++) { var d = 1n, s = 1n; for (var i = 0; i < m; i++) if (mask & (1 << i)) { d *= ps[i]; s = -s; } tot += s * (fdiv(b, d) - fdiv(a - 1n, d)); }
+    var lim = q - 1n < b ? q - 1n : b;
+    if (lim > 50000000n) throw new Error('ocupacionFamilia: cota de primos > 5e7 (límite de memoria del tamiz de primos pequeños)');
+    var ps = primosHasta(lim), tot = 0n, am = a - 1n;
+    (function dfs(i, d, s) {
+      tot += s * (fdiv(b, d) - fdiv(am, d));
+      for (var k = i; k < ps.length; k++) { var nd = d * ps[k]; if (nd > b) break; dfs(k + 1, nd, -s); }
+    })(0, 1n, 1n);
     return tot;
   };
 
