@@ -1863,7 +1863,9 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
        · primos en orden ASCENDENTE: d·p_i > b ⇒ d·p_j > b para todo j ≥ i  → `break` exacto (en orden descendente este `break` es incorrecto).
      Estadísticas: visited (nodos), zero (ramas con C=0), terms (términos sumados), podadas (productos > b descartados por cota). */
   var R = T.raci = {};
+  R.contadores = { criba: 0 };                          /* instrumentación: nº de ejecuciones del tamiz segmentado (prueba de no reiteración) */
   R.primosHasta = function (lim, cancelado) {          /* proveedor de primos < ∞ por tamiz segmentado: sin cota artificial; el límite es la memoria física */
+    R.contadores.criba++;
     if (BigInt(lim) > 9007199254740991n) throw new Error('el dominio supera la representación exacta de índices físicos (2^53−1); la identidad aritmética sigue en BigInt');
     lim = Number(lim); var out = [], base = [], i, j, seg = 1048576, lo, hi, c, p, st;
     var r = Math.floor(Math.sqrt(lim)); var cb = new Uint8Array(r + 2);
@@ -1876,9 +1878,82 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     }
     return out;
   };
+  /* T-REIM (X_MOTORS): reducción estructural por invariancia. Estado S = (A,B) con A = ⌊(a−1)/d⌋, B = ⌊b/d⌋ (Ψ(d));
+     F(i,A,B) = F(i+1,A,B) − F(i+1,⌊A/p_i⌋,⌊B/p_i⌋) ; F(i,A,A) = 0 ; F(r+1,A,B) = B − A ; H(a,b,W) = F(1,a−1,b).
+     Implementación por capas hacia delante: estados equivalentes (misma Ψ) se FUSIONAN sumando su coeficiente entero (d₁∼d₂ ⇒ d₁m∼d₂m);
+     estado con A = B → anulado (C_d = 0 ⇒ C_dm = 0); coeficiente 0 → cancelación algebraica anticipada; p_i > B (base ascendente) → saturación:
+     los factores restantes no pueden dividir y el estado contribuye c·(B−A) de inmediato. Sin recursión (profundidad = nº de capas). */
+  function baseValida(ps) {
+    for (var iv = 0; iv < ps.length; iv++) {
+      var pv = ps[iv]; if (typeof pv !== 'bigint' || pv < 2n || (iv > 0 && pv <= ps[iv - 1])) return false;
+      for (var jv = 0; jv < iv && ps[jv] * ps[jv] <= pv; jv++) if (pv % ps[jv] === 0n) return false;
+    }
+    return true;
+  }
+  R.reim = function (a, b, ps) {
+    var st = { estados: 1n, fusiones: 0n, anulados: 0n, cancelados: 0n, saturados: 0n, capas: 0n, anchoMax: 1n };
+    if (a < 1n) return { error: 'DOMINIO_INVALIDO', stats: st };
+    if (!baseValida(ps)) return { error: 'BASE_INVALIDA', stats: st };
+    if (a > b) return { valor: 0n, stats: st };
+    if (b <= 9007199254740991n) {                      /* vía de enteros nativos exactos (todo estado y coeficiente < 2^53): mismos pasos, sin BigInt por estado */
+      var nb = Number(b), na = Number(a - 1n), nps = ps.map(Number), tn = 0n, curN = new Map(), ii, pp, nxN, ent, cc, AA, BB, mapA, xa, key2;
+      var safe = true, acc = 0;                           /* acumulador de contribución: se mantiene en Number mientras |acc| < 2^53 y se vuelca a BigInt antes de salir de rango */
+      function ponN(m, A_, B_, c_) {
+        if (A_ === B_) { st.anulados++; return; }
+        var mm = m.get(B_); if (!mm) { mm = new Map(); m.set(B_, mm); }
+        var x = mm.get(A_); if (x !== undefined) { mm.set(A_, x + c_); st.fusiones++; } else { mm.set(A_, c_); st.estados++; }
+      }
+      function vuelca() { tn += BigInt(acc); acc = 0; }
+      function suma(c_, w_) { var t_ = c_ * w_; if (!Number.isSafeInteger(t_) || !Number.isSafeInteger(acc + t_)) { vuelca(); tn += BigInt(c_) * BigInt(w_); } else acc += t_; }
+      ponN(curN, na, nb, 1);
+      for (ii = 0; ii < nps.length && curN.size; ii++) {
+        pp = nps[ii]; nxN = new Map(); st.capas++; var ancho = 0;
+        for (var eb of curN) { BB = eb[0]; for (var ea of eb[1]) { AA = ea[0]; cc = ea[1];
+          if (cc === 0) { st.cancelados++; continue; }
+          if (pp > BB) { suma(cc, BB - AA); st.saturados++; continue; }
+          ponN(nxN, AA, BB, cc); ponN(nxN, Math.floor(AA / pp), Math.floor(BB / pp), -cc);
+          if (!Number.isSafeInteger(Math.abs(cc) * 2)) { safe = false; } } }
+        curN = nxN; for (var q2 of curN.values()) ancho += q2.size; if (BigInt(ancho) > st.anchoMax) st.anchoMax = BigInt(ancho);
+        if (!safe) break;
+      }
+      if (safe) { for (var eb2 of curN) { for (var ea2 of eb2[1]) suma(ea2[1], eb2[0] - ea2[0]); } vuelca(); return { valor: tn, stats: st }; }
+      st = { estados: 1n, fusiones: 0n, anulados: 0n, cancelados: 0n, saturados: 0n, capas: 0n, anchoMax: 1n };   /* coeficientes fuera de rango nativo: se repite por la vía BigInt exacta */
+    }
+    var tot = 0n, cur = new Map(), i, p, nx, it, e, k, c, A, B, A2, B2;
+    cur.set((a - 1n) + ',' + b, { A: a - 1n, B: b, c: 1n });
+    function pon(m, A_, B_, c_) {
+      if (A_ === B_) { st.anulados++; return; }
+      var key = A_ + ',' + B_, x = m.get(key);
+      if (x) { x.c += c_; st.fusiones++; } else { m.set(key, { A: A_, B: B_, c: c_ }); st.estados++; }
+    }
+    for (i = 0; i < ps.length && cur.size; i++) {
+      p = ps[i]; nx = new Map(); st.capas++;
+      for (e of cur.values()) {
+        c = e.c; A = e.A; B = e.B;
+        if (c === 0n) { st.cancelados++; continue; }
+        if (p > B) { tot += c * (B - A); st.saturados++; continue; }
+        pon(nx, A, B, c); A2 = A / p; B2 = B / p; pon(nx, A2, B2, -c);
+      }
+      cur = nx; if (BigInt(cur.size) > st.anchoMax) st.anchoMax = BigInt(cur.size);
+    }
+    for (e of cur.values()) tot += e.c * (e.B - e.A);
+    return { valor: tot, stats: st };
+  };
+  /* T-REIM §4/§6: Ψ(d) = (⌊b/d⌋, ⌊(a−1)/d⌋) y clases de equivalencia de los divisores d ∈ [d0, d1]; devuelve estados distintos, divisores nulos (C_d = 0) y las clases con ≥ 2 divisores. */
+  R.psi = function (a, b, d) { return [fdiv(b, d), fdiv(a - 1n, d)]; };
+  R.clasesPsi = function (a, b, d0, d1) {
+    var mapa = new Map(), d, k, nulos = 0n, multi = [];
+    for (d = d0; d <= d1; d++) { k = fdiv(b, d) + ',' + fdiv(a - 1n, d); if (!mapa.has(k)) mapa.set(k, { B: fdiv(b, d), A: fdiv(a - 1n, d), d0: d, d1: d, n: 0n }); var e = mapa.get(k); e.d1 = d; e.n++; if (e.A === e.B) nulos++; }
+    mapa.forEach(function (e) { if (e.n >= 2n) multi.push({ A: e.A, B: e.B, d0: e.d0, d1: e.d1, n: e.n, ocupacion: e.B - e.A }); });
+    return { divisores: d1 - d0 + 1n, estados: BigInt(mapa.size), nulos: nulos, clases: multi };
+  };
   R.nucleo = function (a, b, ps, st) {                  /* a,b enteros BigInt; ps ascendente; st = {visited,zero,terms,podadas} (se actualiza) */
     st = st || { visited: 0n, zero: 0n, terms: 0n, podadas: 0n };
     if (a < 1n) return { error: 'DOMINIO_INVALIDO', stats: st };
+    for (var iv = 0; iv < ps.length; iv++) {                  /* base: enteros ≥ 2, estrictamente ascendentes, sin divisores entre los anteriores (la poda por producto y la identidad de Möbius lo exigen) */
+      var pv = ps[iv]; if (typeof pv !== 'bigint' || pv < 2n || (iv > 0 && pv <= ps[iv - 1])) return { error: 'BASE_INVALIDA', stats: st };
+      for (var jv = 0; jv < iv && ps[jv] * ps[jv] <= pv; jv++) if (pv % ps[jv] === 0n) return { error: 'BASE_INVALIDA', stats: st };
+    }
     if (a > b) return { valor: 0n, stats: st };
     var tot = 0n, lo = a - 1n;
     (function walk(d, start, neg) {
@@ -1926,7 +2001,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     }
     ps = ref;
     for (k = 0; k < ps.length; k++) if (q % BigInt(ps[k]) === 0n) return { error: 'PRIMO_INVALIDO' };   /* q primo ⇔ ningún primo < q lo divide */
-    return R.nucleo(a, b, ps, null);
+    return opts.metodo === 'mobius' ? R.nucleo(a, b, ps, null) : R.reim(a, b, ps);   /* T-REIM es el núcleo prioritario; Möbius con poda queda como referencia (opts.metodo = 'mobius') */
   };
   R.update = function (viejo, saliente, entrante) {       /* O_q(J) = O_q(I) − O_q(I\J) + O_q(J\I) */
     viejo = enteroExacto(viejo); saliente = enteroExacto(saliente); entrante = enteroExacto(entrante);
@@ -2008,11 +2083,55 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     };
   }
   function contrato(obj, excepto) { Object.keys(obj).forEach(function (k) { if (typeof obj[k] === 'function' && excepto.indexOf(k) < 0) obj[k] = envolver(obj[k]); }); }
+  /* Precondiciones matemáticas de cada capacidad pública (tras normalizar a BigInt). Incumplimiento → RangeError('DOMINIO_INVALIDO: …'). */
+  function pos(x) { return typeof x === 'bigint' && x > 0n; }
+  function nn(x) { return typeof x === 'bigint' && x >= 0n; }
+  function canon(x, m) { return typeof x === 'bigint' && x >= 0n && x < m; }
+  function listaPos(S) { return Array.isArray(S) && S.length > 0 && S.every(pos); }
+  var PRE = {
+    T: {
+      dir: [function (a) { return pos(a[1]) && canon(a[2], a[1]) && canon(a[3], a[1]) && canon(a[4], a[1]); }, 'B ≥ 1 y 0 ≤ x,y,z < B'],
+      inv: [function (a) { return pos(a[1]); }, 'B ≥ 1'], enDominio: [function (a) { return pos(a[1]); }, 'B ≥ 1'],
+      cardSeccion: [function (a) { return pos(a[0]); }, 'B ≥ 1'], enSeccion: [function (a) { return pos(a[1]) && ['x', 'y', 'z', 'xy', 'xz', 'yz'].indexOf(a[3]) >= 0; }, 'B ≥ 1 y tipo ∈ {x,y,z,xy,xz,yz}'],
+      interior: [function (a) { return pos(a[0]); }, 'B ≥ 1'], frontera: [function (a) { return pos(a[0]); }, 'B ≥ 1'], fronteraCerrada: [function (a) { return pos(a[0]); }, 'B ≥ 1'], esFrontera: [function (a) { return pos(a[1]); }, 'B ≥ 1'],
+      capa: [function (a) { return nn(a[0]); }, 'k ≥ 0'], capaDe: [function (a) { return pos(a[1]) && a[1] % 2n === 1n; }, 'B impar ≥ 1 (B = 2r+1)'],
+      crecimiento: [function (a) { return nn(a[0]) && nn(a[1]); }, 'p ≥ 0 y k ≥ 0'], crecimientoCerrado: [function (a) { return nn(a[0]) && nn(a[1]); }, 'p ≥ 0 y k ≥ 0'],
+      simetrico: [function (a) { return pos(a[1]); }, 'B ≥ 1'], centro: [function (a) { return pos(a[1]); }, 'B ≥ 1'],
+      residuoFila: [function (a) { return pos(a[1]) && a[2] >= 2n && canon(a[3], a[1]) && canon(a[4], a[1]); }, 'B ≥ 1, p ≥ 2, 0 ≤ y,z < B'], contarFila: [function (a) { return pos(a[1]) && a[2] >= 2n && canon(a[3], a[1]) && canon(a[4], a[1]); }, 'B ≥ 1, p ≥ 2, 0 ≤ y,z < B'],
+      incidenciaFila: [function (a) { return pos(a[1]) && a[2] >= 2n && canon(a[3], a[1]) && canon(a[4], a[1]); }, 'B ≥ 1, p ≥ 2, 0 ≤ y,z < B'],
+      divide: [function (a) { return pos(a[1]) && a[2] >= 2n && canon(a[3], a[1]) && canon(a[4], a[1]) && canon(a[5], a[1]); }, 'B ≥ 1, p ≥ 2, 0 ≤ x,y,z < B'], orientacion: [function (a) { return pos(a[1]) && a[2] >= 2n; }, 'B ≥ 1, p ≥ 2'],
+      W: [function (a) { return a[0] >= 2n; }, 'q ≥ 2'], periodo: [function (a) { return a[0] >= 2n; }, 'q ≥ 2'], ocupacionPeriodo: [function (a) { return a[0] >= 2n; }, 'q ≥ 2'],
+      multiplos: [function (a) { return pos(a[0]); }, 'm ≥ 1'], primorial: [function (a) { return nn(a[0]); }, 'j ≥ 0'], proyecta: [function (a) { return nn(a[1]); }, 'j ≥ 0'],
+      phiPrimorial: [function (a) { return nn(a[0]); }, 'j ≥ 0'], densidadPrimorial: [function (a) { return nn(a[0]); }, 'j ≥ 0'], primerosN: [function (a) { return nn(a[0]); }, 'n ≥ 0'],
+      intersecta: [function (a) { return listaPos(a[1]); }, 'S no vacío de enteros ≥ 1'], contarInterseccion: [function (a) { return pos(a[1]) && listaPos(a[2]); }, 'B ≥ 1, S no vacío de enteros ≥ 1'],
+      diagonalXY: [function (a) { return pos(a[1]) && a[2] >= 2n; }, 'B ≥ 1, p ≥ 2'], gcd: [function (a) { return typeof a[0] === 'bigint' && typeof a[1] === 'bigint'; }, 'enteros']
+    },
+    X21: {
+      E: [function (a) { return typeof a[1] === 'bigint'; }, 'enteros'], Einv: [function (a) { return pos(a[1]) && nn(a[2]) && canon(a[3], a[1]); }, 'M ≥ 1, k ≥ 0, 0 ≤ r < M'], ciclo: [function (a) { return pos(a[1]) && nn(a[2]); }, 'M ≥ 1, k ≥ 0'],
+      conservaModular: [function (a) { return pos(a[0]) && pos(a[1]); }, 'M ≥ 1, P ≥ 1'], periodoCiclos: [function (a) { return pos(a[0]) && pos(a[1]); }, 'M ≥ 1, P ≥ 1'], redim: [function (a) { return pos(a[1]) && pos(a[2]); }, 'M ≥ 1, M′ ≥ 1'],
+      bloque: [function (a) { return pos(a[1]) && pos(a[2]) && canon(a[3], a[2]); }, 'K ≥ 1, V ≥ 1, 0 ≤ j < V'], bloqueDe: [function (a) { return pos(a[1]) && pos(a[2]); }, 'K ≥ 1, V ≥ 1'], cuboExt: [function (a) { return pos(a[1]); }, 'B ≥ 1'],
+      cuboExtInv: [function (a) { return pos(a[1]) && nn(a[2]) && canon(a[3], a[1]) && canon(a[4], a[1]) && canon(a[5], a[1]); }, 'B ≥ 1, k ≥ 0, 0 ≤ x,y,z < B'], toroExtInv: [function (a) { return pos(a[1]) && nn(a[2]) && canon(a[3], a[1]) && canon(a[4], a[1] * a[1]); }, 'B ≥ 1, k ≥ 0, 0 ≤ u < B, 0 ≤ v < B²'],
+      bitsIndice: [function (a) { return nn(a[0]); }, 'k ≥ 0']
+    },
+    X22: {
+      plano: [function (a) { return pos(a[1]); }, 'C ≥ 1'], comunes: [function (a) { return nn(a[0]); }, 'V ≥ 0'], conservan: [function (a) { return nn(a[0]) && pos(a[1]); }, 'V ≥ 0, m ≥ 1'], reduccion: [function (a) { return pos(a[1]); }, 'Q ≥ 1'],
+      ocupacionPeriodos: [function (a) { return a[0] >= 2n && nn(a[1]); }, 'q ≥ 2, h ≥ 0'], periodoConjunto: [function (a) { return listaPos(a[0]); }, 'Ps no vacío de enteros ≥ 1'], periodoMinimoConjunto: [function (a) { return listaPos(a[0]) && pos(a[1]); }, 'Ps no vacío ≥ 1, M ≥ 1'],
+      palomar: [function (a) { return nn(a[0]) && pos(a[1]); }, 'M ≥ 0, P ≥ 1'], bufferBytes: [function (a) { return nn(a[0]) && nn(a[1]) && nn(a[2]); }, 'F,W,H ≥ 0']
+    }
+  };
+  function conPre(obj, tabla, nombre) {
+    Object.keys(tabla).forEach(function (k) {
+      var f = obj[k], c = tabla[k][0], msg = tabla[k][1]; if (typeof f !== 'function') return;
+      obj[k] = function () { if (!c(arguments)) throw new RangeError('DOMINIO_INVALIDO: ' + nombre + '.' + k + ' requiere ' + msg); return f.apply(this, arguments); };
+    });
+  }
+  conPre(T, PRE.T, 'T'); conPre(X21, PRE.X21, 'T.ext'); conPre(X22, PRE.X22, 'T.cm');   /* capa interna: la precondición ve argumentos ya normalizados por la capa externa (contrato) */
   contrato(T, ['primosHasta', 'primosMenores']);
   contrato(R, ['family', 'primosHasta', 'enteroExacto', 'update']);   /* family y update validan por su cuenta y devuelven estados estructurados */
   contrato(X21, []); contrato(X22, []);
   T.contrato = { normaliza: normaliza, envolver: envolver };
 
+  [R, X21, X22, T.contrato, T].forEach(Object.freeze);   /* el motor no puede ser reemplazado ni ampliado por código externo */
   if (typeof module !== 'undefined' && module.exports) module.exports = T; else root.TTAC = T;
 })(typeof self !== 'undefined' ? self : this);
 
@@ -2038,15 +2157,20 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var c = (typeof globalThis !== 'undefined' && globalThis.crypto) || null; if (!c || !c.subtle) return null;
     var buf = await c.subtle.digest('SHA-256', new TextEncoder().encode(s)), b = new Uint8Array(buf), o = '', i; for (i = 0; i < b.length; i++) o += (b[i] < 16 ? '0' : '') + b[i].toString(16); return o;
   }
+  /* Inmutabilidad de la evidencia: lo registrado se congela en profundidad y toda salida es una copia independiente. */
+  function clona(x) { var o, k; if (x === null || typeof x !== 'object') return x; if (Array.isArray(x)) return x.map(clona); o = {}; for (k in x) if (Object.prototype.hasOwnProperty.call(x, k)) o[k] = clona(x[k]); return o; }
+  function congela(x) { if (x !== null && typeof x === 'object') { Object.keys(x).forEach(function (k) { congela(x[k]); }); Object.freeze(x); } return x; }
   var A = { VERSION: VERSION };
   A.capacidades = function () { return { lab: typeof window !== 'undefined' && typeof window.__labCompute === 'function', uis: hasM('inspeccionar_json') && hasM('verificar_json') }; };
 
+  /* presupuesto adaptativo de memoria para el motor existente del Laboratorio (criba de [0,b), ~1 byte por entero): memoria del dispositivo / 64, con 5·10^6 como mínimo garantizado */
+  A.limiteLab = function () { var gb = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4; return Math.max(5000000, Math.floor(gb * 1073741824 / 64)); };
   /* —— Laboratorio: primos de [a, b) tal como los entrega el motor existente (sin reimplementarlo) —— */
   A.primosLab = function (a, b) {
     if (!(A.capacidades().lab)) return { ok: false, motivo: 'motor del Laboratorio no disponible en esta página' };
     a = Math.max(2, Math.floor(Number(a))); b = Math.floor(Number(b));
     if (!isFinite(a) || !isFinite(b) || b <= a) return { ok: false, motivo: 'intervalo inválido' };
-    if (b > 5000000) return { ok: false, motivo: 'el motor del Laboratorio criba [0,b): protección operativa del enlace: el motor existente criba [0,b) en el hilo principal (b ≤ 5·10^6); no es una condición matemática' };
+    if (b > A.limiteLab()) return { ok: false, motivo: 'el motor del Laboratorio criba [0,b) en memoria del hilo principal: b = ' + b + ' supera el presupuesto de memoria de este dispositivo (' + A.limiteLab() + '); no es una condición matemática; para este dominio use primos certificados o generadores' };
     var R = window.__labCompute(a, b, 1), out = [], i, ps = R && R.primes;
     if (!ps) return { ok: false, motivo: 'el motor del Laboratorio no devolvió la lista de primos' };
     for (i = 0; i < ps.length; i++) out.push(BigInt(ps[i]));
@@ -2055,7 +2179,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 
   /* —— UIS: registrar un certificado SOLO si el verificador existente lo declara PRIMO_CERTIFICADO —— */
   A.certificar = async function (raw, nombre) {
-    var Nrech = null, rej = function (m, extra) { var r = { ok: false, motivo: m, nombre: nombre || null, N: Nrech }; if (extra) r.detalle = extra; RECH.push(r); return r; };
+    var Nrech = null, rej = function (m, extra) { var r = { ok: false, motivo: m, nombre: nombre || null, N: Nrech }; if (extra) r.detalle = extra; RECH.push(congela(clona(r))); return clona(r); };
     if (typeof raw !== 'string' || !raw.length) return rej('entrada vacía o no textual');
     if (!(A.capacidades().uis)) return rej('verificador UIS no disponible (puente pywebview.api ausente): el registro permanece sin cambios');
     var js; try { js = JSON.parse(raw); } catch (e) { return rej('JSON ilegible'); }
@@ -2078,7 +2202,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var h = huella(raw), i;
     for (i = 0; i < REG.length; i++) { if (REG[i].N === N) return { ok: true, duplicado: true, N: N, nota: REG[i].huella === h ? 'certificado idéntico ya registrado' : 'otro certificado distinto para el mismo N (se conserva el primero)' }; }
     var rec = { N: N, nombre: nombre || null, bits: N.toString(2).length, estado_meta: ins.estado_metadatos || null, veredicto: vd, sha256_N: shaOK, huella: h, fuente: 'UIS verificador (pywebview.api.verificar_json)', t: Date.now() };
-    REG.push(rec); return { ok: true, duplicado: false, registro: rec };
+    REG.push(congela(clona(rec))); return { ok: true, duplicado: false, registro: clona(rec) };
   };
   A.listarRepositorio = async function () { if (!hasM('listar_certificados')) return { ok: false, motivo: 'puente no disponible' }; try { return { ok: true, r: await api().listar_certificados() }; } catch (e) { return { ok: false, motivo: String(e && e.message || e) }; } };
   A.cargarRepositorio = async function (nombre) {
@@ -2089,8 +2213,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   };
   A.esCertificado = function (n) { n = BigInt(n); for (var i = 0; i < REG.length; i++) if (REG[i].N === n) return true; return false; };
   A.esRechazado = function (n) { n = BigInt(n); for (var i = 0; i < RECH.length; i++) if (RECH[i].N === n) return true; return false; };
-  A.registro = function () { return REG.slice(); };
-  A.rechazos = function () { return RECH.slice(); };
+  A.registro = function () { return REG.map(clona); };
+  A.rechazos = function () { return RECH.map(clona); };
   A.limpiar = function () { REG.length = 0; RECH.length = 0; };
 
   /* —— residuos r = N mod M en BigInt, con colisiones explícitas (varios primos → mismo residuo) —— */
@@ -2102,6 +2226,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     return { M: M, celdas: out, colisiones: out.filter(function (c) { return c.primos.length > 1; }), total: lista.length };
   };
   A.residuosCertificados = function (M) { return A.residuos(REG.map(function (x) { return x.N; }), M); };
+  Object.freeze(A);                              /* el adaptador no puede ser reemplazado ni ampliado por código externo */
   if (typeof window !== 'undefined') window.TTAC_ADAPTADOR = A;
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
 })();
@@ -2123,8 +2248,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   /* ===== Estado aritmético exacto (solo se recalcula al cambiar parámetros matemáticos) ===== */
   var M = { L: 0n, B: 7n, p: 7n, j: 3, sel: null, G: 0, indiv: true, cells: 0, K: 0n, sieve: null, scan: false, notes: [] };
   /* ===== Estado geométrico / cámara / animación / selección (no tocan la clasificación) ===== */
-  var V = { rx: -22, ry: 35, rz: 0, zoom: 0.8, px: 0, py: 0, auto: 0, tauto: 0, playing: true, dir: 1, speed: 20, sync: true, tratio: 1.6, dirty: true, raf: 0, last: 0, user: false, frames: 0, draws: 0 };
-  var U = { mode: 'mult', view: 'all', sec: 'none', secK: 0, layer: -1, sep: 0, sepMode: 'caras', alpha: 0.55, cube: true, torus: true, axes: true, center: true, conns: true, torKind: 'gen', Ct: 40, Ng: 300, onlyInc: false, Gmax: 26, Gagg: 24 };   /* Gmax/Gagg: resolución gráfica elegible por la persona (celdas por arista) */
+  var V = { rx: -22, ry: 35, rz: 0, zoom: 0.8, px: 0, py: 0, auto: 0, tauto: 0, playing: true, dir: 1, speed: 20, sync: true, tratio: 1.6, dirty: true, raf: 0, last: 0, user: false, frames: 0, draws: 0, hov: -1 };
+  var U = { lbl: true, mode: 'mult', view: 'all', sec: 'none', secK: 0, layer: -1, sep: 0, sepMode: 'caras', alpha: 0.55, cube: true, torus: true, axes: true, center: true, conns: true, torKind: 'gen', Ct: 40, Ng: 300, onlyInc: false, Gmax: 26, Gagg: 24 };   /* Gmax/Gagg: resolución gráfica elegible por la persona (celdas por arista) */
   var tok = 0, pend = 0, pendingRecalc = false, glWant = false;
   var BIG = { SIEVEMAX: Math.max(1000000, Math.floor(((typeof navigator !== 'undefined' && navigator.deviceMemory) || 4) * 1073741824 / 256)), NUMMAX: 1000000000000 };   /* SIEVEMAX: presupuesto de memoria para materializar SPF (K·4 bytes ≤ memoria/64), adaptativo; NUMMAX: alcance de los primos base (≤ 10^6) de la ruta materializada */   /* numéricos: serializables al Worker */
 
@@ -2231,7 +2356,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     if (!/^[0-9]+$/.test(praw) || BigInt(praw) < 2n) { return err(Lg('p debe ser un entero ≥ 2.', 'p must be an integer ≥ 2.')); }
     { var Bq = BigInt(Braw), pq = BigInt(praw); if (pq + Bq + 2n * pq * Bq >= 9007199254740992n || Bq * 4n >= 9007199254740992n) { return err(Lg('La representación gráfica requiere conversión exacta a Number (p + B + 2pB < 2^53). El motor aritmético y los experimentos operan con BigInt y no tienen esa condición.', 'The graphic representation requires exact conversion to Number (p + B + 2pB < 2^53). The arithmetic engine and the experiments operate with BigInt and do not have that condition.')); } }
     M.L = BigInt(Lraw); M.B = BigInt(Braw); M.p = BigInt(praw); M.K = M.B ** 3n;
-    if (M.B < 2n) M.notes.push(Lg('B = 1: la hipótesis B ≥ 2 de T-TAC-01/03 no se satisface; se muestra el cubo unitario (una posición, n = L).', 'B = 1: the hypothesis B ≥ 2 of T-TAC-01/03 is not satisfied; the unit cube is shown (one position, n = L).'));
+    if (M.B < 2n) M.notes.push(Lg('B = 1: la premisa B ≥ 2 de T-TAC-01/03 no se satisface; se muestra el cubo unitario (una posición, n = L).', 'B = 1: the premise B ≥ 2 of T-TAC-01/03 is not satisfied; the unit cube is shown (one position, n = L).'));
     var pc = classify(M.p);
     if (pc.st === 'compuesto') M.notes.push(Lg('Clasificación de p: compuesto. Se usa como módulo; los teoremas T-TAC que requieren p primo no aplican a este valor.', 'Classification of p: composite. It is used as a modulus; the T-TAC theorems that require a prime p do not apply to this value.'));
     else if (pc.st !== 'primo') M.notes.push(Lg('Clasificación de p: ', 'Classification of p: ') + pc.txt);
@@ -2320,6 +2445,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   var TOR = { gen: [], dom: null, coll: [], src: '', nota: '' };
   function isPts() { return U.torKind === 'gen' || U.torKind === 'lab' || U.torKind === 'uis' || U.torKind === 'prim'; }
   function AD() { return window.TTAC_ADAPTADOR || null; }
+  function LIMLAB() { var a = AD(); return a && a.limiteLab ? a.limiteLab() : 5000000; }
   function buildTorus() {
     var bp = basePrimes(), Ng = U.Ng, Ct = Math.max(2, U.Ct), Ht = Math.ceil(Ng / Ct), gen = [], i;
     TOR.coll = []; TOR.src = Lg('primos base locales (criba ≤ 10^6)', 'local base primes (sieve ≤ 10^6)'); TOR.nota = '';
@@ -2329,7 +2455,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       if (U.torKind === 'lab') {
         var a0 = M.L < 2n ? 2 : Number(M.L), b0 = Number(M.L + M.K); TOR.src = Lg('primos del Laboratorio (window.__labCompute) en [L, L+B³)', 'Lab primes (window.__labCompute) in [L, L+B³)');
         if (!ad || !ad.capacidades().lab) TOR.nota = Lg('motor del Laboratorio no disponible', 'Lab engine not available');
-        else if (M.L + M.K > 5000000n) TOR.nota = Lg('L+B³ > 5·10^6: restricción de implementación del motor existente del Laboratorio (criba [0,b)); para este dominio use primos certificados o generadores.', 'L+B³ > 5·10^6: implementation restriction of the existing Laboratory engine (sieve of [0,b)); for this domain use certified primes or generators.');
+        else if (M.L + M.K > BigInt(LIMLAB())) TOR.nota = Lg('L+B³ supera el presupuesto de memoria de este dispositivo para el motor existente del Laboratorio (criba [0,b), límite ' + LIMLAB() + '); para este dominio use primos certificados o generadores.', 'L+B³ exceeds this device\'s memory budget for the existing Laboratory engine (sieve of [0,b), limit ' + LIMLAB() + '); for this domain use certified primes or generators.');
         else { var pl = ad.primosLab(a0, b0); if (pl.ok) lista = pl.primos; else TOR.nota = pl.motivo; }
       } else if (U.torKind === 'uis') {
         TOR.src = Lg('primos certificados (verificador UIS vía adaptador)', 'certified primes (UIS verifier via adapter)');
@@ -2379,10 +2505,27 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var C0 = B, H0 = B * B; o.push(['T-TAC-09', Lg('Toroide de dominio', 'Domain torus'), 'C = B = ' + fmtB(C0) + ' · H = B² = ' + fmtB(H0) + ' · u = x, v = y + B·z']);
     $('tt-info').innerHTML = o.map(function (r) { return '<div class="tt-row"><span class="tt-id">' + r[0] + '</span><b>' + esc(r[1]) + '</b><span>' + esc(r[2]) + '</span></div>'; }).join('');
   }
+  /* Ficha de datos dentro del recuadro de la gráfica (presentación de los valores que ya calculan el motor y la clasificación existente) */
+  function hud() {
+    var el = $('tt-hud'); if (!el || !C) return; var h = [], n = M.sel, pk = primeKnown();
+    if (n !== null) { var cl = M.selCl || classify(n), inD = TT.enDominio(M.L, M.B, n);
+      h.push('<div class="tt-hn ' + (cl.st === 'primo' ? 'pr' : '') + '">n = ' + esc(fmtB(n)) + ' <span class="tt-hp">' + Lg('primo: ', 'prime: ') + (cl.st === 'primo' ? Lg('sí', 'yes') : cl.st === 'compuesto' || cl.st === 'ninguna' ? 'no' : '—') + '</span></div>');
+      if (inD) { var c = TT.inv(M.L, M.B, n), s = TT.simetrico(M.L, M.B, n), t = TT.aToroide(M.L, M.B, n);
+        h.push('<div>(x,y,z) = (' + c.x + ', ' + c.y + ', ' + c.z + ') · (u,v) = (' + t.u + ', ' + t.v + ')</div>');
+        h.push('<div>' + (TT.esFrontera(M.L, M.B, n) ? Lg('frontera', 'boundary') : Lg('interior', 'interior')) + (M.B % 2n === 1n ? ' · ' + Lg('capa ', 'layer ') + TT.capaDe(M.L, M.B, n) : '') + ' · n′ = ' + esc(fmtB(s)) + '</div>'); }
+      if (cl.st !== 'primo' && cl.st !== 'compuesto' && cl.st !== 'ninguna') h.push('<div class="tt-hv">' + esc(cl.txt) + '</div>'); }
+    else h.push('<div class="tt-hk">' + Lg('Toca una celda para ver n, (x,y,z) y si es primo', 'Tap a cell to see n, (x,y,z) and whether it is prime') + '</div>');
+    if (V.hov >= 0 && V.hov < C.N) { var ch = cellXYZ(V.hov); h.push('<div class="tt-hv">' + Lg('Puntero: ', 'Pointer: ') + (M.indiv ? 'n = ' : 'n₀ = ') + esc(fmtB(cellN(V.hov))) + ' · (' + ch[0] + ', ' + ch[1] + ', ' + ch[2] + ')' + (pk && C.fPr[V.hov] > 0 ? ' · ' + Lg('primo', 'prime') : '') + '</div>'); }
+    h.push('<div class="tt-hl">' + (pk ? '<span class="pr">●</span> ' + Lg('primo', 'prime') + ' · ' : '') + Lg('2 dedos: desplazar', '2 fingers: pan') + '</div>');
+    el.innerHTML = h.join('');
+  }
   function selInfo() {
+    hud();
     var el = $('tt-sel'); if (M.sel === null) { el.innerHTML = '<span class="tt-dim">' + Lg('Ningún entero seleccionado. Haz clic en una celda del cubo o usa «Ir a n».', 'No integer selected. Click a cube cell or use “Go to n”.') + '</span>'; return; }
     var n = M.sel, L = M.L, B = M.B, h = [], inD = TT.enDominio(L, B, n), cl = M.selCl || classify(n);
     h.push('<b>n = ' + fmtB(n) + '</b> <span class="tt-dim">(' + n.toString().length + ' ' + Lg('cifras', 'digits') + ')</span>');
+    { var cq = inD ? TT.inv(L, B, n) : null, chip = function (k, v, c) { return '<span class="tt-chip' + (c ? ' ' + c : '') + '"><i>' + k + '</i> ' + v + '</span>'; };
+      h.push('<div class="tt-chips">' + chip(Lg('primo', 'prime'), cl.st === 'primo' ? Lg('sí', 'yes') : cl.st === 'compuesto' || cl.st === 'ninguna' ? 'no' : '—', cl.st === 'primo' ? 'pr' : '') + (cq ? chip('x', cq.x) + chip('y', cq.y) + chip('z', cq.z) + (B % 2n === 1n ? chip(Lg('capa', 'layer'), TT.capaDe(L, B, n)) : '') + chip(TT.esFrontera(L, B, n) ? Lg('frontera', 'boundary') : Lg('interior', 'interior'), '') : '') + '</div>'); }
     if (inD) { var c = TT.inv(L, B, n), s = TT.simetrico(L, B, n), cs = TT.inv(L, B, s), t = TT.aToroide(L, B, n);
       h.push('T-TAC-01: (x,y,z) = (' + c.x + ', ' + c.y + ', ' + c.z + ')  ←  n = L + x + B·y + B²·z');
       h.push('T-TAC-06: n′ = ' + fmtB(s) + '  (' + cs.x + ', ' + cs.y + ', ' + cs.z + ')');
@@ -2493,6 +2636,53 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     } else if (U.torus) torPts.forEach(function (t) { ctx.fillStyle = t.c; ctx.beginPath(); ctx.arc(t.s[0], t.s[1], t.r, 0, 6.2832); ctx.fill(); });
     /* toroide: puntos seleccionables */
     if (U.torus && isPts()) torPts.forEach(function (t) { if (!isFinite(t.g.q) || t.g.q > 10000000) return; proj.ids.push(-1 - t.g.q); proj.x.push(t.s[0]); proj.y.push(t.s[1]); proj.r.push(6); });
+    if (U.axes) drawTicks(mC);
+    if (U.cube && U.lbl && arr) drawLabels(arr, n, mC, sep, sz);
+  }
+  /* ===== Rótulos dentro de la escena (solo presentación): coordenadas de los ejes, enteros n y primos.
+     n = TT.dir(L,B,x,y,z) (motor); primo = fracción de primos de la celda calculada por el recorrido exacto del dominio (C.fPr, tamiz). ===== */
+  function cellXYZ(k) { return [part(C.ix[k], C.B, C.G), part(C.iy[k], C.B, C.G), part(C.iz[k], C.B, C.G)]; }
+  function cellN(k) { var c = cellXYZ(k); return TT.dir(M.L, M.B, BigInt(c[0]), BigInt(c[1]), BigInt(c[2])); }
+  function primeKnown() { return M.indiv && M.multOK && !C.prND; }
+  function drawTicks(mC) {
+    var G = C.G, B = C.B, mob = W < 560, st = Math.max(1, Math.ceil(G / (mob ? 5 : 9))), i, v, a, s, e0, e1, axs = [['#ff5d5d', 0], ['#5dff8a', 1], ['#5da8ff', 2]];
+    ctx.save(); ctx.font = (mob ? '10px' : '11px') + ' ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    axs.forEach(function (ax) {
+      var P = function (t, o) { var q = [-1.1, -1.1, -1.1]; q[ax[1]] = t; return P3(mC, q[0] + (o ? o[0] : 0), q[1] + (o ? o[1] : 0), q[2] + (o ? o[2] : 0)); };
+      e0 = P(-1.1); e1 = P(1.05); ctx.strokeStyle = ax[0]; ctx.globalAlpha = 0.45; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(e0[0], e0[1]); ctx.lineTo(e1[0], e1[1]); ctx.stroke(); ctx.globalAlpha = 1;
+      for (i = 0; i < G; i += st) tick(i); if ((G - 1) % st) tick(G - 1);
+      function tick(i) { v = (i + 0.5) / G * 2 - 1; s = P(v); var o = [-0.07, -0.07, -0.07]; o[ax[1]] = 0; a = P(v, o);
+        ctx.strokeStyle = ax[0]; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(a[0], a[1]); ctx.stroke();
+        var t = String(part(i, B, G)), lx = s[0] + (a[0] - s[0]) * 2.2, ly = s[1] + (a[1] - s[1]) * 2.2;
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,13,26,.9)'; ctx.strokeText(t, lx, ly); ctx.fillStyle = ax[0]; ctx.fillText(t, lx, ly); }
+    });
+    ctx.restore();
+  }
+  function drawLabels(arr, n, mC, sep, sz) {
+    var mob = W < 560, budget = mob ? 22 : 60, boxes = [], used = 0, i, k, s, pk = primeKnown(), selK = selCellIndex(), fs = mob ? 10 : 11;
+    ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineJoin = 'round';
+    function scr(k) { return P3(mC, C.cx[k] + C.dx[k] * sep * 0.5, C.cy[k] + C.dy[k] * sep * 0.5, C.cz[k] + C.dz[k] * sep * 0.5); }
+    function fits(x, y, w, h) { for (var j = 0; j < boxes.length; j++) { var b = boxes[j]; if (x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]) return false; } return true; }
+    function tag(s, px, lines, col, force) {
+      var lh = fs + 3, w = 0, j; lines.forEach(function (t, j) { ctx.font = (j === 0 ? 'bold ' : '') + fs + 'px ui-monospace,monospace'; w = Math.max(w, ctx.measureText(t).width); });
+      w += 8; var h = lines.length * lh + 4, x = s[0] + px + 3, y = s[1] - h / 2; if (x + w > W - 2) x = s[0] - px - 3 - w; if (force && x < 2) x = 2; if (y < 2) y = 2; if (y + h > H - 2) y = H - 2 - h;
+      if (!force && (!fits(x, y, w, h) || x < 0)) return false;
+      ctx.fillStyle = 'rgba(5,13,26,.82)'; ctx.fillRect(x, y, w, h); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      for (j = 0; j < lines.length; j++) { ctx.font = (j === 0 ? 'bold ' : '') + fs + 'px ui-monospace,monospace'; ctx.fillStyle = j === 0 ? col : '#cfe3ff'; ctx.fillText(lines[j], x + 4, y + 2 + lh * j + lh / 2); }
+      boxes.push([x, y, w, h]); return true;
+    }
+    function ring(s, px, col, lw) { ctx.fillStyle = col; ctx.strokeStyle = 'rgba(5,13,26,.95)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(s[0], s[1], lw, 0, 6.2832); ctx.fill(); ctx.stroke(); }
+    /* entero seleccionado (identidad exacta del motor) */
+    if (M.sel !== null && selK >= 0 && TT.enDominio(M.L, M.B, M.sel)) { var c0 = TT.inv(M.L, M.B, M.sel), s0 = scr(selK), cl0 = M.selCl || { st: '', txt: '' };
+      tag(s0, Math.max(7, sz * 0.5 * s0[3] + 4), ['n = ' + fmtB(M.sel), '(x,y,z) = (' + c0.x + ', ' + c0.y + ', ' + c0.z + ')', (cl0.st === 'primo' ? '● ' : '') + String(cl0.txt).slice(0, 34)], cl0.st === 'primo' ? '#4ade80' : '#ffffff', true); }
+    /* celda bajo el puntero */
+    if (V.hov >= 0 && V.hov < C.N && V.hov !== selK) { var sh = scr(V.hov), ch = cellXYZ(V.hov), ph = sz * 0.5 * sh[3]; ring(sh, ph, '#ffd24a', 4);
+      tag(sh, ph, [(M.indiv ? 'n = ' : 'n₀ = ') + fmtB(cellN(V.hov)), '(x,y,z) = (' + ch[0] + ', ' + ch[1] + ', ' + ch[2] + ')'].concat(pk && C.fPr[V.hov] > 0 ? [Lg('● primo', '● prime')] : []), '#ffd24a', true); }
+    /* primos: de delante hacia atrás, sin solapar rótulos; coordenadas cuando la celda tiene tamaño legible */
+    if (pk) for (i = n - 1; i >= 0 && used < budget; i--) { k = arr[i]; if (!(C.fPr[k] > 0) || k === selK || k === V.hov) continue; s = scr(k); if (s[0] < 0 || s[1] < 0 || s[0] > W || s[1] > H) continue;
+      var px = sz * 0.5 * s[3] * 0.8, c = cellXYZ(k), ln = [fmtB(cellN(k))]; if (px >= 8) ln.push('(' + c[0] + ',' + c[1] + ',' + c[2] + ')');
+      if (tag(s, Math.min(px, 6) + 2, ln, '#4ade80', false)) { ring(s, px, '#4ade80', 3.2); used++; } }
+    ctx.restore(); M.lblCount = used;
   }
   /* Selección: la clasificación se calcula UNA vez al cambiar n (no por fotograma). */
   function setSel(n, region) { M.sel = n; M.selRegion = region || null; M.selCl = n === null ? null : classify(n); M.selFac = {}; if (M.selCl) M.selCl.fac.forEach(function (f) { M.selFac[f[0]] = 1; }); }
@@ -2514,22 +2704,28 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
 
   /* ===== Interacción (ratón, táctil, pinza) ===== */
-  var ptrs = {}, dragInfo = null, pinch0 = 0, zoom0 = 1;
+  var ptrs = {}, dragInfo = null, pinch0 = 0, zoom0 = 1, mid0 = null, pan0 = null;
+  function mid() { var ids = Object.keys(ptrs), a = ptrs[ids[0]], b = ptrs[ids[1]]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+  function pickAt(mx, my) { if (!proj) return -1; var best = -1, bd = 1e9, i; for (i = proj.ids.length - 1; i >= 0; i--) { var d = Math.hypot(proj.x[i] - mx, proj.y[i] - my); if (d <= proj.r[i] + 4 && (proj.ids[i] < 0 ? d - 100 : d) < bd) { bd = proj.ids[i] < 0 ? d - 100 : d; best = i; } } return best; }
+  function hoverAt(e) { var r = cv.getBoundingClientRect(), b = pickAt(e.clientX - r.left, e.clientY - r.top), id = b >= 0 && proj.ids[b] >= 0 ? proj.ids[b] : -1; if (id !== V.hov) { V.hov = id; hud(); V.dirty = true; request(); } }
+  function panBy(dx, dy) { V.px += dx; V.py += dy; V.dirty = true; request(); }
   function wireCanvas() {
     cv.addEventListener('pointerdown', function (e) { try { cv.setPointerCapture(e.pointerId); } catch (x) {} ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(ptrs); V.user = true;
-      if (ids.length === 2) { var a = ptrs[ids[0]], b = ptrs[ids[1]]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); zoom0 = V.zoom; dragInfo = null; } else dragInfo = { x: e.clientX, y: e.clientY, moved: false, pan: e.shiftKey || e.button === 2 }; });
-    cv.addEventListener('pointermove', function (e) { if (!ptrs[e.pointerId]) return; var pr = ptrs[e.pointerId], ids = Object.keys(ptrs);
-      if (ids.length === 2) { ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var a = ptrs[ids[0]], b = ptrs[ids[1]]; V.zoom = Math.max(0.2, Math.min(8, zoom0 * Math.hypot(a.x - b.x, a.y - b.y) / (pinch0 || 1))); $('tt-zoom').value = V.zoom; V.dirty = true; request(); return; }
+      if (ids.length === 2) { var a = ptrs[ids[0]], b = ptrs[ids[1]]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); zoom0 = V.zoom; mid0 = mid(); pan0 = { x: V.px, y: V.py }; dragInfo = null; } else dragInfo = { x: e.clientX, y: e.clientY, moved: false, pan: e.shiftKey || e.button === 2 || e.button === 1 }; });
+    cv.addEventListener('pointermove', function (e) { if (!ptrs[e.pointerId]) { if (e.pointerType === 'mouse') hoverAt(e); return; } var pr = ptrs[e.pointerId], ids = Object.keys(ptrs);
+      if (ids.length === 2) { ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var a = ptrs[ids[0]], b = ptrs[ids[1]]; V.zoom = Math.max(0.2, Math.min(8, zoom0 * Math.hypot(a.x - b.x, a.y - b.y) / (pinch0 || 1))); $('tt-zoom').value = V.zoom; if (mid0 && pan0) { var mm = mid(); V.px = pan0.x + (mm.x - mid0.x); V.py = pan0.y + (mm.y - mid0.y); } V.dirty = true; request(); return; }
       var dx = e.clientX - pr.x, dy = e.clientY - pr.y; ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
       if (dragInfo) { if (Math.abs(e.clientX - dragInfo.x) + Math.abs(e.clientY - dragInfo.y) > 4) dragInfo.moved = true; if (dragInfo.moved) { if (dragInfo.pan) { V.px += dx; V.py += dy; } else { V.ry += dx * 0.5; V.rx += dy * 0.5; syncSliders(); } V.dirty = true; request(); } } });
-    function up(e) { var had = dragInfo; delete ptrs[e.pointerId]; if (!Object.keys(ptrs).length) { V.user = false; if (V.playing) request(); if (had && !had.moved) pick(e); dragInfo = null; } }
+    function up(e) { var had = dragInfo; delete ptrs[e.pointerId]; if (Object.keys(ptrs).length < 2) { mid0 = null; pan0 = null; } if (!Object.keys(ptrs).length) { V.user = false; if (V.playing) request(); if (had && !had.moved) pick(e); dragInfo = null; } }
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', function (e) { e.preventDefault(); V.zoom = Math.max(0.2, Math.min(8, V.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))); $('tt-zoom').value = V.zoom; V.dirty = true; request(); }, { passive: false });
     cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    cv.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && V.hov !== -1) { V.hov = -1; hud(); V.dirty = true; request(); } });
+    cv.addEventListener('keydown', function (e) { var st = Math.round(Math.min(W, H) * 0.08), m = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
+      if (m) { e.preventDefault(); panBy(m[0], m[1]); } else if (e.key === '+' || e.key === '=' || e.key === '-') { e.preventDefault(); V.zoom = Math.max(0.2, Math.min(8, V.zoom * (e.key === '-' ? 1 / 1.15 : 1.15))); $('tt-zoom').value = V.zoom; V.dirty = true; request(); } });
   }
   function pick(e) {
-    if (!proj) return; var r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, best = -1, bd = 1e9, i;
-    for (i = proj.ids.length - 1; i >= 0; i--) { var d = Math.hypot(proj.x[i] - mx, proj.y[i] - my); if (d <= proj.r[i] + 4 && (proj.ids[i] < 0 ? d - 100 : d) < bd) { bd = proj.ids[i] < 0 ? d - 100 : d; best = i; } }
+    if (!proj) return; var r = cv.getBoundingClientRect(), best = pickAt(e.clientX - r.left, e.clientY - r.top);
     if (best < 0) return; var id = proj.ids[best];
     if (id < 0) { var q = -1 - id; $('tt-p').value = q; recompute(); return; }        /* clic en un primo del toroide → p seleccionado */
     var G = C.G, B = C.B, x = C.ix[id], y = C.iy[id], z = C.iz[id], x0 = part(x, B, G), y0 = part(y, B, G), z0 = part(z, B, G);
@@ -2543,7 +2739,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
   function syncSliders() { $('tt-rx').value = Math.round(V.rx); $('tt-ry').value = Math.round(V.ry); $('tt-rz').value = Math.round(V.rz); }
 
-  /* ===== Teoremas: enunciado, hipótesis, demostración, comprobación con los parámetros vigentes ===== */
+  /* ===== Teoremas: enunciado, premisas, demostración, experimento asociado, comprobación con los parámetros vigentes ===== */
   function brute(K) { return K <= 200000n; }
   var THEOREMS = [
     ['T-TAC-01', 'Direccionamiento volumétrico', 'Volumetric addressing', 'n = L + x + B·y + B²·z ;  x = (n−L) mod B ;  y = ⌊(n−L)/B⌋ mod B ;  z = ⌊(n−L)/B²⌋', 'B ≥ 2 entero, 0 ≤ x,y,z < B', 'División euclidiana sucesiva; unicidad de cociente y resto ⇒ biyección entre [L, L+B³−1] y {0..B−1}³.', function () {
@@ -2564,6 +2760,10 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     ['T-TAC-14', 'Ocupación residual', 'Residual occupancy', 'φ(P) = ∏(p−1) ;  ρ(P) = ∏(p−1)/p', 'P primorial', 'Multiplicatividad de φ en producto de primos distintos.', function () { var j = M.j, ph = TT.phiPrimorial(j), P = TT.primorial(j), ok = true; if (P < 200000n) { var c = 0, bp = basePrimes().slice(0, j); for (var n = 0; n < Number(P); n++) { var g = true; for (var a = 0; a < bp.length; a++) if (n % bp[a] === 0) g = false; if (g) c++; } ok = BigInt(c) === ph; } return [ok, 'φ(P_' + j + ') = ' + fmtB(ph) + ', P_' + j + ' = ' + fmtB(P)]; }],
     ['T-TAC-15', 'Intersección modular', 'Modular intersection', 'p | n ∧ q | n ⇔ pq | n ;  ⋂ {n : p | n} = {n : ∏p | n}', 'p ≠ q primos', 'Lema de Euclides / teorema fundamental de la aritmética.', function () { var S = [2n, 3n, M.p === 2n || M.p === 3n ? 5n : M.p], cnt = TT.contarInterseccion(M.L, M.B, S), ok = true; if (brute(M.K)) { var c = 0n; for (var i = 0n; i < M.K; i++) if (TT.intersecta(M.L + i, S)) c++; ok = c === cnt; } return [ok, '{' + S.join(',') + '}: ' + fmtB(cnt) + ' ' + Lg('posiciones', 'positions')]; }],
     ['T-TAC-16', 'Incidencia sobre secciones', 'Incidence on sections', 'n = A + α·i + β·j ;  p ∤ α ⇒ i ≡ −α⁻¹(A + β·j) (mod p) ;  diagonal x=y con B ≡ −1: z ≡ −L (mod p)', 'p primo', 'Despejar i con el inverso modular α⁻¹ (existe si p ∤ α).', function () { var p = M.p, ok = true, c = 0; for (var j = 0n; j < 20n; j++) { var r = TT.seccion(M.L, M.B + 1n, M.B * M.B, p, j); for (var i = 0n; i < 2n * p && i < 400n; i++) { var real = (M.L + (M.B + 1n) * i + M.B * M.B * j) % p === 0n; if (r.caso === 'i') { if (real !== (i % p === r.i0)) ok = false; } else if (real !== r.cumple) ok = false; c++; } } return [ok, c + ' ' + Lg('comprobaciones sobre la diagonal x=y', 'checks on diagonal x=y')]; }],
+    ['T-TAC-17', 'T-REIM · Anulación estructural hereditaria', 'T-REIM · Hereditary structural annulment', 'C_d(a,b) = ⌊b/d⌋ − ⌊(a−1)/d⌋ ;  C_d(a,b) = 0 ⇒ ∀m ≥ 1: C_{dm}(a,b) = 0 ;  0 ≤ C_{dm} ≤ C_d', ['d ≥ 1, m ≥ 1, 1 ≤ a ≤ b', 'd ≥ 1, m ≥ 1, 1 ≤ a ≤ b'], ['M_{dm} ⊆ M_d, luego 0 ≤ C_{dm} ≤ C_d; si C_d = 0 el conjunto de múltiplos de d es vacío y también el de cualquier múltiplo de d.', 'M_{dm} ⊆ M_d, hence 0 ≤ C_{dm} ≤ C_d; if C_d = 0 the set of multiples of d is empty and so is that of any multiple of d.'], function () { var q = M.p; if (classify(q).st !== 'primo') return [false, Lg('p no es primo', 'p is not prime')]; var a = M.L < 2n ? 2n : M.L; a = (a + q - 1n) / q; if (a < q) a = q; var b = (M.L + M.K - 1n) / q; if (b < a) return [true, Lg('intervalo de multiplicadores vacío: ocupación 0', 'empty multiplier interval: occupancy 0')]; var D = b < BigInt(BIG.SIEVEMAX) ? Number(b) : BIG.SIEVEMAX, ok = true, nulos = 0, he = 0, d, m, cd, cm; var Cn = function (x) { return Number(b / BigInt(x) - (a - 1n) / BigInt(x)); }; for (d = 1; d <= D && ok; d++) { cd = Cn(d); if (cd === 0) nulos++; for (m = 2; d * m <= D; m++) { cm = Cn(d * m); he++; if (cm < 0 || cm > cd || (cd === 0 && cm !== 0)) { ok = false; break; } } } return [ok, Lg('d ≤ ', 'd ≤ ') + D + Lg(': divisores nulos ', ': null divisors ') + nulos + Lg(', pares (d, dm) verificados ', ', verified pairs (d, dm) ') + he]; }],
+    ['T-TAC-18', 'T-REIM · Conservación exacta de la inversión de Möbius', 'T-REIM · Exact conservation of the Möbius inversion', 'H(a,b,W) = Σ_{d|W} μ(d)C_d(a,b) = Σ_{d∈A} μ(d)C_d(a,b) ;  A = {d|W : C_d > 0},  Z = {d|W : C_d = 0}', ['W = ∏ p_i, 1 ≤ a ≤ b', 'W = ∏ p_i, 1 ≤ a ≤ b'], ['Los términos de Z son nulos; la suma se reduce exactamente al conjunto activo A.', 'The terms of Z vanish; the sum reduces exactly to the active set A.'], function () { var q = M.p; if (classify(q).st !== 'primo') return [false, Lg('p no es primo', 'p is not prime')]; var a0 = (M.L < 2n ? 2n : M.L); a0 = (a0 + q - 1n) / q; if (a0 < q) a0 = q; var b = (M.L + M.K - 1n) / q; if (b < a0) return [true, Lg('intervalo vacío: H = 0', 'empty interval: H = 0')]; var lim = q - 1n < b ? q - 1n : b, ps = lim >= 2n ? TT.raci.primosHasta(lim).map(BigInt) : [], mo = TT.raci.nucleo(a0, b, ps, null), re = TT.raci.reim(a0, b, ps), ok = !mo.error && !re.error && mo.valor === re.valor, t = ''; if (M.sieve) { var c = 0, s = M.sieve, qn = Number(q); for (var i = 0; i < s.K; i++) if (s.spf[i] === qn && s.L + i >= qn * qn) c++; ok = ok && BigInt(c) === re.valor; t = Lg(' · SPF: ', ' · SPF: ') + c; } return [ok, 'H = ' + fmtB(re.valor) + Lg(' · términos activos |A| = ', ' · active terms |A| = ') + fmtB(mo.stats.terms) + Lg(', ramas nulas |Z| visitadas = ', ', null branches |Z| visited = ') + fmtB(mo.stats.zero) + t]; }],
+    ['T-TAC-19', 'T-REIM · Reducción por equivalencia aritmética', 'T-REIM · Reduction by arithmetic equivalence', 'Ψ(d) = (⌊b/d⌋, ⌊(a−1)/d⌋) ;  d₁ ∼ d₂ ⇔ Ψ(d₁) = Ψ(d₂) ;  d₁ ∼ d₂ ⇒ C_{d₁} = C_{d₂} ∧ d₁m ∼ d₂m ;  ⌊x/(dm)⌋ = ⌊⌊x/d⌋/m⌋', ['d₁, d₂, m ≥ 1', 'd₁, d₂, m ≥ 1'], ['La ocupación es función de Ψ; la identidad de los suelos hace que Ψ(dm) dependa solo de Ψ(d) y de m.', 'Occupancy is a function of Ψ; the floor identity makes Ψ(dm) depend only on Ψ(d) and m.'], function () { var q = M.p; if (classify(q).st !== 'primo') return [false, Lg('p no es primo', 'p is not prime')]; var a = (M.L < 2n ? 2n : M.L); a = (a + q - 1n) / q; if (a < q) a = q; var b = (M.L + M.K - 1n) / q; if (b < a) return [true, Lg('intervalo vacío', 'empty interval')]; var D = b < BigInt(BIG.SIEVEMAX) ? Number(b) : BIG.SIEVEMAX, cl = new Map(), ok = true, d, k, v, mult = [2, 3, 5, 7, 10], i; for (d = 1; d <= D; d++) { k = (b / BigInt(d)) + ',' + ((a - 1n) / BigInt(d)); if (!cl.has(k)) cl.set(k, d); else { v = cl.get(k); if (typeof v === 'number') { for (i = 0; i < mult.length; i++) { var dm1 = BigInt(v) * BigInt(mult[i]), dm2 = BigInt(d) * BigInt(mult[i]); if ((b / dm1) + ',' + ((a - 1n) / dm1) !== (b / dm2) + ',' + ((a - 1n) / dm2)) ok = false; } } } } return [ok, Lg('d ≤ ', 'd ≤ ') + D + Lg(': divisores ', ': divisors ') + D + Lg(' → estados distintos ', ' → distinct states ') + cl.size + Lg(' (cociente |𝒮/∼| ≤ |𝒮|)', ' (quotient |𝒮/∼| ≤ |𝒮|)')]; }],
+    ['T-TAC-20', 'T-REIM · Estado matemático reducido y recurrencia estructural', 'T-REIM · Reduced mathematical state and structural recurrence', 'S = (i, A, B) ;  F(i,A,B) = F(i+1,A,B) − F(i+1,⌊A/p_i⌋,⌊B/p_i⌋) ;  F(i,A,A) = 0 ;  F(r+1,A,B) = B − A ;  H(a,b,W) = F(1,a−1,b)', ['A = ⌊(a−1)/d⌋, B = ⌊b/d⌋', 'A = ⌊(a−1)/d⌋, B = ⌊b/d⌋'], ['La información relevante se conserva en los cocientes enteros y en la posición dentro de la base; la recurrencia se implementa por capas fusionando estados equivalentes (R.reim).', 'The relevant information is kept in the integer quotients and the position within the base; the recurrence is implemented by layers merging equivalent states (R.reim).'], function () { var q = M.p; if (classify(q).st !== 'primo') return [false, Lg('p no es primo', 'p is not prime')]; var a0 = (M.L < 2n ? 2n : M.L); a0 = (a0 + q - 1n) / q; if (a0 < q) a0 = q; var b = (M.L + M.K - 1n) / q; if (b < a0) return [true, Lg('intervalo vacío', 'empty interval')]; var lim = q - 1n < b ? q - 1n : b, ps = lim >= 2n ? TT.raci.primosHasta(lim).map(BigInt) : [], re = TT.raci.reim(a0, b, ps), mo = TT.raci.nucleo(a0, b, ps, null); if (re.error) return [false, re.error]; var s = re.stats; return [re.valor === mo.valor, 'H = F(1,a−1,b) = ' + fmtB(re.valor) + Lg(' · estados ', ' · states ') + fmtB(s.estados) + Lg(', fusionados ', ', merged ') + fmtB(s.fusiones) + Lg(', anulados ', ', annulled ') + fmtB(s.anulados) + Lg(', cancelados ', ', cancelled ') + fmtB(s.cancelados) + Lg(', saturados ', ', saturated ') + fmtB(s.saturados) + Lg(' · Möbius visitó ', ' · Möbius visited ') + fmtB(mo.stats.visited)]; }],
     ['T-TAC-21', 'Extensión Toroidal Conservativa', 'Conservative Toroidal Extension', '𝓔_M(n) = (⌊(n−L)/M⌋, (n−L) mod M) ;  𝓔_M⁻¹(k,r) = L + kM + r ;  ℕ_{≥L} ≅ ℕ₀ × {0..M−1}', ['M > 0 finito, n ≥ L', 'M > 0 finite, n ≥ L'], ['Existencia por división euclidiana; unicidad: (k₁−k₂)M = r₂−r₁ con |r₂−r₁| < M ⇒ ambos nulos; reversibilidad 𝓔⁻¹(𝓔(n)) = n. Los ciclos I_k = [L+kM, L+(k+1)M) son disjuntos, de cardinal M, y su unión es ℕ_{≥L}.', 'Existence by Euclidean division; uniqueness: (k₁−k₂)M = r₂−r₁ with |r₂−r₁| < M ⇒ both zero; reversibility 𝓔⁻¹(𝓔(n)) = n. The cycles I_k = [L+kM, L+(k+1)M) are disjoint, of cardinality M, and their union is ℕ_{≥L}.'], function () { var X = TT.ext, M0 = M.K, c = 0, ok = true; for (var k = 0n; k < 4n; k++) for (var r = 0n; r < M0 && r < 3000n; r++) { var n = X.Einv(M.L, M0, k, r), e = X.E(M.L, M0, n); if (e.k !== k || e.r !== r) ok = false; c++; } var I0 = X.ciclo(M.L, M0, 0n), I1 = X.ciclo(M.L, M0, 1n); if (I0[1] - I0[0] !== M0 || I0[1] !== I1[0]) ok = false; return [ok, c + Lg(' identidades 𝓔⁻¹∘𝓔 = id con M = B³ = ', ' identities 𝓔⁻¹∘𝓔 = id with M = B³ = ') + fmtB(M0)]; }],
     ['T-TAC-21.1', 'Conservación modular entre ciclos', 'Modular conservation between cycles', 'P | M ⇒ n_{k+1}(r) ≡ n_k(r) (mod P)', ['P entero positivo', 'P positive integer'], ['n_{k+1}(r) = n_k(r) + M ≡ n_k(r) (mod P) cuando P | M. Se verifica con P = p y con P = B (divisor de M = B³).', 'n_{k+1}(r) = n_k(r) + M ≡ n_k(r) (mod P) when P | M. Verified with P = p and with P = B (a divisor of M = B³).'], function () { var X = TT.ext, M0 = M.K, ok = true, c = 0, Ps = [M.B, M.B * M.B, M0]; if (M0 % M.p === 0n) Ps.push(M.p); Ps.forEach(function (P) { if (!X.conservaModular(M0, P)) ok = false; for (var r = 0n; r < M0 && r < 500n; r++) for (var k = 0n; k < 3n; k++) { if ((X.Einv(M.L, M0, k + 1n, r)) % P !== (X.Einv(M.L, M0, k, r)) % P) ok = false; c++; } }); return [ok, c + Lg(' comprobaciones, P ∈ {B, B², B³}', ' checks, P ∈ {B, B², B³}')]; }],
     ['T-TAC-21.2', 'Periodicidad mínima representacional', 'Minimal representational periodicity', 'T = P / gcd(M, P) ;  T es el menor entero positivo con T·M ≡ 0 (mod P)', ['M, P enteros positivos', 'M, P positive integers'], ['M = da, P = db, gcd(a,b) = 1; b | Ta ⇔ b | T; mínimo T = b = P/d.', 'M = da, P = db, gcd(a,b) = 1; b | Ta ⇔ b | T; minimum T = b = P/d.'], function () { var X = TT.ext, ok = true, c = 0, Ps = [M.p, M.p * M.B, 30n, TT.primorial(M.j)]; Ps.forEach(function (P) { var Tp = X.periodoCiclos(M.K, P), mn = 0n; for (var k = 1n; k <= P && k <= 100000n; k++) { if ((k * M.K) % P === 0n) { mn = k; break; } } if (mn !== 0n && mn !== Tp) ok = false; if (mn === 0n && P <= 100000n) ok = false; if ((Tp * M.K) % P !== 0n) ok = false; c++; }); return [ok, c + Lg(' módulos P; T coincide con el mínimo por enumeración', ' moduli P; T matches the enumerated minimum')]; }],
@@ -2579,16 +2779,49 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     ['T-TAC-22.5', 'Periodicidad modular conjunta', 'Joint modular periodicity', 'Q = mcm(P₁…P_h) ;  Q | Δ ⇒ residuos invariantes ;  T = Q / gcd(Q, M)', ['P_i enteros positivos', 'P_i positive integers'], ['P_i | Δ ∀i ⇔ mcm | Δ; el periodo mínimo en ciclos de M enteros es Q/gcd(Q,M).', 'P_i | Δ ∀i ⇔ lcm | Δ; the minimum period in cycles of M integers is Q/gcd(Q,M).'], function () { var Cc = TT.cm, ok = true, Ps = [M.p, 2n * M.B, 15n], Q = Cc.periodoConjunto(Ps), c = 0; for (var d = 0n; d < 3n * Q && d < 20000n; d++) { if (Ps.every(function (p) { return d % p === 0n; }) !== (d % Q === 0n)) ok = false; c++; } var Tm = Cc.periodoMinimoConjunto(Ps, M.K), mn = 0n; for (var k = 1n; k <= Q; k++) if ((k * M.K) % Q === 0n) { mn = k; break; } if (mn !== Tm) ok = false; return [ok, c + Lg(' desplazamientos; Q = ', ' shifts; Q = ') + fmtB(Q) + ' · T = ' + Tm]; }],
     ['T-TAC-22.6', 'Separación de identidad y resolución física', 'Separation of identity and physical resolution', 'M > P ⇒ algún píxel aloja ≥ ⌈M/P⌉ posiciones lógicas', ['M > P', 'M > P'], ['Principio del palomar: ninguna asignación inyectiva de M posiciones en P píxeles.', 'Pigeonhole principle: no injective assignment of M positions into P pixels.'], function () { var Cc = TT.cm, P = 1920n * 1080n, ok = true; [M.K, 10n ** 12n, 7n ** 100n].forEach(function (Mm) { if (Mm > P) { var m = Cc.palomar(Mm, P); if (m * P < Mm || (m - 1n) * P >= Mm) ok = false; } }); return [ok, Lg('⌈M/P⌉ exacto para M = B³ y M mayores (P = ', 'exact ⌈M/P⌉ for M = B³ and larger M (P = ') + P + ')']; }],
     ['T-TAC-22.7', 'No reiteración representacional', 'Representational non-reiteration', 'S_t = (N, G, R, E, H) ;  X_{t+1} = X_t ⇒ f(X_{t+1}) = f(X_t) ;  Δn ≠ 0 ∧ ΔG = 0 ∧ ΔR = 0 ⇒ no recalcular', ['f determinista', 'deterministic f'], ['Una función determinista de componentes invariantes es invariante; el resultado previo válido se reutiliza. La interfaz lo aplica: la clasificación de n se guarda al seleccionar y no se recalcula por fotograma.', 'A deterministic function of invariant components is invariant; the previous valid result is reused. The interface applies it: the classification of n is stored on selection and not recomputed per frame.'], function () { var n0 = M.ncl || 0, a = M.selCl; if (M.sel === null) { return [true, Lg('sin entero seleccionado: ninguna clasificación pendiente', 'no integer selected: no classification pending')]; } for (var i = 0; i < 50; i++) { V.dirty = true; draw(); } return [(M.ncl || 0) === n0 && M.selCl === a, Lg('50 fotogramas con n fijo: 0 clasificaciones recalculadas', '50 frames with fixed n: 0 classifications recomputed')]; }],
-    ['T-TAC-22.8', 'Independencia del volumen gráfico', 'Graphic volume independence', '∀k ∈ ℕ₀: M_búfer(k) = 4FWH', ['F, W, H fijos', 'fixed F, W, H'], ['El búfer RGBA depende solo de (F, W, H); el índice k crece en bits sin modificarlo.', 'The RGBA buffer depends only on (F, W, H); the index k grows in bits without changing it.'], function () { var Cc = TT.cm, b0 = Cc.bufferBytes(3n, 1920n, 1080n), ok = true; [0n, 1n, 10n ** 30n, 7n ** 300n].forEach(function (k) { if (Cc.bufferBytes(3n, 1920n, 1080n) !== b0) ok = false; }); return [ok, '4FWH = ' + b0 + Lg(' bytes para cualquier k (bits de k hasta ', ' bytes for any k (bits of k up to ') + TT.ext.bitsIndice(7n ** 300n) + ')']; }]
+    ['T-TAC-22.8', 'Independencia del volumen gráfico', 'Graphic volume independence', '∀k ∈ ℕ₀: M_búfer(k) = 4FWH', ['F, W, H fijos', 'fixed F, W, H'], ['El búfer RGBA depende solo de (F, W, H); el índice k crece en bits sin modificarlo.', 'The RGBA buffer depends only on (F, W, H); the index k grows in bits without changing it.'], function () { var Cc = TT.cm, b0 = Cc.bufferBytes(3n, 1920n, 1080n), ok = true; [0n, 1n, 10n ** 30n, 7n ** 300n].forEach(function (k) { if (Cc.bufferBytes(3n, 1920n, 1080n) !== b0) ok = false; }); return [ok, '4FWH = ' + b0 + Lg(' bytes para cualquier k (bits de k hasta ', ' bytes for any k (bits of k up to ') + TT.ext.bitsIndice(7n ** 300n) + ')']; }],
   ];
   function tx(v) { return Array.isArray(v) ? Lg(v[0], v[1]) : v; }
+  /* Teorema → experimentos. E-01…E-12: experimentos existentes que ejecutan la identidad del teorema (MATRIZ_TRAZABILIDAD; E-08 = TT.orbitas, T-TAC-10).
+     E-13…E-31: experimento del teorema = su comprobación (THEOREMS[i][6], funciones del motor) ejecutada en un barrido de B con L y p indicados. */
+  var THX = { 'T-TAC-01': ['E-01'], 'T-TAC-02': ['E-05'], 'T-TAC-03': ['E-04'], 'T-TAC-04': ['E-07'], 'T-TAC-05': ['E-10'], 'T-TAC-06': ['E-06'], 'T-TAC-07': ['E-04'], 'T-TAC-08': ['E-01'], 'T-TAC-10': ['E-08'],
+    'T-TAC-11': ['E-11'], 'T-TAC-12': ['E-02', 'E-11', 'E-12'], 'T-TAC-13': ['E-09'], 'T-TAC-14': ['E-09'], 'T-TAC-15': ['E-03'], 'T-TAC-16': ['E-05'], 'T-TAC-18': ['E-11', 'E-12'], 'T-TAC-20': ['E-12'] };
+  var TEXPS = [];
+  THEOREMS.forEach(function (t, i) { if (!THX[t[0]]) { var id = 'E-' + String(13 + TEXPS.length).padStart(2, '0'); THX[t[0]] = [id]; TEXPS.push(t[0] === 'T-TAC-22.7' ? { id: id, ti: i, th: t[0], scene: true, es: t[1] + ': repeticiones sobre la escena vigente', en: t[2] + ': repetitions on the current scene', par: { R: '7' } }     /* su comprobación mide la escena dibujada: se repite sobre la escena vigente */
+      : { id: id, ti: i, th: t[0], es: t[1] + ': barrido en B', en: t[2] + ': sweep over B', par: { L: '1', p: '7', B0: '4', B1: '10' } }); } });
+  function expById(id) { for (var i = 0; i < EXPS.length; i++) if (EXPS[i].id === id) return { k: 'e', i: i, e: EXPS[i] }; for (i = 0; i < TEXPS.length; i++) if (TEXPS[i].id === id) return { k: 't', i: i, e: TEXPS[i] }; return null; }
+  function thOf(eid) { return Object.keys(THX).filter(function (t) { return THX[t].indexOf(eid) >= 0; }); }
+  var tpend = {};
+  function runTExp(j, elOut) {          /* barrido: en cada B se ejecuta la comprobación del teorema con (L, B, p); el estado vigente se restaura tras cada paso */
+    var e = TEXPS[j], el = elOut || $('tt-te' + j), P = {}; $('tt-exps').querySelectorAll('input[data-te="' + j + '"]').forEach(function (inp) { P[inp.getAttribute('data-k')] = inp.value.trim(); });
+    var ve = validarParams(e.id, P); if (ve) { el.innerHTML = '<div class="tt-warn">' + esc(Lg('Parámetros no válidos — ', 'Invalid parameters — ') + ve) + '</div>'; return; }
+    if (e.scene && BigInt(P.R) < 1n) { el.innerHTML = '<div class="tt-warn">' + esc(Lg('Parámetros no válidos — ', 'Invalid parameters — ') + 'R ≥ 1') + '</div>'; return; }
+    var my = tpend[j] = (tpend[j] || 0) + 1, B = e.scene ? 1n : BigInt(P.B0), B1 = e.scene ? BigInt(P.R) : BigInt(P.B1), rows = [], okAll = true, t0 = performance.now(), fn = THEOREMS[e.ti][6];
+    function paint(fin) { el.innerHTML = '<div class="' + (fin ? (okAll ? 'pr' : 'tt-warn') : 'tt-dim') + '">' + e.th + ' · ' + rows.filter(function (r) { return r.ok; }).length + '/' + rows.length + ' ✔' + (fin ? '' : ' · ' + Lg('ejecutando…', 'running…')) + '</div><div style="overflow:auto"><table class="tt-tab"><thead><tr><th>' + (e.scene ? '#' : 'B') + '</th><th>B³</th><th>' + etq('resultado') + '</th><th>' + Lg('detalle', 'detail') + '</th><th>ms</th></tr></thead><tbody>' + rows.map(function (r) { return '<tr><td>' + r.B + '</td><td>' + esc(fmtB(e.scene ? M.K : BigInt(r.B) ** 3n)) + '</td><td>' + (r.ok ? '✔' : '✘') + '</td><td style="text-align:left">' + esc(r.d) + '</td><td>' + r.ms + '</td></tr>'; }).join('') + '</tbody></table></div>' + (fin ? '<div class="tt-dim">' + Math.round(performance.now() - t0) + ' ms · L = ' + (e.scene ? M.L : P.L) + ', ' + (e.scene ? 'B = ' + M.B + ', ' : '') + 'p = ' + (e.scene ? M.p : P.p) + ', j = ' + M.j + ' · ' + VERSION + '</div>' : ''); }
+    function stepB() {
+      if (tpend[j] !== my) return; if (B > B1) { paint(true); return; }
+      var sv = { L: M.L, B: M.B, p: M.p, K: M.K, sieve: M.sieve }, r, t1 = performance.now();
+      try { if (!e.scene) { M.L = BigInt(P.L); M.B = B; M.p = BigInt(P.p); M.K = B ** 3n; M.sieve = null; } r = fn(); } catch (x) { r = [false, String(x && x.message || x)]; } finally { M.L = sv.L; M.B = sv.B; M.p = sv.p; M.K = sv.K; M.sieve = sv.sieve; }
+      rows.push({ B: String(B), ok: !!r[0], d: String(r[1]), ms: Math.round(performance.now() - t1) }); if (!r[0]) okAll = false; B++; paint(false); setTimeout(stepB, 0);
+    }
+    paint(false); setTimeout(stepB, 0);
+  }
+  function stopTExp(j) { tpend[j] = (tpend[j] || 0) + 1; var el = $('tt-te' + j); if (el) el.innerHTML = '<span class="tt-warn">' + Lg('Experimento detenido. Puedes modificar los parámetros y ejecutar de nuevo.', 'Experiment stopped. You can edit the parameters and run again.') + '</span>'; }
+  function thxHTML(t, i) {
+    var ids = THX[t[0]] || []; if (!ids.length) return '<div class="tt-thx"><b>' + Lg('Experimento', 'Experiment') + ':</b> ' + Lg('sin experimento', 'no experiment') + '</div>';
+    return '<div class="tt-thx"><b>' + Lg('Experimento', 'Experiment') + (ids.length > 1 ? 's' : '') + ':</b>' + ids.map(function (id) { var x = expById(id); if (!x) return ''; var par = x.e.par, pv = Object.keys(par).map(function (k) { return k + '=' + par[k]; }).join(', ');
+      return '<div class="tt-xr"><span class="tt-id">' + id + '</span> <span>' + esc(Lg(x.e.es, x.e.en)) + '</span><button type="button" class="btn secondary mini" data-thx="' + id + '" data-thi="' + i + '">' + Lg('Ejecutar experimento', 'Run experiment') + '</button><span class="tt-dim">' + Lg('parámetros (editables en Experimentos): ', 'parameters (editable in Experiments): ') + '<span data-thp="' + id + '">' + esc(pv) + '</span></span></div>'; }).join('') + '<div class="tt-thxo" id="tt-thx' + i + '"></div></div>';
+  }
   function renderTheorems() {
     var h = '<div class="tt-row"><button type="button" class="btn secondary mini" id="tt-verall">' + Lg('Verificar todos con los parámetros actuales', 'Verify all with current parameters') + '</button></div>';
-    THEOREMS.forEach(function (t, i) { h += '<details class="tt-th"><summary><span class="tt-id">' + t[0] + '</span> <b>' + esc(Lg(t[1], t[2])) + '</b> <span class="tt-res" id="tt-r' + i + '"></span></summary><div class="tt-formula">' + esc(t[3]) + '</div>' + (t[4] ? '<div><b>' + Lg('Hipótesis', 'Hypotheses') + ':</b> ' + esc(tx(t[4])) + '</div>' : '') + '<div><b>' + Lg('Demostración', 'Proof') + ':</b> ' + esc(tx(t[5])) + '</div><button type="button" class="btn secondary mini" data-v="' + i + '">' + Lg('Verificar', 'Verify') + '</button></details>'; });
+    THEOREMS.forEach(function (t, i) { h += '<details class="tt-th"><summary><span class="tt-id">' + t[0] + '</span> <b>' + esc(Lg(t[1], t[2])) + '</b> <span class="tt-res" id="tt-r' + i + '"></span></summary><div class="tt-formula">' + esc(t[3]) + '</div>' + (t[4] ? '<div><b>' + Lg('Premisas', 'Premises') + ':</b> ' + esc(tx(t[4])) + '</div>' : '') + '<div><b>' + Lg('Demostración', 'Proof') + ':</b> ' + esc(tx(t[5])) + '</div><button type="button" class="btn secondary mini" data-v="' + i + '">' + Lg('Verificar', 'Verify') + '</button>' + thxHTML(t, i) + '</details>'; });
     $('tt-theorems').innerHTML = h;
     function run(i) { var el = $('tt-r' + i), t0 = performance.now(); try { var r = THEOREMS[i][6](); el.innerHTML = (r[0] ? '✔ ' : '✘ ') + esc(r[1]) + ' · ' + Math.round(performance.now() - t0) + ' ms'; el.className = 'tt-res ' + (r[0] ? 'ok' : 'bad'); } catch (e) { el.textContent = '✘ ' + e.message; el.className = 'tt-res bad'; } }
     $('tt-theorems').querySelectorAll('button[data-v]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); run(Number(b.getAttribute('data-v'))); }; });
     $('tt-verall').onclick = function () { THEOREMS.forEach(function (_, i) { run(i); }); };
+    $('tt-theorems').querySelectorAll('button[data-thx]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); var x = expById(b.getAttribute('data-thx')), out = $('tt-thx' + b.getAttribute('data-thi')); if (!x || !out) return;
+      var pv = []; $('tt-exps').querySelectorAll(x.k === 'e' ? 'input[data-e="' + x.i + '"]' : 'input[data-te="' + x.i + '"]').forEach(function (inp) { pv.push(inp.getAttribute('data-k') + '=' + inp.value.trim()); }); var ps = b.parentNode.querySelector('[data-thp]'); if (ps) ps.textContent = pv.join(', ');
+      out.innerHTML = ''; var box = document.createElement('div'); out.appendChild(box); if (x.k === 'e') runExp(x.i, box); else runTExp(x.i, box); }; });
   }
 
   /* ===== Experimentos E-01 … E-12 (reproducibles, parámetros editables, exportación JSON) ===== */
@@ -2669,7 +2902,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         return { rows: rows, metodo: Lg('T-TAC-13 y T-TAC-14: residuos coprimos determinados mediante aritmética exacta, gcd(n, P_j) = 1', 'T-TAC-13 and T-TAC-14: coprime residues determined by exact arithmetic, gcd(n, P_j) = 1') }; } },
       { id: 'E-10', es: 'Crecimiento cúbico recursivo', en: 'Recursive cubic growth', par: { p: '3', K: '6' }, run: function (P) { var Lg = LGp(P), rows = [], p = BigInt(P.p); for (var k = 0; k <= Number(P.K); k++) { var b = TT.crecimiento(p, k), s = b.toString(); rows.push({ k: k, 'B_k=p^(3^k)': s.length > 40 ? s.slice(0, 20) + '…' + s.slice(-12) : s, cifras: s.length, 'B_k^3 = B_{k+1}': TT.crecimiento(p, k + 1) === b ** 3n }); } return { rows: rows, metodo: Lg('T-TAC-05 con BigInt; sin materializar puntos', 'T-TAC-05 with BigInt; no points materialized') }; } },
       { id: 'E-11', es: 'Ocupación directa, analítica y acumulativa', en: 'Direct, analytic and cumulative occupancy', par: { q: '7', L: '1000', U: '3000000' }, run: function (P) { var Lg = LGp(P), q = BigInt(P.q), L = BigInt(P.L), U = BigInt(P.U), r = {}, K = U - L + 1n, st;
-        var a = timed(function () { return RC.family(L < 2n ? 2n : L, U + 1n, q, {}); }); if (a[0].error) return { error: 'T-RACI: ' + a[0].error }; st = a[0].stats; r.analitica_Mobius = { valor: String(a[0].valor), ms: a[1] }; r.estadisticas_T_RACI = { ramas_visitadas: String(st.visited), ramas_eliminadas_C0: String(st.zero), terminos_evaluados: String(st.terms), productos_podados_por_cota: String(st.podadas) };
+        var a = timed(function () { return RC.family(L < 2n ? 2n : L, U + 1n, q, {}); }); if (a[0].error) return { error: 'T-RACI: ' + a[0].error }; st = a[0].stats; r.analitica_T_REIM = { valor: String(a[0].valor), ms: a[1] }; r.estadisticas_T_REIM = { estados_distintos: String(st.estados), fusiones_por_equivalencia: String(st.fusiones), anulados_C0: String(st.anulados), cancelados_coef_0: String(st.cancelados), saturados: String(st.saturados), capas: String(st.capas), ancho_maximo: String(st.anchoMax) };
         var d = timed(function () { return conteoSPF(q, L, K); }); r.concordancia_SPF = { valor: String(d[0]), ms: d[1] };
         var ac = timed(function () { var c = 0, ctl = [], i = 0; ventanas(L, K, function (lo, w) { c += conteoSPF(q, lo, BigInt(w)); ctl.push(c); }); return { total: c, puntos_de_control: ctl.length }; }); r.acumulativa_por_ventanas = { valor: String(ac[0].total), puntos_de_control: ac[0].puntos_de_control, ms: ac[1] };
         r.concuerdan = String(a[0].valor) === String(d[0]) && String(d[0]) === String(ac[0].total); r.concordancia = Lg('Concordancia computacional T-TAC-12 / SPF / acumulativa: ', 'Computational agreement T-TAC-12 / SPF / cumulative: ') + (r.concuerdan ? Lg('coinciden', 'match') : Lg('discrepancia', 'discrepancy'));
@@ -2677,12 +2910,12 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       { id: 'E-12', es: 'Tiempo, memoria y operaciones', en: 'Time, memory and operations', par: { B: '60', L: '2', p: '7' }, run: function (P) { var Lg = LGp(P), B = BigInt(P.B), L = BigInt(P.L), p = BigInt(P.p), K = B ** 3n, U = L + K - 1n, r = {}, b, a0, lim, ps;
         if (L < 2n) return { error: Lg('T-RACI exige L ≥ 2.', 'T-RACI requires L ≥ 2.') };
         a0 = (L + p - 1n) / p; if (a0 < p) a0 = p; b = U / p; lim = p - 1n < b ? p - 1n : b; ps = lim >= 2n ? primosNum(Number(lim)).filter(function (x) { return BigInt(x) <= lim; }).map(BigInt) : [];
-        var a = timed(function () { return RC.nucleo(a0, b, ps, null); }), st = a[0].stats;
-        r.analitico = { valor: String(a[0].valor), tiempo_matematico_ms: a[1], capacidad_matematica_posiciones: String(K), combinaciones_teoricas_sin_optimizar: '2^' + ps.length + ' (π(min(p−1,b)) = ' + ps.length + ')', ramas_visitadas: String(st.visited), ramas_eliminadas_C0: String(st.zero), productos_podados_por_cota: String(st.podadas), terminos_evaluados: String(st.terms), memoria_materializacion_bytes: 0, memoria_auxiliar_aprox_bytes: ps.length * 24 };
+        var a = timed(function () { return RC.nucleo(a0, b, ps, null); }), st = a[0].stats, ri = timed(function () { return RC.reim(a0, b, ps); }), sr = ri[0].stats;
+        r.analitico = { valor: String(a[0].valor), tiempo_matematico_ms: a[1], capacidad_matematica_posiciones: String(K), combinaciones_teoricas_sin_optimizar: '2^' + ps.length + ' (π(min(p−1,b)) = ' + ps.length + ')', ramas_visitadas: String(st.visited), ramas_eliminadas_C0: String(st.zero), productos_podados_por_cota: String(st.podadas), terminos_evaluados: String(st.terms), memoria_materializacion_bytes: 0, memoria_auxiliar_aprox_bytes: ps.length * 24 }; r.T_REIM = { valor: String(ri[0].valor), tiempo_ms: ri[1], estados: String(sr.estados), fusiones_por_equivalencia: String(sr.fusiones), anulados_C0: String(sr.anulados), cancelados: String(sr.cancelados), saturados: String(sr.saturados), ancho_maximo_de_capa: String(sr.anchoMax), coincide_con_Mobius: String(ri[0].valor) === String(a[0].valor) };
         var d = timed(function () { return conteoSPF(p, L, K); }); r.concordancia_SPF = { valor: String(d[0]), tiempo_ms: d[1], operaciones: String(K), memoria_ventana_bytes: WIN + primosNum(Number(p)).length * 8 }; r.coinciden = String(a[0].valor) === String(d[0]);
-        var s = K / 100n; if (s < 1n) s = 1n; var O = function (l, u) { return l >= u ? { valor: 0n, stats: { visited: 0n, zero: 0n, terms: 0n, podadas: 0n } } : RC.family(l, u, p, {}); };
+        var s = K / 100n; if (s < 1n) s = 1n; var O = function (l, u) { return l >= u ? { valor: 0n, stats: { estados: 0n } } : RC.family(l, u, p, {}); };
         var full1 = O(L, U + 1n), full2 = O(L + s, U + 1n + s), sal = O(L, L + s), ent = O(U + 1n, U + 1n + s); var upd = RC.update(full1.valor, sal.valor, ent.valor);
-        r.reutilizacion_T_RACI = { desplazamiento: String(s), identidad: 'O(I₂) = O(I₁) − O(D⁻) + O(D⁺)', valor_recalculo_completo: String(full2.valor), valor_incremental: upd.error ? upd.error : String(upd.valor), coinciden: !upd.error && upd.valor === full2.valor, ramas_recalculo_completo: String(full2.stats.visited), ramas_incrementales: String(sal.stats.visited + ent.stats.visited), informacion_reutilizada: String(full1.valor) };
+        r.reutilizacion_T_RACI = { desplazamiento: String(s), identidad: 'O(I₂) = O(I₁) − O(D⁻) + O(D⁺)', valor_recalculo_completo: String(full2.valor), valor_incremental: upd.error ? upd.error : String(upd.valor), coinciden: !upd.error && upd.valor === full2.valor, estados_recalculo_completo: String(full2.stats.estados), estados_incrementales: String(sal.stats.estados + ent.stats.estados), informacion_reutilizada: String(full1.valor) };
         r.celdas_graficas = (B <= 26n ? Number(B) ** 3 : 24 ** 3); r.memoria_celdas_aprox_bytes = r.celdas_graficas * 60;
         r.notas = Lg('Materialización de 0 bytes no significa 0 bytes de RAM (hay memoria auxiliar). 0 ms significa tiempo inferior a la resolución de la medición. El tiempo gráfico lo mide la interfaz al representar el resultado.', 'A materialization of 0 bytes does not mean 0 bytes of RAM (auxiliary memory exists). 0 ms means a time below the measurement resolution. The graphic time is measured by the interface when rendering the result.');
         return { resultado: r, metodo: Lg('medición con performance.now(); contadores del núcleo T-RACI', 'measurement with performance.now(); T-RACI core counters') }; } }
@@ -2692,8 +2925,11 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   var LIB = expLib(TT, BIG), EXPS = LIB.EXPS;
   var lastExp = null;
   function renderExperiments() {
-    var h = ''; EXPS.forEach(function (e, i) { h += '<details class="tt-th"><summary><span class="tt-id">' + e.id + '</span> <b>' + esc(Lg(e.es, e.en)) + '</b></summary><div class="tt-row">' + Object.keys(e.par).map(function (k) { return '<label>' + k + ' <input data-e="' + i + '" data-k="' + k + '" value="' + esc(e.par[k]) + '" style="width:' + Math.max(60, e.par[k].length * 10) + 'px"></label>'; }).join('') + '<button type="button" class="btn secondary mini" data-run="' + i + '">' + Lg('Ejecutar', 'Run') + '</button><button type="button" class="btn secondary mini" data-stop="' + i + '">' + Lg('Detener', 'Stop') + '</button><button type="button" class="btn secondary mini" data-exp="' + i + '">' + Lg('Exportar JSON', 'Export JSON') + '</button></div><div id="tt-e' + i + '"></div></details>'; });
+    var h = ''; EXPS.forEach(function (e, i) { h += '<details class="tt-th"><summary><span class="tt-id">' + e.id + '</span> <b>' + esc(Lg(e.es, e.en)) + '</b></summary><div class="tt-row">' + Object.keys(e.par).map(function (k) { return '<label>' + k + ' <input data-e="' + i + '" data-k="' + k + '" value="' + esc(e.par[k]) + '" style="width:' + Math.max(60, e.par[k].length * 10) + 'px"></label>'; }).join('') + '<button type="button" class="btn secondary mini" data-run="' + i + '">' + Lg('Ejecutar', 'Run') + '</button><button type="button" class="btn secondary mini" data-stop="' + i + '">' + Lg('Detener', 'Stop') + '</button><button type="button" class="btn secondary mini" data-exp="' + i + '">' + Lg('Exportar JSON', 'Export JSON') + '</button></div><div class="tt-dim">' + Lg('Teorema(s): ', 'Theorem(s): ') + (thOf(e.id).join(', ') || '—') + '</div><div id="tt-e' + i + '"></div></details>'; });
+    TEXPS.forEach(function (e, j) { h += '<details class="tt-th"><summary><span class="tt-id">' + e.id + '</span> <b>' + esc(Lg(e.es, e.en)) + '</b></summary><div class="tt-row">' + Object.keys(e.par).map(function (k) { return '<label>' + k + ' <input data-te="' + j + '" data-k="' + k + '" value="' + esc(e.par[k]) + '" style="width:60px"></label>'; }).join('') + '<button type="button" class="btn secondary mini" data-trun="' + j + '">' + Lg('Ejecutar', 'Run') + '</button><button type="button" class="btn secondary mini" data-tstop="' + j + '">' + Lg('Detener', 'Stop') + '</button></div><div class="tt-dim">' + Lg('Teorema: ', 'Theorem: ') + e.th + (e.scene ? Lg(' · comprobación del teorema repetida R veces sobre la escena vigente', ' · theorem check repeated R times on the current scene') : Lg(' · comprobación del teorema (motor) en cada B ∈ [B0, B1]', ' · theorem check (engine) for each B ∈ [B0, B1]')) + '</div><div id="tt-te' + j + '"></div></details>'; });
     $('tt-exps').innerHTML = h;
+    $('tt-exps').querySelectorAll('button[data-trun]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); runTExp(Number(b.getAttribute('data-trun'))); }; });
+    $('tt-exps').querySelectorAll('button[data-tstop]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); stopTExp(Number(b.getAttribute('data-tstop'))); }; });
     $('tt-exps').querySelectorAll('button[data-run]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); runExp(Number(b.getAttribute('data-run'))); }; });
     $('tt-exps').querySelectorAll('button[data-stop]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); stopExp(Number(b.getAttribute('data-stop'))); }; });
     $('tt-exps').querySelectorAll('button[data-exp]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); var i = Number(b.getAttribute('data-exp')); if (!lastExp || lastExp.i !== i) runExp(i); exportJSON(); }; });
@@ -2716,6 +2952,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     suma_simetrica: ['suma simétrica', 'symmetric sum'], primos_en_dominio: ['primos en el dominio', 'primes in the domain'], posiciones_n_primo_con_simetrico_primo: ['n primo con n′ primo', 'n prime with n′ prime'], n_primo_con_simetrico_compuesto: ['n primo con n′ compuesto', 'n prime with n′ composite'], nota: ['nota', 'note'],
     multiplos_de_p: ['múltiplos de p', 'multiples of p'], primos: ['primos', 'primes'], orbitas_D: ['órbitas D', 'orbits D'], longitud_T: ['longitud T', 'length T'], cierre_Tq_mod_M: ['cierre T·q mod M', 'closure T·q mod M'], primera_orbita: ['primera órbita', 'first orbit'],
     primo: ['primo', 'prime'], excluidos: ['excluidos', 'excluded'], proyeccion_ok: ['proyección conservada', 'projection preserved'], cifras: ['cifras', 'digits'], resultado: ['resultado', 'result'],
+    analitica_T_REIM: ['analítica (T-REIM)', 'analytic (T-REIM)'], estadisticas_T_REIM: ['estadísticas T-REIM', 'T-REIM statistics'], estados_distintos: ['estados distintos', 'distinct states'], fusiones_por_equivalencia: ['fusiones por equivalencia (d₁∼d₂)', 'merges by equivalence (d₁∼d₂)'], anulados_C0: ['anulados (C=0)', 'annulled (C=0)'], cancelados_coef_0: ['cancelados (coeficiente 0)', 'cancelled (coefficient 0)'], saturados: ['saturados (p > B)', 'saturated (p > B)'], capas: ['capas', 'layers'], ancho_maximo: ['ancho máximo de capa', 'maximum layer width'], T_REIM: ['T-REIM', 'T-REIM'], estados: ['estados', 'states'], cancelados: ['cancelados', 'cancelled'], ancho_maximo_de_capa: ['ancho máximo de capa', 'maximum layer width'], coincide_con_Mobius: ['coincide con Möbius', 'matches Möbius'], estados_recalculo_completo: ['estados (recálculo completo)', 'states (full recomputation)'], estados_incrementales: ['estados (incremental)', 'states (incremental)'],
     analitica_Mobius: ['analítica (Möbius)', 'analytic (Möbius)'], estadisticas_T_RACI: ['estadísticas T-RACI', 'T-RACI statistics'], ramas_visitadas: ['ramas visitadas', 'branches visited'], ramas_eliminadas_C0: ['ramas eliminadas (C=0)', 'branches eliminated (C=0)'], terminos_evaluados: ['términos evaluados', 'terms evaluated'], productos_podados_por_cota: ['productos podados por cota', 'products pruned by bound'],
     concordancia_SPF: ['concordancia SPF', 'SPF agreement'], acumulativa_por_ventanas: ['acumulativa por ventanas', 'cumulative by windows'], puntos_de_control: ['puntos de control', 'checkpoints'], concuerdan: ['concuerdan', 'agree'], valor: ['valor', 'value'], ms: ['ms', 'ms'],
     analitico: ['analítico', 'analytic'], tiempo_matematico_ms: ['tiempo matemático (ms)', 'mathematical time (ms)'], capacidad_matematica_posiciones: ['capacidad matemática (posiciones)', 'mathematical capacity (positions)'], combinaciones_teoricas_sin_optimizar: ['combinaciones teóricas sin optimizar', 'theoretical combinations without optimization'],
@@ -2723,8 +2960,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     reutilizacion_T_RACI: ['reutilización T-RACI', 'T-RACI reuse'], desplazamiento: ['desplazamiento', 'shift'], identidad: ['identidad', 'identity'], valor_recalculo_completo: ['valor (recálculo completo)', 'value (full recomputation)'], valor_incremental: ['valor (incremental)', 'value (incremental)'], ramas_recalculo_completo: ['ramas (recálculo completo)', 'branches (full recomputation)'], ramas_incrementales: ['ramas (incremental)', 'branches (incremental)'], informacion_reutilizada: ['información reutilizada O(I₁)', 'reused information O(I₁)'],
     celdas_graficas: ['celdas gráficas', 'graphic cells'], memoria_celdas_aprox_bytes: ['memoria de celdas aprox. (bytes)', 'cell memory approx. (bytes)'], notas: ['notas', 'notes'], tiempo_grafico_ms: ['tiempo gráfico (ms)', 'graphic time (ms)'], laboratorio_actual: ['motor del Laboratorio', 'Laboratory engine'], valor_familia_p: ['valor de la familia p', 'family p value'], memoria_bytes_spf: ['memoria SPF (bytes)', 'SPF memory (bytes)'], coincide_con_analitico: ['coincide con el analítico', 'matches the analytic value'] };
   function etq(k) { return ETQ[k] ? (isEn() ? ETQ[k][1] : ETQ[k][0]) : k; }
-  function runExp(i) {
-    var e = EXPS[i], P = {}, el = $('tt-e' + i); $('tt-exps').querySelectorAll('input[data-e="' + i + '"]').forEach(function (inp) { P[inp.getAttribute('data-k')] = inp.value.trim(); });
+  function runExp(i, elOut) {
+    var e = EXPS[i], P = {}, el = elOut || $('tt-e' + i); $('tt-exps').querySelectorAll('input[data-e="' + i + '"]').forEach(function (inp) { P[inp.getAttribute('data-k')] = inp.value.trim(); });
     var ve = validarParams(e.id, P); P.__lang = isEn() ? 'en' : 'es'; if (ve) { pend++; el.innerHTML = '<div class="tt-warn">' + esc(Lg('Parámetros no válidos — ', 'Invalid parameters — ') + ve) + '</div>'; lastExp = null; return; }
     el.innerHTML = '<span class="tt-dim">' + Lg('Calculando en segundo plano…', 'Computing in the background…') + '</span>'; var my = ++pend, t0 = performance.now();
     ttRunJob({ t: 'exp', i: i, P: P }, function (d) {
@@ -2748,7 +2985,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   function labCompare(res, P) {
     var r = res.resultado; if (!r) return; var L = Number(P.L), K = Math.pow(Number(P.B), 3), p = Number(P.p);
     if (typeof window.__labCompute !== 'function') { r.laboratorio_actual = Lg('motor del Laboratorio no presente en esta página', 'Laboratory engine not present on this page'); return; }
-    if (L < 2 || L + K > 5000000) { r.laboratorio_actual = Lg('contraste omitido: restricción de implementación del motor existente del Laboratorio (criba [0, L+K) en el hilo principal, L+K ≤ 5·10^6); no es una condición matemática de T-TAC', 'comparison skipped: implementation restriction of the existing Laboratory engine (sieve of [0, L+K) on the main thread, L+K ≤ 5·10^6); not a mathematical condition of T-TAC'); return; }
+    if (L < 2 || L + K > LIMLAB()) { r.laboratorio_actual = Lg('contraste omitido: L+K supera el presupuesto de memoria de este dispositivo para el motor existente del Laboratorio (criba [0, L+K) en el hilo principal, límite ' + LIMLAB() + '); no es una condición matemática de T-TAC', 'comparison skipped: L+K exceeds this device\'s memory budget for the existing Laboratory engine (sieve of [0, L+K) on the main thread, limit ' + LIMLAB() + '); not a mathematical condition of T-TAC'); return; }
     var t0 = performance.now(), R = window.__labCompute(L, L + K, 1), ms = Math.round((performance.now() - t0) * 100) / 100;
     r.laboratorio_actual = { valor_familia_p: String(R.direct[p] || 0), ms: ms, memoria_bytes_spf: 4 * (L + K), coincide_con_analitico: String(R.direct[p] || 0) === String(r.analitico.valor) };
   }
@@ -2763,7 +3000,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   function sl(id, lab, min, max, step, val) { return '<label class="tt-f">' + lab + ' <input type="range" id="' + id + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '"><output id="' + id + '-o"></output></label>'; }
   function ck(id, lab, on) { return '<label class="tt-c"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '>' + lab + '</label>'; }
   function build() {
-    var bar = $('user-hbar') || document.querySelector('.hbar'), lab = $('tab-lab'), about = $('view-about'), host = $('view-lab') || about; if (!bar || !lab || !host || $('view-tor')) return false;
+    var bar = $('user-hbar') || document.querySelector('.hbar'), lab = $('tab-lab') || $('tab-about'), about = $('view-about'), host = $('view-lab') || about; if (!bar || !lab || !host || $('view-tor')) return false;
     var btn = document.createElement('button'); btn.id = 'tab-tor'; btn.textContent = Lg('Teoría Toroidal', 'Toroidal Theory'); btn.setAttribute('onclick', "showTab('tor')"); bar.insertBefore(btn, lab.nextSibling);
     var sec = document.createElement('section'); sec.id = 'view-tor'; sec.className = 'hidden';
     sec.innerHTML = '<div class="panel"><h2>' + Lg('Teoría Toroidal Aritmética Coacoplada (T-TAC)', 'Coupled Arithmetic Toroidal Theory (T-TAC)') + '</h2>' +
@@ -2782,13 +3019,15 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       '<label class="tt-f">' + Lg('Separación', 'Separation') + ' <select id="tt-sepm"><option value="caras">' + Lg('seis caras', 'six faces') + '</option><option value="capasZ">' + Lg('capas z', 'z layers') + '</option><option value="capasY">' + Lg('capas y', 'y layers') + '</option><option value="capasX">' + Lg('capas x', 'x layers') + '</option><option value="conc">' + Lg('capas concéntricas', 'concentric layers') + '</option></select></label>' + sl('tt-sep', '', 0, 1, 0.01, 0) +
       '<label class="tt-f">' + Lg('Toroide', 'Torus') + ' <select id="tt-tk"><option value="gen">' + Lg('generadores (primos)', 'generators (primes)') + '</option><option value="lab">' + Lg('primos del Laboratorio', 'Lab primes') + '</option><option value="uis">' + Lg('primos certificados UIS', 'certified UIS primes') + '</option><option value="prim">' + Lg('residuos primoriales', 'primorial residues') + '</option><option value="dom">' + Lg('dominio completo', 'full domain') + '</option></select></label>' + '<label class="tt-f">' + Lg('Certificados UIS', 'UIS certificates') + ' <input id="tt-cf" type="file" accept=".json,application/json" multiple></label><span id="tt-cfs" class="tt-dim"></span>' +
       sl('tt-alpha', Lg('Transparencia', 'Transparency'), 0.05, 1, 0.05, 0.55) + '</div>' +
-      '<div class="tt-row">' + ck('tt-cube', Lg('cubo', 'cube'), true) + ck('tt-tor', Lg('toroide', 'torus'), true) + ck('tt-axes', Lg('ejes', 'axes'), true) + ck('tt-cen', Lg('centro', 'centre'), true) + ck('tt-con', Lg('conexiones', 'connections'), true) + ck('tt-inc', Lg('solo incidencias', 'incidences only'), false) + '</div>' +
+      '<div class="tt-row">' + ck('tt-cube', Lg('cubo', 'cube'), true) + ck('tt-tor', Lg('toroide', 'torus'), true) + ck('tt-axes', Lg('ejes y coordenadas', 'axes and coordinates'), true) + ck('tt-lbl', Lg('rótulos n · primos', 'labels n · primes'), true) + ck('tt-cen', Lg('centro', 'centre'), true) + ck('tt-con', Lg('conexiones', 'connections'), true) + ck('tt-inc', Lg('solo incidencias', 'incidences only'), false) + '</div>' +
       '<div class="tt-row tt-anim"><button type="button" class="btn secondary mini" id="tt-play">⏸</button><button type="button" class="btn secondary mini" id="tt-rev">⇄</button><button type="button" class="btn secondary mini" id="tt-step">+5°</button><button type="button" class="btn secondary mini" id="tt-reset">' + Lg('Restablecer vista', 'Reset view') + '</button>' +
       sl('tt-speed', Lg('Velocidad °/s', 'Speed °/s'), 0, 180, 1, 20) + sl('tt-ratio', Lg('Toroide/cubo', 'Torus/cube'), -3, 3, 0.1, 1.6) + ck('tt-sync', Lg('sincronizar', 'sync'), true) + '<span class="tt-dim"><span id="tt-angle">0°</span> · <span id="tt-raf"></span></span></div>' +
       '<div class="tt-grid">' + sl('tt-rx', 'X°', -180, 180, 1, -22) + sl('tt-ry', 'Y°', -180, 180, 1, 35) + sl('tt-rz', 'Z°', -180, 180, 1, 0) + '<label class="tt-f">Zoom <input type="range" id="tt-zoom" min="0.2" max="8" step="0.05" value="0.8"></label></div>' +
       '<div class="tt-row"><label class="tt-f">' + Lg('Ir a n', 'Go to n') + ' <input id="tt-go" placeholder="37, 1000003" style="width:200px"></label><button type="button" class="btn secondary mini" id="tt-gob">' + Lg('Ir', 'Go') + '</button><span id="tt-err" class="tt-warn"></span></div>' +
       '<div class="tt-row"><label class="tt-f">' + Lg('Renderizador', 'Renderer') + ' <select id="tt-rend"><option value="canvas">Canvas 2D</option><option value="gl">WebGL2 (' + Lg('instanciado', 'instanced') + ')</option></select></label><span class="tt-dim" id="tt-rendmsg">Canvas 2D</span></div>' +
-      '<div style="position:relative;width:100%;height:540px"><canvas id="tt-gl" style="position:absolute;left:0;top:0;width:100%;height:100%;display:none;background:#050d1a;border-radius:8px"></canvas><canvas id="tt-cv" style="position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none;background:#050d1a;border:1px solid rgba(34,211,238,.25);border-radius:8px;display:block"></canvas></div>' +
+      '<div style="position:relative;width:100%;height:540px"><canvas id="tt-gl" style="position:absolute;left:0;top:0;width:100%;height:100%;display:none;background:#050d1a;border-radius:8px"></canvas><canvas id="tt-cv" style="position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none;background:#050d1a;border:1px solid rgba(34,211,238,.25);border-radius:8px;display:block" tabindex="0"></canvas>' +
+      '<div id="tt-hud" class="tt-hud"></div>' +
+      '<div class="tt-pad" role="group" aria-label="' + Lg('desplazar vista', 'pan view') + '"><span></span><button type="button" id="tt-pu" title="' + Lg('arriba', 'up') + '">↑</button><span></span><button type="button" id="tt-pl" title="' + Lg('izquierda', 'left') + '">←</button><button type="button" id="tt-p0" title="' + Lg('restablecer vista', 'reset view') + '">⟲</button><button type="button" id="tt-pr" title="' + Lg('derecha', 'right') + '">→</button><button type="button" id="tt-zm" title="' + Lg('alejar', 'zoom out') + '">−</button><button type="button" id="tt-pd" title="' + Lg('abajo', 'down') + '">↓</button><button type="button" id="tt-zp" title="' + Lg('acercar', 'zoom in') + '">+</button></div></div>' +
       '<div id="tt-status" class="tt-dim"></div><div id="tt-notes" class="tt-warn"></div>' +
       '<div class="tt-two"><div><h3>' + Lg('Entero seleccionado', 'Selected integer') + '</h3><div id="tt-sel"></div></div><div><h3>' + Lg('Identidades del experimento', 'Experiment identities') + '</h3><div id="tt-info"></div></div></div>' +
       '</div><div id="tt-teo" class="hidden"><div id="tt-theorems"></div></div><div id="tt-exp" class="hidden"><div id="tt-exps"></div></div></div>';
@@ -2797,8 +3036,13 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   var CSS = '#view-tor input:not([type=range]):not([type=checkbox]),#view-tor select{background:#0a1628;color:inherit;border:1px solid rgba(34,211,238,.3);border-radius:6px;padding:6px 8px}' + '#view-tor .tt-sub{display:flex;gap:6px;margin:8px 0}#view-tor .tt-sub button{padding:6px 12px;border:1px solid rgba(34,211,238,.35);background:transparent;color:inherit;border-radius:6px;cursor:pointer}#view-tor .tt-sub button.active{background:rgba(34,211,238,.2)}' +
     '#view-tor .tt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px 12px;margin:6px 0}#view-tor .tt-f{display:flex;flex-direction:column;font-size:.8rem;gap:2px}#view-tor .tt-f input,#view-tor .tt-f select{max-width:100%}' +
     '#view-tor .tt-row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:6px 0}#view-tor .tt-c{font-size:.82rem;display:flex;gap:4px;align-items:center}#view-tor .tt-dim{opacity:.7;font-size:.8rem}#view-tor .tt-warn{color:#ffb454;font-size:.82rem}' +
-    '#view-tor .tt-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:10px}#view-tor .tt-id{display:inline-block;min-width:76px;color:#22d3ee;font-family:ui-monospace,monospace;font-size:.78rem}#view-tor #tt-info .tt-row{display:block;margin:5px 0;font-size:.82rem}' +
+    '#view-tor .tt-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:10px}#view-tor .tt-id{display:inline-block;min-width:76px;color:#22d3ee;font-family:ui-monospace,monospace;font-size:.78rem}#view-tor #tt-info .tt-row{display:block;margin:5px 0;font-size:.82rem}#view-tor #tt-info .tt-row b{margin-right:.45em}#view-tor #tt-info .tt-row>span:last-child{display:block;font-family:ui-monospace,monospace;font-size:.8rem;opacity:.92;padding:2px 0 4px 6px;border-left:2px solid rgba(34,211,238,.25);word-break:break-word}' +
     '#view-tor .tt-th{border:1px solid rgba(34,211,238,.2);border-radius:6px;padding:6px 10px;margin:6px 0}#view-tor .tt-formula{font-family:ui-monospace,monospace;background:rgba(0,0,0,.25);padding:6px;border-radius:4px;margin:6px 0;overflow:auto;font-size:.82rem}#view-tor .tt-res.ok{color:#4ade80}#view-tor .tt-res.bad{color:#f87171}' +
+    '#view-tor .tt-hud{position:absolute;left:8px;bottom:8px;max-width:min(62%,340px);background:rgba(5,13,26,.84);border:1px solid rgba(34,211,238,.35);border-radius:8px;padding:6px 9px;font:12px/1.35 ui-monospace,monospace;pointer-events:none;color:#dbeafe}#view-tor .tt-hud .tt-hk{opacity:.75;font-size:11px}#view-tor .tt-hud .tt-hn{font-weight:700;font-size:14px;word-break:break-all}#view-tor .tt-hud .tt-hp{font-weight:400;font-size:12px;color:#dbeafe}#view-tor .pr{color:#4ade80}#view-tor .tt-hud .tt-hv{color:#ffd24a;margin-top:3px;word-break:break-all}#view-tor .tt-hud .tt-hl{opacity:.7;font-size:10.5px;margin-top:4px}' +
+    '#view-tor .tt-pad{position:absolute;right:8px;bottom:8px;display:grid;grid-template-columns:repeat(3,38px);gap:4px}#view-tor .tt-pad button{width:38px;height:38px;border-radius:8px;border:1px solid rgba(34,211,238,.45);background:rgba(5,13,26,.82);color:#e0f2fe;font-size:18px;line-height:1;cursor:pointer;touch-action:manipulation}#view-tor .tt-pad button:active{background:rgba(34,211,238,.3)}' +
+    '#view-tor .tt-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}#view-tor .tt-chip{border:1px solid rgba(34,211,238,.35);border-radius:999px;padding:2px 9px;font-size:.82rem;font-family:ui-monospace,monospace}#view-tor .tt-chip i{opacity:.7;font-style:normal}#view-tor .tt-chip.pr{border-color:#4ade80;color:#4ade80}#view-tor #tt-sel>div{padding:3px 0;border-bottom:1px solid rgba(255,255,255,.07);font-size:.86rem;word-break:break-word}' +
+    '#view-tor .tt-thx{margin-top:8px;padding-top:6px;border-top:1px dashed rgba(34,211,238,.25);font-size:.84rem}#view-tor .tt-thx .tt-xr{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:4px 0}#view-tor .tt-thxo{margin-top:4px}' +
+    '@media (max-width:560px){#view-tor .tt-hud{font-size:11px;max-width:58%}#view-tor .tt-pad{grid-template-columns:repeat(3,34px)}#view-tor .tt-pad button{width:34px;height:34px;font-size:16px}}' +
     '#view-tor .tt-tab{border-collapse:collapse;font-size:.78rem;margin:6px 0}#view-tor .tt-tab th,#view-tor .tt-tab td{border:1px solid rgba(255,255,255,.15);padding:2px 8px;text-align:right}#view-tor .tt-pre{font-size:.76rem;background:rgba(0,0,0,.25);padding:8px;border-radius:4px;overflow:auto;max-height:340px}';
   var wired = false, onResize = null;
   function wire() {
@@ -2837,6 +3081,15 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     q('tt-rev').onclick = function () { V.dir = -V.dir; };
     q('tt-step').onclick = function () { V.auto += 5 * V.dir; V.tauto += 5 * V.dir * V.tratio; V.dirty = true; request(); };
     q('tt-reset').onclick = function () { V.rx = -22; V.ry = 35; V.rz = 0; V.zoom = 0.8; V.px = 0; V.py = 0; V.auto = 0; V.tauto = 0; syncSliders(); q('tt-zoom').value = 0.8; V.dirty = true; request(); };
+    q('tt-p0').onclick = function () { q('tt-reset').onclick(); };
+    [['tt-pl', -1, 0], ['tt-pr', 1, 0], ['tt-pu', 0, -1], ['tt-pd', 0, 1], ['tt-zp', 0, 0, 1.15], ['tt-zm', 0, 0, 1 / 1.15]].forEach(function (d) {    /* pulsar: un paso; mantener: repetición */
+      var b = q(d[0]), tm = null, iv = null; function step() { if (d[3]) { V.zoom = Math.max(0.2, Math.min(8, V.zoom * d[3])); q('tt-zoom').value = V.zoom; V.dirty = true; request(); } else { var st = Math.round(Math.min(W, H) * 0.08); panBy(d[1] * st, d[2] * st); } }
+      function stop() { clearTimeout(tm); clearInterval(iv); tm = iv = null; }
+      b.addEventListener('pointerdown', function (e) { e.preventDefault(); step(); stop(); tm = setTimeout(function () { iv = setInterval(step, 70); }, 320); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { b.addEventListener(ev, stop); });
+      b.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); step(); } });
+    });
+    q('tt-lbl').onchange = function () { U.lbl = q('tt-lbl').checked; V.dirty = true; request(); };
     rd('tt-speed', function (v) { V.speed = v; }); rd('tt-ratio', function (v) { V.tratio = v; }); q('tt-sync').onchange = function () { V.sync = q('tt-sync').checked; V.dirty = true; request(); };
     rd('tt-rx', function (v) { V.rx = v; V.dirty = true; request(); }); rd('tt-ry', function (v) { V.ry = v; V.dirty = true; request(); }); rd('tt-rz', function (v) { V.rz = v; V.dirty = true; request(); });
     q('tt-zoom').oninput = function () { V.zoom = Number(q('tt-zoom').value); V.dirty = true; request(); };
@@ -2882,7 +3135,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       else { t.classList.add('hidden'); b.classList.remove('active'); hideTor(); if (typeof orig === 'function') orig(v); }
     };
     var lt = null; new MutationObserver(function () { clearTimeout(lt); lt = setTimeout(rebuildLang, 30); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-    window.__ttac = { bench: bench, GL: GL, setRenderer: setRenderer, rebuildLang: rebuildLang, M: M, V: V, U: U, recompute: recompute, draw: draw, classify: classify, get C() { return C; }, get proj() { return proj; }, goTo: goTo, request: request, tick: tick, THEOREMS: THEOREMS, EXPS: EXPS, BIG: BIG, TOR: TOR, multiplosCaja: multiplosCaja, validarParams: validarParams, setSel: setSel };
+    window.__ttac = { bench: bench, GL: GL, setRenderer: setRenderer, rebuildLang: rebuildLang, M: M, V: V, U: U, recompute: recompute, draw: draw, classify: classify, get C() { return C; }, get proj() { return proj; }, goTo: goTo, request: request, tick: tick, THEOREMS: THEOREMS, EXPS: EXPS, TEXPS: TEXPS, THX: THX, runTExp: runTExp, panBy: panBy, hud: hud, BIG: BIG, TOR: TOR, multiplosCaja: multiplosCaja, validarParams: validarParams, setSel: setSel };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
