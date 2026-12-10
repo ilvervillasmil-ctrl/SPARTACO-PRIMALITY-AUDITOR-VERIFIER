@@ -182,50 +182,6 @@
 ▓════════════════════════════════════════════════════════════════════════════▓
 */
 
-
-  
-
-  var big = BigInt;
-
-  /*
-  ◀━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▶
-      1.1 — NON-NEGATIVE MODULAR RESIDUE
-  ◀━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▶
-
-      r = a mod m
-
-      Precondition : m > 0
-      Postcondition: 0 ≤ r < m
-  */
-
-  function mod(a, m) {
-    var r = a % m;
-    return r < 0n ? r + m : r;
-  }
-
-  /*
-  ◀━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▶
-      1.2 — EXACT INTEGER DIVISION
-  ◀━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▶
-
-      Floor division   : q = ⌊a/b⌋
-      Ceiling division : q = ⌈a/b⌉
-
-      Precondition: b ≠ 0
-
-      Corrects the truncation-toward-zero behavior of BigInt division.
-  */
-
-  function fdiv(a, b) {
-    var q = a / b;
-    return (a % b !== 0n && ((a < 0n) !== (b < 0n)))
-      ? q - 1n : q;
-  }
-
-  function cdiv(a, b) {
-    return -fdiv(-a, b);
-  }
-
   /*
   ◢▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬◣
       PART 01 — EXACT ARITHMETIC PRIMITIVES
