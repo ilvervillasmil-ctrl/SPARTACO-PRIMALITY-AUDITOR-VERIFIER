@@ -1,45 +1,118 @@
-/* SPARTACO — VPSI-SPARTACO SECURITY-OMEGA · 2026
- * Autor del teorema: Ilver Villasmil
- * T-CCAC — revisión de referencia, independiente de los motores matemáticos.
- * 00. SEGURIDAD: recursos concedidos externamente; aritmética entera exacta;
- * ninguna autoridad de primalidad; sin límites artificiales del dominio.
- */
-(function(root){'use strict';
-const SEGURIDAD=Object.freeze({id:'T-CCAC',version:'2.0.0',rol:'OPTIMIZACION',autoridad_matematica:false,recursos:'CONCESION_EXTERNA',estado_enlace:'PENDIENTE'});
-function Z(x){if(typeof x==='bigint')return x;if(typeof x==='number'&&Number.isSafeInteger(x))return BigInt(x);if(typeof x==='string'&&/^-?\d+$/.test(x))return BigInt(x);throw new TypeError('entero exacto requerido');}
-function N(x){x=Z(x);if(x<0n)throw new RangeError('magnitud negativa');return x;}
-const min=(a,b)=>a<b?a:b;
-const ceil=(a,b)=>(a+b-1n)/b;
-// 01. T-CCAC-04: partición perezosa; frontera exacta.
-function* segmentos(A,B,cfn){let s=Z(A),b=Z(B),k=0n;if(b<s)throw new RangeError('dominio invertido');while(s<b){let c=N(cfn(k,s));if(!c)throw new RangeError('capacidad nula: suspensión');let u=min(b,s+c);yield [s,u];s=u;k++;}}
-function cubre(A,B,lista){let s=Z(A),b=Z(B);for(const [l,u] of lista){if(l!==s||u<=l||u>b)return false;s=u;}return s===b;}
-// 02. T-CCAC-05: plegado ordenado; F debe ser homomorfismo de concatenación.
-function plegar(e,oplus,partes){let r=e;for(const c of partes)r=oplus(r,c);return r;}
-// 03. T-CCAC-06: unidades enteras coherentes (bytes, ticks, energía cuantizada).
-function capDinamica(p){let m=N(p.M),a=N(p.A)+N(p.S)+N(p.J),b=N(p.b);if(!b)throw new RangeError('b=0');return m<a?0n:(m-a)/b;}
-function capEstatica(Me,be){let b=N(be);if(!b)throw new RangeError('be=0');return N(Me)/b;}
-function retencionCabe(S,Me){return N(S)<=N(Me);}
-// null = ausencia de cota declarada; no equivale a recursos físicos infinitos.
-function limite(x){return x===null||x===Infinity?null:N(x);}
-function procesualConstante(T,E,t,e){T=limite(T);E=limite(E);t=N(t);e=N(e);let a=T===null||t===0n?null:T/t,b=E===null||e===0n?null:E/e;return a===null?b:b===null?a:min(a,b);}
-// 04. T-CCAC-07: capacidad acumulativa; estado no acotado explícito.
-function acumulativa(ns){let r=0n;for(const n of ns)r+=N(n);return r;}
-function acumulativaConstante(Cd,Cp){let d=N(Cd),p=limite(Cp);return d===0n?0n:p===null?null:d*p;}
-// 05. T-CCAC-08/09/10: magnitudes exactas, cociente racional.
-function bitsResultado(n,b){let x=N(n)*((1n<<N(b))-1n);return x===0n?0n:BigInt(x.toString(2).length);}
-function cotaBitsResultado(n,b){n=N(n);b=N(b);return n===0n?0n:b+(n<=1n?0n:BigInt((n-1n).toString(2).length));}
-function cotaGarantizada(c,T,t,E,e){return acumulativaConstante(c,procesualConstante(T,E,t,e));}
-function extension(a,b){a=N(a);b=N(b);if(!b)throw new RangeError('denominador cero');let x=a,y=b;while(y){[x,y]=[y,x%y];}return Object.freeze({num:a/x,den:b/x});}
-// 06. T-CCAC-11: óptimo exacto para etapas de tamaño constante, no para políticas variables.
-function optimizarConstante(p){let d=N(p.Cd),best={n:0n,K:0n,cobertura:0n};for(let n=1n;n<=d;n++){let K=procesualConstante(p.Tmax,p.Emax,p.t(n),p.e(n)),c=acumulativaConstante(n,K);if(c===null)return {n,K,cobertura:null};if(c>best.cobertura)best={n,K,cobertura:c};}return best;}
-// 07. T-CCAC-13/14/15: transición pura, frontera y estado suficiente.
-// El consumidor garantiza F, combine y medir como funciones puras; commit durable externo.
-function iniciar(A,B,e,identidad){A=Z(A);B=Z(B);if(B<A||typeof identidad!=='string'||!identidad)throw new RangeError('contrato inválido');return Object.freeze({A,B,s:A,k:0n,R:e,T:0n,E:0n,identidad});}
-function paso(q,p){if(q.identidad!==p.identidad)throw new Error('identidad incompatible');if(q.s<q.A||q.s>q.B)throw new Error('frontera inválida');if(q.s===q.B)return {estado:'COMPLETO',q};let r=p.recursos(q),S=N(p.bytes(q)),Me=N(r.Me),d=capDinamica({...r,S});if(S>Me||!d)return {estado:'SUSPENDIDO',q};let n=min(d,q.B-q.s),c=p.costes(q,n),t=N(c.t),e=N(c.e),T=limite(r.Tmax),E=limite(r.Emax);if((T!==null&&q.T+t>T)||(E!==null&&q.E+e>E))return {estado:'SUSPENDIDO',q};let u=q.s+n,R=p.combine(q.R,p.F(q.s,u));let next=Object.freeze({...q,s:u,k:q.k+1n,R,T:q.T+t,E:q.E+e});if(N(p.bytes(next))>Me)return {estado:'SUSPENDIDO',q,motivo:'retencion posterior'};return {estado:u===q.B?'COMPLETO':'AVANCE',q:next};}
-// 08. Admisión de rutas: cota conservadora de cantidad de primos, no estimación.
-function admiteNumber(n){try{let x=Z(n);return x>=-9007199254740991n&&x<=9007199254740991n;}catch{return false;}}
-function baseBytes(x){x=N(x);return x<2n?0n:8n*(1n+(x-1n)/2n);}
-function baseCabe(x,m){return baseBytes(x)<=N(m);}
-function plan(K,p){K=N(K);let d=retencionCabe(p.S,p.Me)?capDinamica(p):0n,n=min(K,d),cp=procesualConstante(p.Tmax,p.Emax,p.t,p.e);let requerido=K===0n?0n:n===0n?null:ceil(K,n);let ejecutable=requerido===null?0n:cp===null?requerido:min(cp,requerido);let cobertura=min(K,n*ejecutable);return {Cd:d,Ce:capEstatica(p.Me,p.be),Cp:cp,requerido,ejecutable,cobertura,pendiente:K-cobertura};}
-const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatica,retencionCabe,procesualConstante,acumulativa,acumulativaConstante,bitsResultado,cotaBitsResultado,cotaGarantizada,extension,optimizarConstante,iniciar,paso,admiteNumber,baseBytes,baseCabe,plan});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.TTAC_CCAC=api;
-})(typeof self!=='undefined'?self:globalThis);
+/* T-TAC · ADAPTADOR DE ENLACE NO INVASIVO v1.1
+   Enlaza —sin modificarlos— (1) el motor del Laboratorio (window.__labCompute) y (2) la memoria/verificación UIS-OMEGA
+   (window.pywebview.api.inspeccionar_json / verificar_json, el mismo puente que usa la página).
+   Reglas: este módulo NO decide certificación (la decide el verificador; aquí solo se registra su veredicto literal),
+   NO escribe en el estado global S de la página, NO redefine ninguna función existente y NO tiene límites de criba
+   sobre primos certificados (aritmética BigInt exacta). */
+(function () {
+  'use strict';
+  var VERSION = 'T-TAC-ADAPTADOR v1.2';
+  var REG = [];                                  /* primos certificados aceptados: {N, nombre, bits, estado_meta, veredicto, huella, fuente, t} */
+  var RECH = [];                                 /* certificados rechazados, con motivo */
+  function api() { return typeof window !== 'undefined' && window.pywebview && window.pywebview.api; }
+  function hasM(m) { var a = api(); return !!(a && typeof a[m] === 'function'); }
+  function huella(raw) {                         /* huella determinista (FNV-1a 64 bits, BigInt) del texto exacto del certificado: detecta duplicados idénticos; NO es criptográfica */
+    var h = 0xcbf29ce484222325n, i; for (i = 0; i < raw.length; i++) { h ^= BigInt(raw.charCodeAt(i)); h = (h * 0x100000001b3n) & 0xffffffffffffffffn; } return h.toString(16);
+  }
+  async function sha256hex(s) {
+    var c = (typeof globalThis !== 'undefined' && globalThis.crypto) || null; if (!c || !c.subtle) return null;
+    var buf = await c.subtle.digest('SHA-256', new TextEncoder().encode(s)), b = new Uint8Array(buf), o = '', i; for (i = 0; i < b.length; i++) o += (b[i] < 16 ? '0' : '') + b[i].toString(16); return o;
+  }
+  /* Inmutabilidad de la evidencia: lo registrado se congela en profundidad y toda salida es una copia independiente. */
+  function clona(x) { var o, k; if (x === null || typeof x !== 'object') return x; if (Array.isArray(x)) return x.map(clona); o = {}; for (k in x) if (Object.prototype.hasOwnProperty.call(x, k)) o[k] = clona(x[k]); return o; }
+  function congela(x) { if (x !== null && typeof x === 'object') { Object.keys(x).forEach(function (k) { congela(x[k]); }); Object.freeze(x); } return x; }
+  var A = { VERSION: VERSION };
+  A.capacidades = function () { return { lab: typeof window !== 'undefined' && typeof window.__labCompute === 'function', uis: hasM('inspeccionar_json') && hasM('verificar_json'), numero: hasM('verificar_numero_manual') }; };
+  /* clasificación de un entero por el motor existente del auditor (verificar_numero_manual); se devuelve el resultado literal */
+  A.verificarNumero = async function (n) { if (!hasM('verificar_numero_manual')) return null; return api().verificar_numero_manual(String(n)); };
+
+  /* presupuesto adaptativo de memoria para el motor existente del Laboratorio (criba de [0,b), ~1 byte por entero): memoria del dispositivo / 64, con 5·10^6 como mínimo garantizado */
+  A.limiteLab = function () { var gb = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4; return Math.floor(gb * 1073741824 / 64); };   /* presupuesto de memoria del dispositivo (criba [0,b) del Laboratorio: 1 byte por entero); sin mínimo fijo */
+  /* —— Laboratorio: primos de [a, b) tal como los entrega el motor existente (sin reimplementarlo) —— */
+  A.primosLab = function (a, b) {
+    if (!(A.capacidades().lab)) return { ok: false, motivo: 'motor del Laboratorio no disponible en esta página' };
+    a = Math.max(2, Math.floor(Number(a))); b = Math.floor(Number(b));
+    if (!isFinite(a) || !isFinite(b) || b <= a) return { ok: false, motivo: 'intervalo inválido' };
+    if (b > A.limiteLab()) return { ok: false, motivo: 'el motor del Laboratorio criba [0,b) en memoria del hilo principal: b = ' + b + ' supera el presupuesto de memoria de este dispositivo (' + A.limiteLab() + '); no es una condición matemática; para este dominio use primos certificados o generadores' };
+    var R = window.__labCompute(a, b, 1), out = [], i, ps = R && R.primes;
+    if (!ps) return { ok: false, motivo: 'el motor del Laboratorio no devolvió la lista de primos' };
+    for (i = 0; i < ps.length; i++) out.push(BigInt(ps[i]));
+    return { ok: true, primos: out, fuente: 'Lab (window.__labCompute)', intervalo: [a, b] };
+  };
+
+  /* —— UIS: registrar un certificado SOLO si el verificador existente lo declara PRIMO_CERTIFICADO —— */
+  A.certificar = async function (raw, nombre) {
+    var Nrech = null, rej = function (m, extra) { var r = { ok: false, motivo: m, nombre: nombre || null, N: Nrech }; if (extra) r.detalle = extra; RECH.push(congela(clona(r))); return clona(r); };
+    if (typeof raw !== 'string' || !raw.length) return rej('entrada vacía o no textual');
+    if (!(A.capacidades().uis)) return rej('verificador UIS no disponible (puente pywebview.api ausente): el registro permanece sin cambios');
+    var js; try { js = JSON.parse(raw); } catch (e) { return rej('JSON ilegible'); }
+    var Nraw = js && js.certificado && js.certificado.N; if (typeof Nraw !== 'string' && typeof Nraw !== 'number') Nraw = js && js.identidad && js.identidad.N;
+    var ins, ver;
+    try { ins = await api().inspeccionar_json(raw); } catch (e) { return rej('error del puente (inspección): ' + String(e && e.message || e)); }
+    if (!ins || ins.estado === 'CERTIFICADO_INVALIDO' || ins.estado === 'ENTRADA_INVALIDA') return rej('el verificador rechazó la estructura', ins && (ins.justificacion || ins.error));
+    var Ns = String(ins.N_str === undefined ? '' : ins.N_str);
+    if (!/^[0-9]+$/.test(Ns) || Ns.length > 1 && Ns[0] === '0') return rej('N_str inválido en la inspección');
+    if (Nraw !== undefined && String(Nraw) !== Ns) return rej('N de la inspección ≠ N declarado en el JSON (posible manipulación)');
+    var N = BigInt(Ns); Nrech = N; if (N < 2n) return rej('N < 2');
+    if (ins.bits !== undefined && Number(ins.bits) !== N.toString(2).length) return rej('bits de la inspección ≠ longitud binaria de N (inconsistente)');
+    var idn = js && js.identidad, shaOK = 'no_comprobado';
+    if (idn && idn.bits_N !== undefined && Number(idn.bits_N) !== N.toString(2).length) return rej('identidad.bits_N ≠ longitud binaria de N (manipulado)');
+    if (idn && typeof idn.sha256_N === 'string') { var hx = await sha256hex(Ns); if (hx !== null) { if (hx !== idn.sha256_N.toLowerCase()) return rej('identidad.sha256_N ≠ SHA-256 del decimal de N (manipulado)'); shaOK = 'coincide'; } }
+    try { ver = await api().verificar_json(raw); } catch (e) { return rej('error del puente (verificación): ' + String(e && e.message || e)); }
+    var vd = ver && ver.veredicto_matematico;
+    if (vd !== 'PRIMO_CERTIFICADO' || ver.primo_certificado !== true) return rej('veredicto del verificador: ' + (vd || (ver && ver.estado)), ver && (ver.justificacion || ver.motivo_es));
+    if (ver.N_str !== undefined && String(ver.N_str) !== Ns) return rej('el N verificado ≠ el N inspeccionado (respuesta incoherente del puente)');
+    var h = huella(raw), i;
+    for (i = 0; i < REG.length; i++) { if (REG[i].N === N) return { ok: true, duplicado: true, N: N, nota: REG[i].huella === h ? 'certificado idéntico ya registrado' : 'otro certificado distinto para el mismo N (se conserva el primero)' }; }
+    var rec = { N: N, nombre: nombre || null, bits: N.toString(2).length, estado_meta: ins.estado_metadatos || null, veredicto: vd, sha256_N: shaOK, sha256_N_valor: (typeof hx === 'string' ? hx : null), huella: h, fuente: 'UIS verificador (pywebview.api.verificar_json)', t: Date.now() };
+    REG.push(congela(clona(rec))); return { ok: true, duplicado: false, registro: clona(rec) };
+  };
+  A.listarRepositorio = async function () { if (!hasM('listar_certificados')) return { ok: false, motivo: 'puente no disponible' }; try { return { ok: true, r: await api().listar_certificados() }; } catch (e) { return { ok: false, motivo: String(e && e.message || e) }; } };
+  A.cargarRepositorio = async function (nombre) {
+    if (!hasM('cargar_certificado')) return { ok: false, motivo: 'puente no disponible' };
+    var r; try { r = await api().cargar_certificado(nombre); } catch (e) { return { ok: false, motivo: String(e && e.message || e) }; }
+    if (!r || typeof r.contenido !== 'string') return { ok: false, motivo: 'el repositorio no devolvió contenido' };
+    return A.certificar(r.contenido, r.nombre || nombre);
+  };
+  /* —— Sincronización con el repositorio (v1.2.9): contrato existente listar_certificados / cargar_certificado del puente pywebview.api.
+     Del certificado solo se lee el N DECLARADO para elegir cuáles corresponden al objetivo (dominio o n); la certificación la decide
+     exclusivamente el verificador existente a través de A.certificar (inspeccionar_json / verificar_json). —— */
+  var IDX = null;
+  A.indiceRepositorio = async function (forzar) {
+    if (IDX && !forzar) return { ok: true, entradas: IDX.slice(), ilegibles: IDX.ilegibles || 0, cache: true };
+    if (!hasM('listar_certificados') || !hasM('cargar_certificado')) return { ok: false, motivo: 'puente no disponible: pywebview.api.listar_certificados / cargar_certificado ausentes' };
+    var r; try { r = await api().listar_certificados(); } catch (e) { return { ok: false, motivo: String(e && e.message || e) }; }
+    var nombres = (r && r.certificados) || [], out = [], bad = 0, i, c, js, Nd;
+    for (i = 0; i < nombres.length; i++) {
+      try { c = await api().cargar_certificado(nombres[i]); js = JSON.parse(c.contenido); Nd = js && js.certificado && js.certificado.N; if (Nd === undefined) Nd = js && js.identidad && js.identidad.N;
+        if (/^[0-9]+$/.test(String(Nd))) out.push({ nombre: c.nombre || nombres[i], N: BigInt(String(Nd)), contenido: c.contenido }); else bad++; } catch (e) { bad++; }
+    }
+    IDX = out; IDX.ilegibles = bad; return { ok: true, entradas: out.slice(), ilegibles: bad, cache: false };
+  };
+  A.sincronizar = async function (filtro) {          /* automático: todos los certificados cuyo N declarado cumple filtro(N) pasan por el verificador */
+    var ix = await A.indiceRepositorio(); if (!ix.ok) return ix;
+    var sel = ix.entradas.filter(function (e) { return filtro(e.N); }), res = [], i;
+    for (i = 0; i < sel.length; i++) res.push(await A.certificar(sel[i].contenido, sel[i].nombre));
+    return { ok: true, examinados: ix.entradas.length, ilegibles: ix.ilegibles, coincidentes: sel.length, resultados: res };
+  };
+  A.sincronizarN = async function (n) { n = BigInt(n); var r = await A.sincronizar(function (N) { return N === n; }); if (r.ok) r.n = n; return r; };   /* individual */
+  A.certificadoDe = function (n) { n = BigInt(n); for (var i = 0; i < REG.length; i++) if (REG[i].N === n) return clona(REG[i]); return null; };
+  A.esCertificado = function (n) { n = BigInt(n); for (var i = 0; i < REG.length; i++) if (REG[i].N === n) return true; return false; };
+  A.esRechazado = function (n) { n = BigInt(n); for (var i = 0; i < RECH.length; i++) if (RECH[i].N === n) return true; return false; };
+  A.registro = function () { return REG.map(clona); };
+  A.rechazos = function () { return RECH.map(clona); };
+  A.limpiar = function () { REG.length = 0; RECH.length = 0; IDX = null; };
+
+  /* —— residuos r = N mod M en BigInt, con colisiones explícitas (varios primos → mismo residuo) —— */
+  A.residuos = function (lista, M) {
+    M = BigInt(M); if (M < 1n) throw new Error('M ≥ 1'); var m = new Map(), out = [], i, r, k;
+    for (i = 0; i < lista.length; i++) { r = ((lista[i] % M) + M) % M; k = r.toString(); if (!m.has(k)) m.set(k, []); m.get(k).push(lista[i]); }
+    m.forEach(function (v, key) { out.push({ r: BigInt(key), primos: v }); });
+    out.sort(function (a, b) { return a.r < b.r ? -1 : a.r > b.r ? 1 : 0; });
+    return { M: M, celdas: out, colisiones: out.filter(function (c) { return c.primos.length > 1; }), total: lista.length };
+  };
+  A.residuosCertificados = function (M) { return A.residuos(REG.map(function (x) { return x.N; }), M); };
+  Object.freeze(A);                              /* el adaptador no puede ser reemplazado ni ampliado por código externo */
+  if (typeof window !== 'undefined') window.TTAC_ADAPTADOR = A;
+  if (typeof module !== 'undefined' && module.exports) module.exports = A;
+})();
