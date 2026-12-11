@@ -27,7 +27,7 @@
   A.verificarNumero = async function (n) { if (!hasM('verificar_numero_manual')) return null; return api().verificar_numero_manual(String(n)); };
 
   /* presupuesto adaptativo de memoria para el motor existente del Laboratorio (criba de [0,b), ~1 byte por entero): memoria del dispositivo / 64, con 5·10^6 como mínimo garantizado */
-  A.limiteLab = function () { var gb = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4; return Math.max(5000000, Math.floor(gb * 1073741824 / 64)); };
+  A.limiteLab = function () { var gb = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4; return Math.floor(gb * 1073741824 / 64); };   /* presupuesto de memoria del dispositivo (criba [0,b) del Laboratorio: 1 byte por entero); sin mínimo fijo */
   /* —— Laboratorio: primos de [a, b) tal como los entrega el motor existente (sin reimplementarlo) —— */
   A.primosLab = function (a, b) {
     if (!(A.capacidades().lab)) return { ok: false, motivo: 'motor del Laboratorio no disponible en esta página' };
