@@ -791,12 +791,23 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     { m: 4, label: 'm=4', tag: 'Cuarta' },
     { m: 5, label: 'm=5', tag: 'Quinta' }
   ];
-  var LIMITS = {
-    2: { AMAX: 299, BMAX: 300 },
-    3: { AMAX: 199, BMAX: 200 },
-    4: { AMAX: 54,  BMAX: 55  },
-    5: { AMAX: 24,  BMAX: 25  }
-  };
+  /* Cotas de ruta del Laboratorio: las determina T-CAS (TTAC_CAS.limiteLab) con el coste integral de la ruta
+     (spf, lista de primos y representación mínima); no hay constantes ni criterio propio aquí.
+     Sin T-CAS, o con concesión insuficiente o proveedor sin respuesta, la ruta queda no disponible (disponible:false). */
+  var LIMITS = {};
+  [2, 3, 4, 5].forEach(function (m) {
+    Object.defineProperty(LIMITS, m, { enumerable: true, get: function () {
+      var C = (typeof window !== 'undefined') ? window.TTAC_CAS : null;
+      if (!C || typeof C.limiteLab !== 'function') return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'T-CAS no presente' };
+      return C.limiteLab(m);
+    } });
+  });
+  /* invariante 2 ≤ a < b ≤ BMAX en todo momento; false si no existe intervalo admisible */
+  function normalizar() {
+    var l = LIMITS[S.m]; if (!l.disponible) return false;
+    S.b = Math.min(l.BMAX, Math.max(3, Math.floor(S.b))); S.a = Math.max(2, Math.min(Math.floor(S.a), S.b - 1));
+    return true;
+  }
   var DEF_M = {
     2: { a: 11, b: 26 },
     3: { a: 10, b: 11 },
@@ -809,7 +820,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     es: {
       tab: 'Laboratorio', title: 'Laboratorio · ocupación aritmética por potencias',
       sub: 'Mueve las fronteras y cambia la potencia m para ver cómo los compuestos de [aᵐ, bᵐ) se reparten por su menor factor primo (T-PART) hasta dejar solo los primos.',
-      nota: 'Esta es una <b>prueba interactiva</b>. El rango está limitado (según m) para que quepa en pantalla; <b>no es el motor SPARTACO real</b>. Cubre intervalos de potencia m ∈ {2,3,4,5} entre aᵐ y bᵐ, y verifica visualmente la convergencia T-POTENCIA = Möbius = SPF sobre la partición T-PART.',
+      nota: 'Esta es una <b>prueba interactiva</b>. El rango máximo lo determina T-CAS según los recursos concedidos (memoria de cálculo y de representación), no el tamaño de pantalla; <b>no es el motor SPARTACO real</b>. Cubre intervalos de potencia m ∈ {2,3,4,5} entre aᵐ y bᵐ, y verifica visualmente la convergencia T-POTENCIA = Möbius = SPF sobre la partición T-PART.',
       la: 'Frontera inferior a', lb: 'Frontera superior b', unit: 'Expansión unitaria (b = a + 1)',
       pow: 'Potencia m', reset: 'Restablecer experimento', examples: 'Ejemplos:',
       interval: 'Intervalo', kCap: 'Capacidad', kComp: 'Compuestos', kPrim: 'Primos exactos', kSat: 'Saturación',
@@ -889,7 +900,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     en: {
       tab: 'Laboratory', title: 'Laboratory · arithmetic occupancy by powers',
       sub: 'Move the frontiers and switch the power m to see how the composites of [aᵐ, bᵐ) split by smallest prime factor (T-PART) until only primes remain.',
-      nota: 'This is an <b>interactive proof-of-concept</b>. The range is capped (per m) to fit on screen; it is <b>not the real SPARTACO engine</b>. It covers power intervals m ∈ {2,3,4,5} between aᵐ and bᵐ, and verifies visually the convergence T-POWER = Möbius = SPF over the T-PART partition.',
+      nota: 'This is an <b>interactive proof-of-concept</b>. The maximum range is set by T-CAS from the granted resources (computation and representation memory), not by screen size; it is <b>not the real SPARTACO engine</b>. It covers power intervals m ∈ {2,3,4,5} between aᵐ and bᵐ, and verifies visually the convergence T-POWER = Möbius = SPF over the T-PART partition.',
       la: 'Lower frontier a', lb: 'Upper frontier b', unit: 'Unit expansion (b = a + 1)',
       pow: 'Power m', reset: 'Reset experiment', examples: 'Examples:',
       interval: 'Interval', kCap: 'Capacity', kComp: 'Composites', kPrim: 'Exact primes', kSat: 'Saturation',
@@ -974,7 +985,9 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 
   /* ---------- núcleo aritmético exacto ---------- */
   function compute(a, b, m) {
+    if (!(a >= 2 && b > a && m >= 1 && Math.floor(a) === a && Math.floor(b) === b && Math.floor(m) === m)) throw new Error('intervalo inadmisible: se requiere 2 ≤ a < b');
     var lo = ipow(a, m), hi = ipow(b, m), K = hi - lo, i, j, x;
+    if (!(hi <= 4294967295)) throw new Error('b^m excede el ancho de 32 bits de la ruta SPF; requiere segmentar');   /* condición de representación, verificada antes de asignar */
 
     var spf = new Uint32Array(hi);
     for (i = 2; i < hi; i++) {
@@ -1077,8 +1090,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         return '<button type="button" data-m="' + p.m + '"' + (p.m === 2 ? ' class="active"' : '') + '>' + p.label + '</button>';
       }).join('') + '</div></div>' +
       '<div class="lab-ctrl">' +
-      '<div class="lab-field"><label for="lab-a"><span id="lab-la"></span></label><input type="range" id="lab-a" min="2" max="' + LIMITS[2].AMAX + '" step="1"><div class="lab-out" id="lab-ao"></div></div>' +
-      '<div class="lab-field"><label for="lab-b"><span id="lab-lb"></span></label><input type="range" id="lab-b" min="3" max="' + LIMITS[2].BMAX + '" step="1"><div class="lab-out" id="lab-bo"></div></div>' +
+      '<div class="lab-field"><label for="lab-a"><span id="lab-la"></span></label><input type="range" id="lab-a" min="2" step="1"><div class="lab-out" id="lab-ao"></div></div>' +
+      '<div class="lab-field"><label for="lab-b"><span id="lab-lb"></span></label><input type="range" id="lab-b" min="3" step="1"><div class="lab-out" id="lab-bo"></div></div>' +
       '</div>' +
       '<div class="lab-row"><label class="lab-chk"><input type="checkbox" id="lab-unit"><span id="lab-unitl"></span></label>' +
       '<button type="button" class="btn secondary mini" id="lab-reset"></button></div>' +
@@ -1122,17 +1135,17 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     $('lab-a').addEventListener('input', function () {
       var lim = LIMITS[S.m];
       S.a = Math.max(2, Math.min(+this.value, lim.AMAX));
-      if (S.unit || S.b <= S.a) S.b = Math.min(S.a + 1, lim.BMAX);
+      if (S.unit || S.b <= S.a) S.b = S.a + 1; normalizar();
       S.sel = null; render();
     });
     $('lab-b').addEventListener('input', function () {
       var lim = LIMITS[S.m];
-      S.b = Math.max(S.a + 1, Math.min(+this.value, lim.BMAX));
+      S.b = +this.value; normalizar();
       if (S.unit) S.unit = false;
       S.sel = null; render();
     });
     $('lab-unit').addEventListener('change', function () {
-      S.unit = this.checked; if (S.unit) S.b = Math.min(S.a + 1, LIMITS[S.m].BMAX);
+      S.unit = this.checked; if (S.unit) { S.b = S.a + 1; normalizar(); }
       S.sel = null; render();
     });
     $('lab-reset').addEventListener('click', function () {
@@ -1213,7 +1226,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 
   function applyLimits() {
     var lim = LIMITS[S.m];
-    $('lab-a').max = lim.AMAX; $('lab-b').max = lim.BMAX;
+    $('lab-a').max = lim.AMAX; $('lab-b').max = lim.BMAX; $('lab-a').disabled = $('lab-b').disabled = !lim.disponible;
     $('lab-b').min = S.a + 1;
   }
 
@@ -1258,14 +1271,13 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var presets = [
       { a: 2, b: 3 },
       { a: DEF_M[S.m].a, b: DEF_M[S.m].b },
-      { a: 2, b: Math.min(30, LIMITS[S.m].BMAX) }
+      { a: 2, b: 30 }
     ];
     presets.forEach(function (p) {
       var bb = document.createElement('button'); bb.type = 'button'; bb.className = 'btn secondary mini'; bb.style.margin = '2px';
       bb.textContent = p.a + ' → ' + p.b;
       bb.addEventListener('click', function () {
-        S.a = Math.min(p.a, LIMITS[S.m].AMAX);
-        S.b = Math.max(S.a + 1, Math.min(p.b, LIMITS[S.m].BMAX));
+        S.a = p.a; S.b = p.b; normalizar();
         S.unit = false; S.sel = null; render();
       });
       pre.appendChild(bb);
@@ -1341,29 +1353,35 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
        A_k(x) = #{ n ∈ [L,x) : clase(n)=k }  para x = L + j·CPB ;   memoria = ⌈K/CPB⌉·(nF+1) enteros.
      AC-2  C_k(a,b) = A_k(b) − A_k(a), con A_k(x) = A_k(punto de control anterior) + recorrido de < CPB enteros.
      Un bloque de g enteros cuesta ≤ 2·CPB en lugar de g; los conteos son enteros exactos (igual resultado que recorrer). */
-  var CPB = 2048;
+  var CPB = 2048;   /* separación base de la representación; T-CAS la aumenta (cpbLab) cuando la memoria concedida no cubre los puntos de control */
+  function cpbOf(R) {
+    if (R._cpb !== undefined) return R._cpb;
+    var nc = palette(R).nF + 1, C = window.TTAC_CAS, M = C ? C.proceso() : 0, libre = M - 4 * R.hi - 8 * (R.primes ? R.primes.length : 0);
+    return (R._cpb = C ? C.cpbLab(R.K, nc, libre, CPB) : null);   /* null: sin memoria para puntos de control → recuento por recorrido directo */
+  }
   function checkpoints(R) {
     if (R._cp) return R._cp;
-    var pal = palette(R), look = pal.look, nF = pal.nF, nc = nF + 1, spf = R.spf, nb = Math.ceil(R.K / CPB) + 1;
-    var cp = new Int32Array(nb * nc), run = new Int32Array(nc), m, j = 0, q;
+    var pal = palette(R), look = pal.look, nF = pal.nF, nc = nF + 1, spf = R.spf, CB = cpbOf(R), nb = Math.ceil(R.K / CB) + 1;
+    var cp = new Uint32Array(nb * nc), run = new Uint32Array(nc), m, j = 0, q;
     for (m = R.lo; m < R.hi; m++) {
-      if (((m - R.lo) % CPB) === 0) { cp.set(run, ((m - R.lo) / CPB) * nc); }
+      if (((m - R.lo) % CB) === 0) { cp.set(run, ((m - R.lo) / CB) * nc); }
       q = spf[m]; run[q === m ? nF : look[q]]++;
     }
-    cp.set(run, Math.ceil(R.K / CPB) * nc);
+    cp.set(run, Math.ceil(R.K / CB) * nc);
     return (R._cp = cp);
   }
   var _cnt = null;
   function classCounts(R, a, b) {
     var pal = palette(R), look = pal.look, nF = pal.nF, nc = nF + 1, spf = R.spf, m, q;
-    if (!_cnt || _cnt.length !== nc) { _cnt = new Int32Array(nc); _cnt.tmp = new Int32Array(nc); }
+    if (!_cnt || _cnt.length !== nc) { _cnt = new Float64Array(nc); _cnt.tmp = new Float64Array(nc); }
     var out = _cnt; out.fill(0);
-    if (b - a <= 2 * CPB) { for (m = a; m < b; m++) { q = spf[m]; out[q === m ? nF : look[q]]++; } return out; }
-    var cp = checkpoints(R), tmp = out.tmp, ja = Math.floor((a - R.lo) / CPB), jb = Math.floor((b - R.lo) / CPB), k;
+    var CB = cpbOf(R);
+    if (CB === null || b - a <= 2 * CB) { for (m = a; m < b; m++) { q = spf[m]; out[q === m ? nF : look[q]]++; } return out; }
+    var cp = checkpoints(R), tmp = out.tmp, ja = Math.floor((a - R.lo) / CB), jb = Math.floor((b - R.lo) / CB), k;
     /* A(b) − A(a):  puntos de control + restos  (resto de a: [ja·CPB, a) se resta; resto de b: [jb·CPB, b) se suma) */
     for (k = 0; k < nc; k++) out[k] = cp[jb * nc + k] - cp[ja * nc + k];
-    for (m = R.lo + ja * CPB; m < a; m++) { q = spf[m]; out[q === m ? nF : look[q]]--; }
-    for (m = R.lo + jb * CPB; m < b; m++) { q = spf[m]; out[q === m ? nF : look[q]]++; }
+    for (m = R.lo + ja * CB; m < a; m++) { q = spf[m]; out[q === m ? nF : look[q]]--; }
+    for (m = R.lo + jb * CB; m < b; m++) { q = spf[m]; out[q === m ? nF : look[q]]++; }
     return out;
   }
   /* Color de un bloque [start,end) de enteros absolutos: media exacta de los colores individuales.
@@ -1372,7 +1390,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   function cellColor(R, start, end) {
     var pal = palette(R), look = pal.look, PR = pal.pr, PG = pal.pg, PB = pal.pb, nF = pal.nF, sel = S.sel;
     var r = 0, gg = 0, b = 0, k, ns = 0, n = end - start, selK = sel === null ? -2 : (sel === 'P' ? nF : look[sel]), spf = R.spf, m, q, cn;
-    if (n <= 2 * CPB) {                      /* bloque pequeño: recorrido directo (más barato que sumar las nF+1 clases) */
+    var CB = cpbOf(R);
+    if (CB === null || n <= 2 * CB) {        /* bloque pequeño: recorrido directo (más barato que sumar las nF+1 clases) */
       for (m = start; m < end; m++) { q = spf[m]; k = q === m ? nF : look[q]; if (k === selK) ns++; r += PR[k]; gg += PG[k]; b += PB[k]; }
     } else {                                 /* bloque grande: C_k(a,b) = A_k(b) − A_k(a) con puntos de control */
       cn = classCounts(R, start, end);
@@ -1607,16 +1626,21 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 
   /* ---------- render ---------- */
   var labWorker = null, labEpoch = 0, labTimer = null;
+  var labGuard=null;
+  /* vigencia de la concesión: se revalida con T-CAS antes del despacho, durante el cálculo y antes de retener el resultado */
+  function vigente(){var C=window.TTAC_CAS;return C&&typeof C.admiteLab==='function'?C.admiteLab(S.a,S.b,S.m):{ok:false,motivo:'T-CAS no presente'};}
   function stopLab(){
     labEpoch++; clearTimeout(labTimer); labTimer=null;
     if(labWorker){labWorker.terminate();labWorker=null;}
+    if(labGuard){clearInterval(labGuard);labGuard=null;}
     $('lab-cancel').disabled=true;
   }
   function render(skipCompute) {
     if(skipCompute){if(S.R) paint();return;}
     stopLab(); var epoch=labEpoch;
-    var lim=LIMITS[S.m]; S.b=Math.min(lim.BMAX,Math.max(S.a+1,S.b));
-    S.R=null; geo=null; pageOffset=0; selectedNumber=null; primeOffset=0;
+    var lim=LIMITS[S.m];
+    if(!normalizar()){S.R=null;ovw=null;_cnt=null;$('lab-results').style.display='none';$('lab-cancel').disabled=true;applyLimits();$('lab-status').textContent='Ruta no disponible / Route unavailable: '+lim.motivo;return;}
+    S.R=null; ovw=null; _cnt=null; geo=null; pageOffset=0; selectedNumber=null; primeOffset=0;
     $('lab-results').style.display='none'; $('lab-cancel').disabled=false;
     $('lab-a').value=S.a; $('lab-b').value=S.b; $('lab-unit').checked=S.unit; applyLimits();
     $('lab-ao').textContent='a = '+S.a; $('lab-bo').textContent='b = '+S.b;
@@ -1625,8 +1649,10 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       if(epoch!==labEpoch)return;
       var url;
       function fail(message){if(epoch!==labEpoch)return;stopLab();$('lab-status').textContent='Error: '+message;}
+      var adm=vigente();
+      if(!adm.ok){stopLab();S.R=null;$('lab-status').textContent='Ruta no disponible / Route unavailable: '+adm.motivo;return;}
       try {
-        var source=ipow.toString()+'\n'+compute.toString()+'\nself.onmessage=function(e){try{var d=e.data,r=compute(d.a,d.b,d.m);self.postMessage({result:r},[r.spf.buffer]);}catch(err){self.postMessage({error:String(err)});}};';
+        var source=ipow.toString()+'\n'+compute.toString()+'\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m);self.postMessage({result:r},[r.spf.buffer]);}catch(err){self.postMessage({error:String(err)});}};';
         url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
         labWorker=new Worker(url);
         labWorker.onerror=function(e){fail(e.message||'Worker');};
@@ -1634,10 +1660,12 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         labWorker.onmessage=function(e){
           if(epoch!==labEpoch)return;
           if(e.data.error){fail(e.data.error);return;}
+          var v2=vigente(); if(!v2.ok){stopLab();S.R=null;$('lab-status').textContent='Recursos revocados / Resources revoked: '+v2.motivo;return;}
           S.R=e.data.result; stopLab(); $('lab-results').style.display='';
           try{paint();$('lab-status').textContent='Listo / Ready';}catch(err){$('lab-status').textContent='Error: '+err;}
         };
-        labWorker.postMessage({a:S.a,b:S.b,m:S.m});
+        labGuard=setInterval(function(){if(epoch!==labEpoch)return;var v=vigente();if(!v.ok){stopLab();S.R=null;$('lab-results').style.display='none';$('lab-status').textContent='Recursos revocados / Resources revoked: '+v.motivo;}},50);
+        labWorker.postMessage({a:S.a,b:S.b,m:S.m,coste:String(adm.coste),concesion:String(adm.concesion)});
       }catch(err){fail(String(err));}finally{if(url)URL.revokeObjectURL(url);}
     },80);
   }
@@ -1768,7 +1796,12 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       if (!$('view-lab').classList.contains('hidden')) paint();
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   }
-  window.__labCompute = compute;
+  /* entrada pública del motor: la ejecución exige la admisión vigente de T-CAS (admiteLab) antes de asignar memoria */
+  window.__labCompute = function (a, b, m) {
+    var C = window.TTAC_CAS, v = C && typeof C.admiteLab === 'function' ? C.admiteLab(a, b, m) : { ok: false, motivo: 'T-CAS no presente' };
+    if (!v.ok) throw new Error('T-CAS: ' + v.motivo);
+    return compute(a, b, m);
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
@@ -2165,8 +2198,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   /* clasificación de un entero por el motor existente del auditor (verificar_numero_manual); se devuelve el resultado literal */
   A.verificarNumero = async function (n) { if (!hasM('verificar_numero_manual')) return null; return api().verificar_numero_manual(String(n)); };
 
-  /* presupuesto adaptativo de memoria para el motor existente del Laboratorio (criba de [0,b), ~1 byte por entero): memoria del dispositivo / 64, con 5·10^6 como mínimo garantizado */
-  A.limiteLab = function () { var gb = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4; return Math.floor(gb * 1073741824 / 64); };   /* presupuesto de memoria del dispositivo (criba [0,b) del Laboratorio: 1 byte por entero); sin mínimo fijo */
+  /* cota de b para el motor existente del Laboratorio: la determina T-CAS (memoria de cálculo y de representación concedida) */
+  A.limiteLab = function () { var C = (typeof window !== 'undefined') ? window.TTAC_CAS : null; if (!C || typeof C.limiteLab !== 'function') return 0; var L = C.limiteLab(1); return L.disponible ? L.BMAX : 0; };   /* autoridad única: T-CAS.limiteLab (ruta SPF, m = 1); 0 = ruta no disponible */
   /* —— Laboratorio: primos de [a, b) tal como los entrega el motor existente (sin reimplementarlo) —— */
   A.primosLab = function (a, b) {
     if (!(A.capacidades().lab)) return { ok: false, motivo: 'motor del Laboratorio no disponible en esta página' };
@@ -2304,6 +2337,7 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
 })(typeof self!=='undefined'?self:globalThis);
 </script>
 <script id="ttac-cas">
+
 /* SPARTACO — T-CCAC · Teorema de Capacidad Computacional Acumulativa Conservativa (módulo propio; no modifica el motor T-TAC ni el de certificación)
    Autor: Ilver Villasmil · VPSI-SPARTACO SECURITY-OMEGA · 2026.  Fórmulas tomadas de su texto T-CCAC (secciones 04 – 11 y 13).
    Principio: la capacidad física determina cuánto se procesa a la vez, no la extensión del dominio matemático.
@@ -2333,8 +2367,7 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
   var EXACTO = typeof module !== 'undefined' && module.exports ? require('./ttac_ccac.js') : root.TTAC_CCAC;
   if (!EXACTO) throw new Error('T-CCAC: núcleo no enlazado');
   var FRACCION_AUTO = 8;        /* M = M_total/8 mientras ningún proveedor (AARC) conceda otra cantidad: la fracción que la interfaz ya usaba para el Worker */
-  var BYTES_ACUM = 32;          /* estado congelado por celda: 4 acumuladores Float64 (fMult, fFam, fPr, fCo) */
-  var BYTES_INDICE = 2;         /* Uint16 por coordenada del índice de celdas */
+  var NACUM = 4;                /* acumuladores enteros por celda: múltiplos, familia, primos, coprimos */
   var BYTES_BASE = 8;           /* un Number por primo base */
   var BYTES_SPF = 4;            /* Uint32 por entero en la ruta materializada */
   var proveedor = null, medida = null;
@@ -2353,11 +2386,13 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
   function fijarProveedor(f) { proveedor = typeof f === 'function' ? f : null; }   /* AARC concede: número (bytes M) u objeto { M, Me, Tmax, Emax, P } */
   function recursos() {
     function num(x) { return x === null || x === undefined ? NaN : Number(x); }
-    var v = proveedor ? proveedor() : null, o = (v && typeof v === 'object') ? v : { M: v }, M = num(o.M);
-    M = M >= 0 ? Math.floor(M) : Math.floor(entorno().mem / FRACCION_AUTO);
+    var v = proveedor ? proveedor() : null, o = (v && typeof v === 'object') ? v : { M: v }, M = num(o.M), valida = true;
+    if (!proveedor) M = Math.floor(entorno().mem / FRACCION_AUTO);                           /* ausencia de proveedor: estimación del entorno */
+    else if (M >= 0 && isFinite(M)) M = Math.floor(M);                                       /* concesión válida: finita y no negativa */
+    else { M = 0; valida = false; }                                                          /* proveedor presente con respuesta inválida (<0, NaN, null, undefined, ±∞): no se amplía la capacidad */
     var Me = num(o.Me); Me = Me >= 0 ? Math.floor(Me) : M;                                   /* sin reserva declarada, la retención puede usar M (T-CCAC-06.1 ya descuenta S y J del numerador) */
     var Tm = o.Tmax === undefined || o.Tmax === null ? Infinity : Number(o.Tmax), Em = o.Emax === undefined || o.Emax === null ? Infinity : Number(o.Emax);
-    return { M: M, Me: Me, Tmax: Tm, Emax: Em, P: o.P === undefined ? null : o.P };
+    return { M: M, Me: Me, Tmax: Tm, Emax: Em, P: o.P === undefined ? null : o.P, valida: valida };
   }
   function proceso() { return recursos().M; }
 
@@ -2421,20 +2456,71 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
 
   /* ---------- condición de ruta ---------- */
   function admiteNumber(n) { return EXACTO.admiteNumber(n); }
-  function baseBytes(sb) { return Number.isSafeInteger(sb) && sb >= 0 ? Number(EXACTO.baseBytes(sb)) : Infinity; }       /* 8·π̂(√U), π̂(x) = x / ln x */
+  function isqrtCeil(n) { n = BigInt(n); if (n < 2n) return n; var x = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (x + n / x) >> 1n) < x) x = t; return x * x < n ? x + 1n : x; }   /* ⌈√n⌉ exacto en enteros */
+  function baseBytes(sb) { try { return Number(EXACTO.baseBytes(typeof sb === 'bigint' ? sb : BigInt(sb))); } catch (e) { return Infinity; } }   /* cota de bytes de la base de primos hasta sb (núcleo T-CCAC); sb entero exacto */       /* 8·π̂(√U), π̂(x) = x / ln x */
   function baseCabe(sb, disponible) { return baseBytes(sb) <= disponible; }
   function capacidadSPF(mproc) { return Math.floor((mproc === undefined ? proceso() : mproc) / BYTES_SPF); }   /* enteros materializables en UNA etapa con SPF */
 
   /* ---------- aplicación al recorrido de T-TAC (cubo y toroide) ---------- */
-  function plan(K, B, G, N, U, mproc) {
-    /* S = 32·G³ (acumuladores congelados) · J = S (copia de consolidación: el estado congelado vive en la interfaz y en el Worker) · A = 2·B·[índice] + 8·π̂(√U)·[base] · b = 2 (c, m) ó 1 (sin primalidad por tamiz) */
-    var R = recursos(), mp = mproc === undefined ? R.M : mproc, Kb = BigInt(K), Bn = Number(B), sb = Math.sqrt(Number(U)), S = BYTES_ACUM * N, J = S, libre = mp - S - J;
-    var conIndice = BYTES_INDICE * Bn <= libre, indice = conIndice ? BYTES_INDICE * Bn : 0;
-    var prND = !admiteNumber(U) || !baseCabe(sb, libre - indice), base = prND ? 0 : baseBytes(sb), Aux = indice + base, ret = Aux + S + J, b = prND ? 1 : 2;
+  function acumulador(Kc) {     /* tipo entero suficiente para un recuento acotado por Kc (cota demostrada: cardinalidad de la celda): f64 exacto hasta 2⁵³−1 · u64 hasta 2⁶⁴−1 · big (BigInt) sin cota */
+    var k = BigInt(Kc); return k <= 9007199254740991n ? { tipo: 'f64', bytes: 8 } : k <= 18446744073709551615n ? { tipo: 'u64', bytes: 8 } : { tipo: 'big', bytes: 32 };
+  }
+  function plan(K, B, G, N, U, mproc, bAcum) {
+    /* S = NACUM·bAcum·G³ (acumuladores enteros congelados; bAcum = bytes del tipo realmente usado) · J = S (copia de consolidación: el estado vive en la interfaz y en el Worker)
+       A = 8·(G+1) (fronteras de la partición) + base de primos (cota del núcleo T-CCAC, con ⌈√U⌉ entero exacto) · b = 2 (c, m) ó 1 (sin primalidad por tamiz) */
+    var R = recursos(), mp = mproc === undefined ? R.M : mproc, Kb = BigInt(K), sb = isqrtCeil(BigInt(U)), S = NACUM * (bAcum || 8) * N, J = S, libre = mp - S - J, front = 8 * (G + 1);
+    var prND = !baseCabe(sb, libre - front), base = prND ? 0 : baseBytes(sb), Aux = front + base, ret = Aux + S + J, b = prND ? 1 : 2;
     var Cd = Number(EXACTO.capDinamica({ M: Math.floor(mp), A: Math.ceil(Aux), S: S, J: J, b: b })), Ce = capEstatica(R.Me, S), cabeS = retencionCabe(S, R.Me);
-    var o = { mproc: mp, Me: R.Me, S: S, J: J, A: Aux, ret: ret, prND: prND, conIndice: conIndice, Ce: Ce, retencionCabe: cabeS, Tmax: R.Tmax, Emax: R.Emax };
+    var o = { mproc: mp, Me: R.Me, S: S, J: J, A: Aux, ret: ret, prND: prND, Ce: Ce, retencionCabe: cabeS, Tmax: R.Tmax, Emax: R.Emax };
     if (Kb === 0n || !(Cd >= 1) || !cabeS) { o.wn = 0; o.etapas = null; return o; }
     o.wn = BigInt(Cd) > Kb ? Number(Kb) : Cd; o.etapas = (Kb + BigInt(o.wn) - 1n) / BigInt(o.wn); return o;   /* E = ⌈K / C_d⌉ */
+  }
+
+  /* ---------- T-CAS · capacidad de la ruta del Laboratorio (autoridad única) ----------
+     Intervalo [a^m, b^m): hi = b^m, lo = a^m, K = hi − lo, r = ⌈√hi⌉, nF ≤ ⌊r/2⌋+1 familias (q primo, q² < hi), nPr ≤ ⌊K/2⌋+1 primos.
+     Costes EXACTOS (arreglos tipados, bytes):
+       spf                4·hi                       Uint32Array(hi)
+       bloque de criba    min(65536, hi)             Uint8Array del recorrido por bloques de compute
+       índice de familias 4·(r+1)                    Int32Array (palette.look)
+       paleta RGB         3·(nF+1)                   3 × Uint8Array
+       conteos            2·8·(nF+1)                 acumulador y temporal (Float64Array)
+       puntos de control  8·(nF+1)  (mínimo)         Uint32Array de un solo bloque; el excedente lo asigna cpbLab con lo libre
+     Costes ESTIMADOS del entorno JavaScript (arreglos de números, 8 B por elemento):
+       lista de primos    8·(⌊K/2⌋+1)                cota demostrada del número de primos
+       bases de criba     8·(⌊r/2⌋+1)                primos q ≤ √hi del recorrido por bloques
+       transferencia      8·(⌊K/2⌋+1)                copia de la lista de primos al recibir el resultado
+     No contabilizados: objetos JavaScript auxiliares (direct, ex, omegaCount, estructuras del motor), cuyo tamaño depende del motor.
+     Se suman todos (sin suponer liberación intermedia). Condición de representación: hi ≤ 2^32 − 1 (valores de spf en Uint32). */
+  function costeLab(b, m, a) {
+    var hi = BigInt(b) ** BigInt(m), lo = BigInt(a) ** BigInt(m), K = hi - lo, r = isqrtCeil(hi), nF = r / 2n + 1n, nc = nF + 1n, pr = K / 2n + 1n;
+    var exacto = BigInt(BYTES_SPF) * hi + (hi < 65536n ? hi : 65536n) + 4n * (r + 1n) + 3n * nc + 16n * nc + 8n * nc;
+    var estimado = 8n * pr + 8n * (r / 2n + 1n) + 8n * pr;
+    return { hi: hi, K: K, exacto: exacto, estimado: estimado, total: exacto + estimado, ancho: hi <= 4294967295n };
+  }
+  /* admisión de una ejecución concreta (a, b, m) con la concesión vigente: la usan __labCompute, el adaptador y el despacho al Worker */
+  function admiteLab(a, b, m) {
+    var M, c;
+    if (!(a >= 2 && b > a && m >= 1 && Math.floor(a) === a && Math.floor(b) === b && Math.floor(m) === m)) return { ok: false, motivo: 'intervalo inadmisible: se requiere 2 ≤ a < b' };
+    try { var rr = recursos(); M = rr.M; if (!rr.valida) return { ok: false, motivo: 'concesión inválida del proveedor' }; } catch (e) { return { ok: false, motivo: 'proveedor de recursos sin respuesta' }; }
+    c = costeLab(b, m, a);
+    if (!c.ancho) return { ok: false, motivo: 'b^m excede el ancho de 32 bits de la ruta; requiere segmentar' };
+    if (c.total > BigInt(M)) return { ok: false, motivo: 'coste ' + c.total + ' B > concesión ' + M + ' B' };
+    return { ok: true, motivo: '', concesion: M, coste: c.total };
+  }
+  function limiteLab(m, mproc) {
+    var M;
+    try { if (mproc === undefined) { var rr = recursos(); M = rr.valida ? rr.M : 0; } else M = mproc; } catch (e) { return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'proveedor de recursos sin respuesta' }; }
+    if (!(M >= 1) || !isFinite(M)) return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'recursos concedidos insuficientes (' + M + ' B)' };
+    var Mb = BigInt(Math.floor(M)), lo = 3, hi = 4294967296, mid, c;
+    function cabe(b) { c = costeLab(b, m, 2); return c.ancho && c.total <= Mb; }
+    if (!cabe(3)) return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'la concesión no cubre el intervalo mínimo 2 ≤ a < b = 3' };
+    while (lo < hi) { mid = Math.floor((lo + hi + 1) / 2); if (cabe(mid)) lo = mid; else hi = mid - 1; }   /* mayor b con coste ≤ M (coste monótono en b) */
+    return { disponible: true, AMAX: lo - 1, BMAX: lo, motivo: '' };
+  }
+  /* separación de los puntos de control: menor CPB ≥ base con 4·(⌈K/CPB⌉+1)·nc ≤ libre ; null si ni un bloque cabe */
+  function cpbLab(K, nc, libre, base) {
+    var t = Math.floor(libre / (4 * nc)) - 1; if (!(t >= 1)) return null;
+    var c = Math.ceil(K / t); return Math.max(base, c, 1);
   }
   function ventana(bpe, mproc) { var mp = mproc === undefined ? proceso() : mproc; return Math.max(0, Math.floor(mp / bpe)); }   /* enteros por ventana en recorridos sin estado retenido relevante */
   function cobertura(tauMs, nsPorEntero) { return nsPorEntero > 0 ? Math.floor(tauMs * 1e6 / nsPorEntero) : null; }   /* enteros alcanzables en el tiempo τ medido */
@@ -2450,7 +2536,7 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
     capDinamica: capDinamica, capEstatica: capEstatica, retencionCabe: retencionCabe, procesualConstante: procesualConstante, procesual: procesual,
     acumulativa: acumulativa, acumulativaConstante: acumulativaConstante, bitsResultado: bitsResultado, cotaBitsResultado: cotaBitsResultado,
     cotaGarantizada: cotaGarantizada, extension: extension, gamma: gamma, optimizar: optimizar,
-    admiteNumber: admiteNumber, baseBytes: baseBytes, baseCabe: baseCabe, capacidadSPF: capacidadSPF, plan: plan, ventana: ventana, cobertura: cobertura, simular: simular,
+    admiteNumber: admiteNumber, baseBytes: baseBytes, baseCabe: baseCabe, capacidadSPF: capacidadSPF, costeLab: costeLab, admiteLab: admiteLab, limiteLab: limiteLab, cpbLab: cpbLab, acumulador: acumulador, isqrtCeil: isqrtCeil, plan: plan, ventana: ventana, cobertura: cobertura, simular: simular,
     maxNumber: Number.MAX_SAFE_INTEGER, FRACCION_AUTO: FRACCION_AUTO,
     FORMULAS: [['T-CCAC-04', 'Segmentación conservativa'], ['T-CCAC-05', 'Congelación matemática'], ['T-CCAC-06.1', 'Capacidad dinámica'], ['T-CCAC-06.2', 'Capacidad estática'],
       ['T-CCAC-06.3', 'Capacidad procesual'], ['T-CCAC-07', 'Capacidad acumulativa'], ['T-CCAC-08', 'Crecimiento del estado congelado'], ['T-CCAC-09', 'Extensión por retención suficiente'],
@@ -2572,15 +2658,21 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
       }
       return { flags: fl, prND: nd, sb: sq, ms: Date.now() - t0 };
     }
-    function part(i, B, G) { return Math.floor(i * B / G); }
+    function part(i, B, G) { var q = i * B; if (q <= 9007199254740991) { var r = q % G; return (q - r) / G; } return Number(BigInt(i) * BigInt(B) / BigInt(G)); }   /* a_i = ⌊iB/G⌋ exacta: aritmética entera; BigInt cuando iB excede 2^53−1 */
     function cellOf(x, B, G) { var i = Math.floor(((x + 1) * G - 1) / B); if (i < 0) i = 0; if (i > G - 1) i = G - 1; while (part(i, B, G) > x) i--; while (part(i + 1, B, G) <= x) i++; return i; }
-    var vol = new Float64Array(N); for (z = 0; z < G; z++) for (y = 0; y < G; y++) for (x = 0; x < G; x++) vol[x + G * (y + G * z)] = (part(x + 1, B, G) - part(x, B, G)) * (part(y + 1, B, G) - part(y, B, G)) * (part(z + 1, B, G) - part(z, B, G));
-    var fMult = new Float64Array(N), fFam = new Float64Array(N), fPr = new Float64Array(N), fCo = new Float64Array(N), cx = d.conIndice === false ? null : new Uint16Array(B);   /* recuentos exactos (Float64) */
+    var Bsafe = d.B !== null && d.B !== undefined, BBg = BigInt(d.Bs !== undefined ? d.Bs : d.B), GBg = BigInt(G), dimB = [], dmaxB = 0n, Kt, Kc, AC, mk;
+    function pB(i) { return BigInt(i) * BBg / GBg; }                                  /* a_i = ⌊iB/G⌋ exacta para cualquier B */
+    for (i = 0; i < G; i++) { var dd = pB(i + 1) - pB(i); dimB.push(dd); if (dd > dmaxB) dmaxB = dd; }   /* dimensiones exactas por eje: K_{ijk} = d_i·d_j·d_k */
+    Kt = d.K !== undefined ? BigInt(d.K) : BBg * BBg * BBg; Kc = dmaxB * dmaxB * dmaxB; if (Kt < Kc) Kc = Kt;   /* cota demostrada del recuento por celda → tipo entero suficiente (T-CCAC) */
+    AC = self.TTAC_CAS.acumulador(Kc).tipo; mk = function (n) { return AC === 'f64' ? new Float64Array(n) : AC === 'u64' ? new BigUint64Array(n) : Array.from({ length: n }, function () { return 0n; }); };
+    var fMult = mk(N), fFam = mk(N), fPr = mk(N), fCo = mk(N), cx = Bsafe && d.kind !== 'win' ? new Uint16Array(B) : null;   /* recuentos enteros exactos */
     if (cx) for (i = 0; i < B; i++) cx[i] = cellOf(i, B, G);
-    function fin(extra) { var o = { fMult: new Float32Array(N), fFam: new Float32Array(N), fPr: new Float32Array(N), fCo: new Float32Array(N), nPr: fPr, ms: Date.now() - t0 }, e;   /* fracciones por celda + recuento exacto de primos */
-      for (k = 0; k < N; k++) { var v = vol[k] || 1; o.fMult[k] = fMult[k] / v; o.fFam[k] = fFam[k] / v; o.fPr[k] = fPr[k] / v; o.fCo[k] = fCo[k] / v; } for (e in extra) o[e] = extra[e]; return o; }
-    if (d.kind === 'win') {                         /* recorrido por ventanas (T-CAS): R_{k+1} = R_k + C_k; estado congelado = acumuladores por celda + posición s0; dominio sin cota (L, K en BigInt serializado como texto) */
-      var Lb = BigInt(d.L), Kb = BigInt(d.K), Wn = d.wn > 0 ? d.wn : 0, tS = Date.now(), cxf = cx ? function (v) { return cx[v]; } : function (v) { return cellOf(v, B, G); }, pr2 = LIB.primerosN(d.j), nm2 = pr2.length, sb = Number((function (n) { var x = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (x + n / x) >> 1n) < x) x = t; return x; })(Lb + Kb)), prND = !!d.prND, s0 = d.s0 ? BigInt(d.s0) : 0n, w, lo, c, m, xx2, yy2, zz2, rp2, rs2, i2, a3, co2, cell2, n2, pb = BigInt(p), ps2 = pb * pb, Bb = BigInt(B), sus = null;
+    function fin(extra) { var o = { nMult: fMult, nFam: fFam, nPr: fPr, nCo: fCo, dimS: dimB.map(String), ms: Date.now() - t0 }, e; for (e in extra) o[e] = extra[e]; return o; }   /* conteos exactos; las fracciones se forman solo en la frontera gráfica */
+    if (d.kind === 'win') {   /* T-CCAC-05: R_{k+1} = R_k ⊕ C_k ; estado congelado = acumuladores enteros + posición s0 ; B, L, K en BigInt (sin cota de Number) ; la celda de cada tramo se obtiene de la partición exacta */
+      var Lb = BigInt(d.L), Kb = BigInt(d.K), Wn = d.wn > 0 ? d.wn : 0, tS = Date.now(), pr2 = LIB.primerosN(d.j), nm2 = pr2.length, sb = Number((function (n) { if (n < 2n) return n; var x = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (x + n / x) >> 1n) < x) x = t; return x; })(Lb + Kb)), prND = !!d.prND, s0 = d.s0 ? BigInt(d.s0) : 0n, w, lo, c, m, X, Y, Z, cX, cY, cZ, run, rp2, rs2, i2, j2, a3, co2, cell2, pb = BigInt(p), ps2 = pb * pb, sus = null, xsN = null, bb, bq;
+      if (Bsafe) { xsN = []; for (i = 0; i <= G; i++) xsN.push(part(i, B, G)); }
+      var cellN = function (v) { var l = 0, h = G - 1, md; while (l < h) { md = (l + h + 1) >> 1; if (xsN[md] <= v) l = md; else h = md - 1; } return l; };
+      var cellB = function (t) { var i3 = Number(((t + 1n) * GBg - 1n) / BBg); if (i3 < 0) i3 = 0; if (i3 > G - 1) i3 = G - 1; while (i3 > 0 && pB(i3) > t) i3--; while (i3 < G - 1 && pB(i3 + 1) <= t) i3++; return i3; };
       if (d.accMult) { fMult = d.accMult; fFam = d.accFam; fPr = d.accPr; fCo = d.accCo; }   /* estado congelado de la etapa anterior */
       if (!(Wn >= 1)) throw new Error('T-CAS: capacidad activa nula (la etapa no puede ejecutarse con los recursos concedidos)');
       while (s0 < Kb) {
@@ -2588,22 +2680,29 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
         w = Number(Kb - s0 < BigInt(Wn) ? Kb - s0 : BigInt(Wn));
         try { lo = Lb + s0; c = prND ? null : LIB.ventana(lo, w); m = LIB.marcaMenores(lo, w, pb); }
         catch (er) { if (er instanceof RangeError && w > 1) { Wn = Math.ceil(w / 2); continue; } throw er; }   /* recurso físico agotado: la etapa se reduce, el dominio no */
-        xx2 = Number(s0 % Bb); yy2 = Number((s0 / Bb) % Bb); zz2 = Number(s0 / (Bb * Bb)); rp2 = Number(lo % pb); rs2 = pr2.map(function (q) { return Number(lo % BigInt(q)); });
-        for (i2 = 0; i2 < w; i2++) {
-          cell2 = cxf(xx2) + G * (cxf(yy2) + G * cxf(zz2));
-          if (rp2 === 0) { fMult[cell2]++; if (!m[i2] && lo + BigInt(i2) >= ps2) fFam[cell2]++; }
-          if (c && !c[i2]) fPr[cell2]++;
-          co2 = 1; for (a3 = 0; a3 < nm2; a3++) { if (rs2[a3] === 0) co2 = 0; if (++rs2[a3] === pr2[a3]) rs2[a3] = 0; }
-          if (co2) fCo[cell2]++;
-          if (++rp2 === p) rp2 = 0; if (++xx2 === B) { xx2 = 0; if (++yy2 === B) { yy2 = 0; zz2++; } }
+        if (Bsafe) { bq = BigInt(B); X = Number(s0 % bq); Y = Number((s0 / bq) % bq); Z = Number(s0 / (bq * bq)); } else { X = s0 % BBg; Y = (s0 / BBg) % BBg; Z = s0 / (BBg * BBg); }
+        rp2 = Number(lo % pb); rs2 = pr2.map(function (q) { return Number(lo % BigInt(q)); }); i2 = 0;
+        while (i2 < w) {
+          if (Bsafe) { cX = cellN(X); cY = cellN(Y); cZ = cellN(Z); run = Math.min(w - i2, xsN[cX + 1] - X); }
+          else { cX = cellB(X); cY = cellB(Y); cZ = cellB(Z); bb = pB(cX + 1) - X; run = bb < BigInt(w - i2) ? Number(bb) : w - i2; }
+          cell2 = cX + G * (cY + G * cZ);
+          for (j2 = 0; j2 < run; j2++, i2++) {
+            if (rp2 === 0) { fMult[cell2]++; if (!m[i2] && lo + BigInt(i2) >= ps2) fFam[cell2]++; }
+            if (c && !c[i2]) fPr[cell2]++;
+            co2 = 1; for (a3 = 0; a3 < nm2; a3++) { if (rs2[a3] === 0) co2 = 0; if (++rs2[a3] === pr2[a3]) rs2[a3] = 0; }
+            if (co2) fCo[cell2]++;
+            if (++rp2 === p) rp2 = 0;
+          }
+          if (Bsafe) { X += run; if (X === B) { X = 0; if (++Y === B) { Y = 0; Z++; } } } else { X += BigInt(run); if (X === BBg) { X = 0n; if (++Y === BBg) { Y = 0n; Z++; } } }
         }
         s0 += BigInt(w);
-        if (d.tMax !== null && d.tMax !== undefined && s0 < Kb && Date.now() - tS >= d.tMax) { sus = s0; break; }   /* presupuesto de proceso de la etapa agotado: se congela y se continúa después */
+        if (d.tMax !== null && d.tMax !== undefined && s0 < Kb && Date.now() - tS >= d.tMax) { sus = s0; break; }   /* presupuesto de proceso concedido por AARC agotado: se congela y se continúa */
       }
       if (sus !== null) return { done: false, next: String(sus), accMult: fMult, accFam: fFam, accPr: fPr, accCo: fCo, prND: prND, sb: sb, wn: Wn, ms: Date.now() - tS };
       return fin({ spf: null, prND: prND, sb: sb, done: true, wn: Wn });
     }
     if (d.kind === 'rows') {
+      if (AC !== 'f64') throw new Error('rows: acumulador no Float64');
       var xs = new Array(G + 1); for (i = 0; i <= G; i++) xs[i] = part(i, B, G);
       for (z = 0; z < B; z++) { var cz = cx[z]; for (y = 0; y < B; y++) { var cy = cx[y], row = (d.Bp * (y % p) + d.B2p * (z % p) + d.Lp) % p, t = (p - row) % p;
         for (i = 0; i < G; i++) { var c0 = xs[i], c1 = xs[i + 1]; fMult[i + G * (cy + G * cz)] += Math.floor((c1 - 1 - t) / p) - Math.floor((c0 - 1 - t) / p); } } }
@@ -2693,37 +2792,37 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
     }
     var meet = null; if (!M.indiv) { meet = new Uint8Array(G * G); for (y = 0; y < G; y++) for (x = 0; x < G; x++) meet[x + G * y] = (aLo[x] <= aHi[y] && aLo[y] <= aHi[x]) ? 1 : 0; }   /* diagonales: los intervalos se cortan */
     var low = {}; if (M.L < 2n) { for (var lv = M.L; lv < 2n && lv - M.L < M.K; lv++) { var lc = TT.inv(M.L, Bb, lv), lk = cellOfB(lc.x, G) + G * (cellOfB(lc.y, G) + G * cellOfB(lc.z, G)); low[lk] = (low[lk] || 0) + 1; } }   /* posiciones con n < 2 */
-    var Umax = M.L + M.K - 1n, canSieve = M.K <= BIG.SIEVEMAX && admiteNumber(Umax) && CAS.baseCabe(Math.ceil(Math.sqrt(Number(Umax))) + 1, CAS.proceso() - Number(M.K) * 4), job = null;
+    var Umax = M.L + M.K - 1n, canSieve = M.K <= BIG.SIEVEMAX && admiteNumber(Umax) && Bb <= 9007199254740991n && CAS.baseCabe(CAS.isqrtCeil(Umax), CAS.proceso() - Number(M.K) * 4), job = null;   /* ruta con SPF materializado: condiciones de la RUTA (Number), no del dominio; el resto va por etapas */
     M.scanSkip = false;
     if (canSieve) job = { t: 'scan', kind: 'sieve', L: Number(M.L), B: B, G: G, p: p, j: M.j, K: Number(M.K) };
-    else if (!admiteNumber(Bb) || !admiteNumber(M.K) || !admiteNumber(Bb * BigInt(G))) M.scanSkip = true, M.notes.push(Lg('Ruta de recorrido con Number no admitida: representación regional conservada; la clasificación individual se obtiene por refinamiento exacto de la región visible al acercar.', 'Number traversal route not admitted: regional representation preserved; individual classification is obtained by exact refinement of the visible region when zooming in.'));
     else {
-      var cap = CAS ? CAS.plan(M.K, B, G, N, Umax) : { wn: 0, ret: 0, etapas: null }, key = [M.L, M.K, B, G, p, M.j].join('|'), rs0 = FRZ && FRZ.key === key && FRZ.prND === cap.prND ? FRZ : null; M.cap = cap;
+      var dmx = 0n; for (x = 0; x < G; x++) { var dxx = aHi[x] - aLo[x] + 1n; if (dxx > dmx) dmx = dxx; } var kcb = dmx * dmx * dmx < M.K ? dmx * dmx * dmx : M.K, cap = CAS ? CAS.plan(M.K, M.B, G, N, Umax, undefined, CAS.acumulador(kcb).bytes) : { wn: 0, ret: 0, etapas: null }, key = [M.L, M.K, M.B, G, p, M.j].join('|'), rs0 = FRZ && FRZ.key === key && FRZ.prND === cap.prND ? FRZ : null; M.cap = cap;
       if (cap.wn < 1) { M.scanSkip = true; M.notes.push(Lg('' + (CAS ? '' : 'T-CAS no disponible (ttac_cas.js). ') + 'Capacidad activa nula en este momento: el estado a retener (' + Math.round(cap.ret) + ' B) no deja memoria para una etapa. Es una condición física del dispositivo, no del dominio; libere recursos o reduzca G.', '' + (CAS ? '' : 'T-CAS not available (ttac_cas.js). ') + 'No active capacity at the moment: the state to retain (' + Math.round(cap.ret) + ' B) leaves no memory for a stage. This is a physical condition of the device, not of the domain; free resources or reduce G.')); }
       else {
-        job = { t: 'scan', kind: 'win', L: String(M.L), K: String(M.K), B: B, G: G, p: p, j: M.j, memBytes: cap.mproc, prND: cap.prND, conIndice: cap.conIndice, wn: cap.wn, tMax: Number.isFinite(cap.Tmax) ? Math.max(0, cap.Tmax * 1000) : null, s0: rs0 ? rs0.next : '0' };
+        job = { t: 'scan', kind: 'win', L: String(M.L), K: String(M.K), B: Bb <= 9007199254740991n ? B : null, Bs: String(M.B), G: G, p: p, j: M.j, memBytes: cap.mproc, prND: cap.prND, wn: cap.wn, tMax: Number.isFinite(cap.Tmax) ? Math.max(0, cap.Tmax * 1000) : null, s0: rs0 ? rs0.next : '0' };
         if (rs0) { job.accMult = rs0.acc.fMult; job.accFam = rs0.acc.fFam; job.accPr = rs0.acc.fPr; job.accCo = rs0.acc.fCo; }
         M.notes.push(Lg('Recorrido del dominio por etapas (T-CAS): ' + (rs0 ? 'se reanuda desde el estado congelado (entero ' + rs0.next + ' de ' + M.K + '); ' : '') + 'capacidad activa ≈ ' + fmtB(BigInt(cap.wn)) + ' enteros por etapa, estado retenido ≈ ' + Math.round(cap.ret) + ' B (estimaciones, no disponibilidad garantizada), etapas ≈ ' + fmtB(cap.etapas) + '. Si el presupuesto de proceso (si fue concedido) se agota, el estado se congela y se reanuda al recalcular con los mismos parámetros.', 'Domain traversal by stages (T-CAS): ' + (rs0 ? 'resuming from the frozen state (integer ' + rs0.next + ' of ' + M.K + '); ' : '') + 'active capacity ≈ ' + fmtB(BigInt(cap.wn)) + ' integers per stage, retained state ≈ ' + Math.round(cap.ret) + ' B (estimates, not guaranteed availability), stages ≈ ' + fmtB(cap.etapas) + '. If the processing budget (si fue concedido) runs out, the state is frozen and resumes on recomputing with the same parameters.'));
       }
     }
-    C = { cx: cx, cy: cy, cz: cz, sz: sz, fMult: fMult, fFam: fFam, fPr: fPr, fCo: fCo, nPr: null, bnd: bnd, lay: layLo, layLo: layLo, layHi: layHi, ix: ix, iy: iy, iz: iz, G: G, N: N, B: B, aLo: aLo, aHi: aHi, vAx: vAx, inA: inA, meet: meet, low: low, refMask: null,
+    C = { cx: cx, cy: cy, cz: cz, sz: sz, fMult: fMult, fFam: fFam, fPr: fPr, fCo: fCo, nPr: null, cnt: null, dim: null, bnd: bnd, lay: layLo, layLo: layLo, layHi: layHi, ix: ix, iy: iy, iz: iz, G: G, N: N, B: B, aLo: aLo, aHi: aHi, vAx: vAx, inA: inA, meet: meet, low: low, refMask: null,
       dx: null, dy: null, dz: null, vis: null, nvis: 0, rgba: null, wts: null, wPr: null, tx: null, ty: null, tz: null };
     buildSep(); buildTorusDom(); buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); V.dirty = true; request(); glUpload(); medirBytes(); syncZoomMax();
     function stat(extra) { M.ms = Math.round(performance.now() - t0); $('tt-status').textContent = Lg('Cálculo matemático: ', 'Mathematical computation: ') + M.ms + ' ms · ' + Lg('celdas gráficas: ', 'graphic cells: ') + fmtB(BigInt(N)) + ' ' + Lg('de ', 'of ') + fmtB(M.K) + ' ' + Lg('enteros', 'integers') + (M.indiv ? ' (' + Lg('individual: un elemento por entero en Φ_B(n)', 'individual: one element per integer at Φ_B(n)') + ')' : ' (' + Lg('regional: presupuesto de ', 'regional: budget of ') + (CM < cellMax() ? Lg('proceso ', 'processing ') + U.frameMs + ' ms/' + Lg('fotograma', 'frame') + ' (' + Math.round(REP.nsElem || NS_ELEM0) + ' ns/' + Lg('elemento', 'element') + (REP.nsMedido ? Lg(', medido', ', measured') : Lg(', estimado', ', estimated')) + ', Canvas 2D)' : Lg('memoria ', 'memory ') + Math.round(budgetBytes() / 1048576) + ' MB') + ' → ' + G + '³ ' + Lg('regiones, partición exacta ⌊iB/G⌋; al acercar, la región visible se refina a enteros individuales', 'regions, exact partition ⌊iB/G⌋; zooming in refines the visible region to individual integers') + ')') + (extra || ''); $('tt-notes').innerHTML = M.notes.map(function (s) { return '<div>⚠ ' + esc(s) + '</div>'; }).join(''); }
     if (!job) { stat(''); certAuto(); return; }
     stat(' · ' + Lg('calculando en segundo plano…', 'computing in the background…'));
-    ttRunJob(job, function (d) {
+    var onScan = function (d) {
       if (my !== tok) return;                       /* resultado obsoleto: descartado */
       if (d.err) { M.notes.push('Worker: ' + d.err); stat(''); return; }
       var R = d.r;
-      if (R.done === false) {   /* etapa suspendida por presupuesto de proceso: estado congelado, regiones sin densidad (nunca densidad parcial como si fuese exacta) */
-        FRZ = { key: [M.L, M.K, B, G, p, M.j].join('|'), next: R.next, prND: R.prND, acc: { fMult: R.accMult, fFam: R.accFam, fPr: R.accPr, fCo: R.accCo } }; M.scanSkip = true;
-        M.notes.push(Lg('Recorrido suspendido en el entero ' + R.next + ' de ' + M.K + ' (estado congelado). Esto es agotamiento del presupuesto de proceso, no imposibilidad matemática: al recalcular con los mismos parámetros continúa desde ahí. Las regiones se muestran sin densidad hasta completar el dominio.', 'Traversal suspended at integer ' + R.next + ' of ' + M.K + ' (state frozen). This is exhaustion of the processing budget, not mathematical impossibility: recomputing with the same parameters continues from there. Regions are shown without density until the domain is complete.'));
-        stat(' · ' + Lg('etapa suspendida: ', 'stage suspended: ') + R.ms + ' ms'); return; }
-      FRZ = null; M.multOK = true; C.prND = !!R.prND; REP.scans++; if (Number(M.K) >= 1e6) REP.scanNs = R.ms * 1e6 / Number(M.K); C.nPr = R.nPr || null; if (R.prND) M.notes.push(Lg('Primalidad por tamiz no disponible para este dominio: requiere primos base hasta √U = ' + R.sb + ' y su lista excede la memoria asignada. Múltiplos, familia T-PART y residuos coprimos son exactos; la clasificación de primos la aportan los certificados verificados.', 'Sieve-based primality not available for this domain: it requires base primes up to √U = ' + R.sb + ' and their list exceeds the allotted memory. Multiples, T-PART family and coprime residues are exact; prime classification is provided by verified certificates.')); C.fMult = R.fMult; C.fFam = R.fFam; C.fPr = R.fPr; C.fCo = R.fCo;
+      if (R.done === false) {   /* etapa consolidada con presupuesto concedido agotado: estado conservado y continuación automática desde s0; las regiones no muestran densidad parcial */
+        FRZ = { key: [M.L, M.K, M.B, G, p, M.j].join('|'), next: R.next, prND: R.prND, acc: { fMult: R.accMult, fFam: R.accFam, fPr: R.accPr, fCo: R.accCo } }; M.scanSkip = true;
+        job.s0 = R.next; job.accMult = R.accMult; job.accFam = R.accFam; job.accPr = R.accPr; job.accCo = R.accCo;
+        stat(' · ' + Lg('etapa consolidada hasta el entero ', 'stage consolidated up to integer ') + R.next + ' / ' + M.K + ' · ' + Lg('continúa', 'continuing')); ttRunJob(job, onScan); return; }
+      FRZ = null; M.multOK = true; C.prND = !!R.prND; REP.scans++; if (Number(M.K) >= 1e6) REP.scanNs = R.ms * 1e6 / Number(M.K); C.nPr = R.nPr; C.cnt = { mult: R.nMult, fam: R.nFam, pr: R.nPr, co: R.nCo }; C.dim = R.dimS.map(BigInt); if (R.prND) M.notes.push(Lg('Primalidad por tamiz no disponible para este dominio: requiere primos base hasta √U = ' + R.sb + ' y su lista excede la memoria asignada. Múltiplos, familia T-PART y residuos coprimos son exactos; la clasificación de primos la aportan los certificados verificados.', 'Sieve-based primality not available for this domain: it requires base primes up to √U = ' + R.sb + ' and their list exceeds the allotted memory. Multiples, T-PART family and coprime residues are exact; prime classification is provided by verified certificates.')); frontera();
       if (R.spf) { M.sieve = { spf: R.spf, L: job.L, K: job.K }; M.scan = true; }
       buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); glUpload(); V.dirty = true; request(); stat(' · ' + Lg('recorrido del dominio en Worker: ', 'domain scan in Worker: ') + R.ms + ' ms'); certAuto();
-    });
+    };
+    ttRunJob(job, onScan);
   }
   function err(m) { var e = $('tt-err'); if (e) e.textContent = m || ''; return false; }
 
@@ -2756,6 +2855,13 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
       if (ok) vis[n++] = k; }
     C.vis = vis; C.nvis = n; GL.pixDirty = true; if (REF.on) refVis();
   }
+  function kcell(k) { return C.dim[C.ix[k]] * C.dim[C.iy[k]] * C.dim[C.iz[k]]; }   /* K_{ijk} = d_i·d_j·d_k exacta (BigInt): cardinalidad de la celda, sin volumen almacenado */
+  function fr(a, K) {   /* FRONTERA GRÁFICA: conteo exacto / cardinalidad exacta → Number; el único punto donde la fracción deja de ser un par de enteros */
+    if (K === 0n) return 0; var an = typeof a === 'bigint' ? (a <= 9007199254740991n ? Number(a) : null) : a;
+    return an !== null && K <= 9007199254740991n ? an / Number(K) : Number((BigInt(a) << 62n) / K) / 4611686018427387904;
+  }
+  function frontera() { var n = C.N, k, K; C.fMult = new Float32Array(n); C.fFam = new Float32Array(n); C.fPr = new Float32Array(n); C.fCo = new Float32Array(n);
+    for (k = 0; k < n; k++) { K = kcell(k); C.fMult[k] = fr(C.cnt.mult[k], K); C.fFam[k] = fr(C.cnt.fam[k], K); C.fPr[k] = fr(C.cnt.pr[k], K); C.fCo[k] = fr(C.cnt.co[k], K); } }
   function metric(k) { var m = U.mode; return m === 'mult' ? C.fMult[k] : m === 'fam' ? C.fFam[k] : m === 'pr' ? C.fPr[k] : m === 'co' ? C.fCo[k] : 0; }
   /* Pesos por elemento (w0, w1, w2, w3) = (propiedad, no propiedad, sin clasificación / n < 2, certificado). Un entero individual aporta un vector
      unitario (suma 1); una región aporta sus fracciones exactas con suma 2. Un píxel con suma < 1,5 contiene UN solo entero y toma su color;
@@ -2768,9 +2874,8 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
       else if (mode === 'pr') { if (cert[k]) d = 1; else if (C.fPr[k] > 0) a = 1; else b = 1; }
       else if (metric(k) > 0) a = 1; else b = 1;
     } else {
-      var v = C.vAx[C.ix[k]] * C.vAx[C.iy[k]] * C.vAx[C.iz[k]];
       if (!M.multOK || (mode === 'pr' && C.prND)) c = 2;
-      else if (mode === 'pr') { var np = C.nPr ? C.nPr[k] : C.fPr[k] * v, nc = cert[k] || 0, nl = C.low[k] || 0; a = 2 * (np - nc) / v; d = 2 * nc / v; c = 2 * nl / v; b = 2 - a - c - d; }
+      else if (mode === 'pr') { var Kc = kcell(k), np = C.nPr ? BigInt(C.nPr[k]) : 0n, nc = BigInt(cert[k] || 0), nl = BigInt(C.low[k] || 0); a = 2 * fr(np - nc, Kc); d = 2 * fr(nc, Kc); c = 2 * fr(nl, Kc); b = 2 - a - c - d; }   /* conteos exactos → fracción en la frontera */
       else { a = 2 * metric(k); b = 2 - a; }
     }
     out[o] = a; out[o + 1] = b; out[o + 2] = c; out[o + 3] = d;
