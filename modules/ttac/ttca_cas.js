@@ -24,10 +24,9 @@
    parámetros de la persona o de AARC (fijarProveedor); sin ellos son ilimitados (+∞) y no se inventan. Resultados de estas funciones son ESTIMACIONES, no disponibilidad física garantizada. */
 (function (root) {
   'use strict';
-  var EXACTO = typeof module !== 'undefined' && module.exports ? require('./ttac_ccac.js') : root.TTAC_CCAC;
-  if (!EXACTO) throw new Error('T-CCAC: núcleo no enlazado');
   var FRACCION_AUTO = 8;        /* M = M_total/8 mientras ningún proveedor (AARC) conceda otra cantidad: la fracción que la interfaz ya usaba para el Worker */
-  var NACUM = 4;                /* acumuladores enteros por celda: múltiplos, familia, primos, coprimos */
+  var BYTES_ACUM = 32;          /* estado congelado por celda: 4 acumuladores Float64 (fMult, fFam, fPr, fCo) */
+  var BYTES_INDICE = 2;         /* Uint16 por coordenada del índice de celdas */
   var BYTES_BASE = 8;           /* un Number por primo base */
   var BYTES_SPF = 4;            /* Uint32 por entero en la ruta materializada */
   var proveedor = null, medida = null;
@@ -46,13 +45,11 @@
   function fijarProveedor(f) { proveedor = typeof f === 'function' ? f : null; }   /* AARC concede: número (bytes M) u objeto { M, Me, Tmax, Emax, P } */
   function recursos() {
     function num(x) { return x === null || x === undefined ? NaN : Number(x); }
-    var v = proveedor ? proveedor() : null, o = (v && typeof v === 'object') ? v : { M: v }, M = num(o.M), valida = true;
-    if (!proveedor) M = Math.floor(entorno().mem / FRACCION_AUTO);                           /* ausencia de proveedor: estimación del entorno */
-    else if (M >= 0 && isFinite(M)) M = Math.floor(M);                                       /* concesión válida: finita y no negativa */
-    else { M = 0; valida = false; }                                                          /* proveedor presente con respuesta inválida (<0, NaN, null, undefined, ±∞): no se amplía la capacidad */
+    var v = proveedor ? proveedor() : null, o = (v && typeof v === 'object') ? v : { M: v }, M = num(o.M);
+    M = M >= 0 ? Math.floor(M) : Math.floor(entorno().mem / FRACCION_AUTO);
     var Me = num(o.Me); Me = Me >= 0 ? Math.floor(Me) : M;                                   /* sin reserva declarada, la retención puede usar M (T-CCAC-06.1 ya descuenta S y J del numerador) */
     var Tm = o.Tmax === undefined || o.Tmax === null ? Infinity : Number(o.Tmax), Em = o.Emax === undefined || o.Emax === null ? Infinity : Number(o.Emax);
-    return { M: M, Me: Me, Tmax: Tm, Emax: Em, P: o.P === undefined ? null : o.P, valida: valida };
+    return { M: M, Me: Me, Tmax: Tm, Emax: Em, P: o.P === undefined ? null : o.P };
   }
   function proceso() { return recursos().M; }
 
@@ -88,7 +85,7 @@
 
   /* ---------- T-CCAC-07 · capacidad acumulativa ---------- */
   function acumulativa(ns) { var s = 0n, i; for (i = 0; i < ns.length; i++) s += BigInt(ns[i]); return s; }
-  function acumulativaConstante(Cd, Cp) { return EXACTO.acumulativaConstante(Cd, Cp); }
+  function acumulativaConstante(Cd, Cp) { return BigInt(Cd) * (Cp === Infinity ? 0n : BigInt(Cp)); }
 
   /* ---------- T-CCAC-08 · crecimiento del estado congelado ---------- */
   function bitsResultado(N, b) {    /* ⌈log₂(N(2^b − 1) + 1)⌉ = longitud en bits de N(2^b − 1) */
@@ -115,72 +112,21 @@
   }
 
   /* ---------- condición de ruta ---------- */
-  function admiteNumber(n) { return EXACTO.admiteNumber(n); }
-  function isqrtCeil(n) { n = BigInt(n); if (n < 2n) return n; var x = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (x + n / x) >> 1n) < x) x = t; return x * x < n ? x + 1n : x; }   /* ⌈√n⌉ exacto en enteros */
-  function baseBytes(sb) { try { return Number(EXACTO.baseBytes(typeof sb === 'bigint' ? sb : BigInt(sb))); } catch (e) { return Infinity; } }   /* cota de bytes de la base de primos hasta sb (núcleo T-CCAC); sb entero exacto */       /* 8·π̂(√U), π̂(x) = x / ln x */
+  function admiteNumber(n) { return typeof n === 'bigint' ? n <= BigInt(Number.MAX_SAFE_INTEGER) : (typeof n === 'number' && n <= Number.MAX_SAFE_INTEGER); }
+  function baseBytes(sb) { return sb > 2 ? BYTES_BASE * sb / Math.log(sb) : 0; }       /* 8·π̂(√U), π̂(x) = x / ln x */
   function baseCabe(sb, disponible) { return baseBytes(sb) <= disponible; }
   function capacidadSPF(mproc) { return Math.floor((mproc === undefined ? proceso() : mproc) / BYTES_SPF); }   /* enteros materializables en UNA etapa con SPF */
 
   /* ---------- aplicación al recorrido de T-TAC (cubo y toroide) ---------- */
-  function acumulador(Kc) {     /* tipo entero suficiente para un recuento acotado por Kc (cota demostrada: cardinalidad de la celda): f64 exacto hasta 2⁵³−1 · u64 hasta 2⁶⁴−1 · big (BigInt) sin cota */
-    var k = BigInt(Kc); return k <= 9007199254740991n ? { tipo: 'f64', bytes: 8 } : k <= 18446744073709551615n ? { tipo: 'u64', bytes: 8 } : { tipo: 'big', bytes: 32 };
-  }
-  function plan(K, B, G, N, U, mproc, bAcum) {
-    /* S = NACUM·bAcum·G³ (acumuladores enteros congelados; bAcum = bytes del tipo realmente usado) · J = S (copia de consolidación: el estado vive en la interfaz y en el Worker)
-       A = 8·(G+1) (fronteras de la partición) + base de primos (cota del núcleo T-CCAC, con ⌈√U⌉ entero exacto) · b = 2 (c, m) ó 1 (sin primalidad por tamiz) */
-    var R = recursos(), mp = mproc === undefined ? R.M : mproc, Kb = BigInt(K), sb = isqrtCeil(BigInt(U)), S = NACUM * (bAcum || 8) * N, J = S, libre = mp - S - J, front = 8 * (G + 1);
-    var prND = !baseCabe(sb, libre - front), base = prND ? 0 : baseBytes(sb), Aux = front + base, ret = Aux + S + J, b = prND ? 1 : 2;
-    var Cd = Number(EXACTO.capDinamica({ M: Math.floor(mp), A: Math.ceil(Aux), S: S, J: J, b: b })), Ce = capEstatica(R.Me, S), cabeS = retencionCabe(S, R.Me);
-    var o = { mproc: mp, Me: R.Me, S: S, J: J, A: Aux, ret: ret, prND: prND, Ce: Ce, retencionCabe: cabeS, Tmax: R.Tmax, Emax: R.Emax };
-    if (Kb === 0n || !(Cd >= 1) || !cabeS) { o.wn = 0; o.etapas = null; return o; }
+  function plan(K, B, G, N, U, mproc) {
+    /* S = 32·G³ (acumuladores congelados) · J = S (copia de consolidación: el estado congelado vive en la interfaz y en el Worker) · A = 2·B·[índice] + 8·π̂(√U)·[base] · b = 2 (c, m) ó 1 (sin primalidad por tamiz) */
+    var R = recursos(), mp = mproc === undefined ? R.M : mproc, Kb = BigInt(K), Bn = Number(B), sb = Math.sqrt(Number(U)), S = BYTES_ACUM * N, J = S, libre = mp - S - J;
+    var conIndice = BYTES_INDICE * Bn <= libre, indice = conIndice ? BYTES_INDICE * Bn : 0;
+    var prND = !baseCabe(sb, libre - indice), base = prND ? 0 : baseBytes(sb), Aux = indice + base, ret = Aux + S + J, b = prND ? 1 : 2;
+    var Cd = capDinamica({ M: mp, A: Aux, S: S, J: J, b: b }), Ce = capEstatica(R.Me, S), cabeS = retencionCabe(S, R.Me);
+    var o = { mproc: mp, Me: R.Me, S: S, J: J, A: Aux, ret: ret, prND: prND, conIndice: conIndice, Ce: Ce, retencionCabe: cabeS, Tmax: R.Tmax, Emax: R.Emax };
+    if (!(Cd >= 1) || !cabeS) { o.wn = 0; o.etapas = null; return o; }
     o.wn = BigInt(Cd) > Kb ? Number(Kb) : Cd; o.etapas = (Kb + BigInt(o.wn) - 1n) / BigInt(o.wn); return o;   /* E = ⌈K / C_d⌉ */
-  }
-
-  /* ---------- T-CAS · capacidad de la ruta del Laboratorio (autoridad única) ----------
-     Intervalo [a^m, b^m): hi = b^m, lo = a^m, K = hi − lo, r = ⌈√hi⌉, nF ≤ ⌊r/2⌋+1 familias (q primo, q² < hi), nPr ≤ ⌊K/2⌋+1 primos.
-     Costes EXACTOS (arreglos tipados, bytes):
-       spf                4·hi                       Uint32Array(hi)
-       bloque de criba    min(65536, hi)             Uint8Array del recorrido por bloques de compute
-       índice de familias 4·(r+1)                    Int32Array (palette.look)
-       paleta RGB         3·(nF+1)                   3 × Uint8Array
-       conteos            2·8·(nF+1)                 acumulador y temporal (Float64Array)
-       puntos de control  8·(nF+1)  (mínimo)         Uint32Array de un solo bloque; el excedente lo asigna cpbLab con lo libre
-     Costes ESTIMADOS del entorno JavaScript (arreglos de números, 8 B por elemento):
-       lista de primos    8·(⌊K/2⌋+1)                cota demostrada del número de primos
-       bases de criba     8·(⌊r/2⌋+1)                primos q ≤ √hi del recorrido por bloques
-       transferencia      8·(⌊K/2⌋+1)                copia de la lista de primos al recibir el resultado
-     No contabilizados: objetos JavaScript auxiliares (direct, ex, omegaCount, estructuras del motor), cuyo tamaño depende del motor.
-     Se suman todos (sin suponer liberación intermedia). Condición de representación: hi ≤ 2^32 − 1 (valores de spf en Uint32). */
-  function costeLab(b, m, a) {
-    var hi = BigInt(b) ** BigInt(m), lo = BigInt(a) ** BigInt(m), K = hi - lo, r = isqrtCeil(hi), nF = r / 2n + 1n, nc = nF + 1n, pr = K / 2n + 1n;
-    var exacto = BigInt(BYTES_SPF) * hi + (hi < 65536n ? hi : 65536n) + 4n * (r + 1n) + 3n * nc + 16n * nc + 8n * nc;
-    var estimado = 8n * pr + 8n * (r / 2n + 1n) + 8n * pr;
-    return { hi: hi, K: K, exacto: exacto, estimado: estimado, total: exacto + estimado, ancho: hi <= 4294967295n };
-  }
-  /* admisión de una ejecución concreta (a, b, m) con la concesión vigente: la usan __labCompute, el adaptador y el despacho al Worker */
-  function admiteLab(a, b, m) {
-    var M, c;
-    if (!(a >= 2 && b > a && m >= 1 && Math.floor(a) === a && Math.floor(b) === b && Math.floor(m) === m)) return { ok: false, motivo: 'intervalo inadmisible: se requiere 2 ≤ a < b' };
-    try { var rr = recursos(); M = rr.M; if (!rr.valida) return { ok: false, motivo: 'concesión inválida del proveedor' }; } catch (e) { return { ok: false, motivo: 'proveedor de recursos sin respuesta' }; }
-    c = costeLab(b, m, a);
-    if (!c.ancho) return { ok: false, motivo: 'b^m excede el ancho de 32 bits de la ruta; requiere segmentar' };
-    if (c.total > BigInt(M)) return { ok: false, motivo: 'coste ' + c.total + ' B > concesión ' + M + ' B' };
-    return { ok: true, motivo: '', concesion: M, coste: c.total };
-  }
-  function limiteLab(m, mproc) {
-    var M;
-    try { if (mproc === undefined) { var rr = recursos(); M = rr.valida ? rr.M : 0; } else M = mproc; } catch (e) { return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'proveedor de recursos sin respuesta' }; }
-    if (!(M >= 1) || !isFinite(M)) return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'recursos concedidos insuficientes (' + M + ' B)' };
-    var Mb = BigInt(Math.floor(M)), lo = 3, hi = 4294967296, mid, c;
-    function cabe(b) { c = costeLab(b, m, 2); return c.ancho && c.total <= Mb; }
-    if (!cabe(3)) return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'la concesión no cubre el intervalo mínimo 2 ≤ a < b = 3' };
-    while (lo < hi) { mid = Math.floor((lo + hi + 1) / 2); if (cabe(mid)) lo = mid; else hi = mid - 1; }   /* mayor b con coste ≤ M (coste monótono en b) */
-    return { disponible: true, AMAX: lo - 1, BMAX: lo, motivo: '' };
-  }
-  /* separación de los puntos de control: menor CPB ≥ base con 4·(⌈K/CPB⌉+1)·nc ≤ libre ; null si ni un bloque cabe */
-  function cpbLab(K, nc, libre, base) {
-    var t = Math.floor(libre / (4 * nc)) - 1; if (!(t >= 1)) return null;
-    var c = Math.ceil(K / t); return Math.max(base, c, 1);
   }
   function ventana(bpe, mproc) { var mp = mproc === undefined ? proceso() : mproc; return Math.max(0, Math.floor(mp / bpe)); }   /* enteros por ventana en recorridos sin estado retenido relevante */
   function cobertura(tauMs, nsPorEntero) { return nsPorEntero > 0 ? Math.floor(tauMs * 1e6 / nsPorEntero) : null; }   /* enteros alcanzables en el tiempo τ medido */
@@ -196,7 +142,7 @@
     capDinamica: capDinamica, capEstatica: capEstatica, retencionCabe: retencionCabe, procesualConstante: procesualConstante, procesual: procesual,
     acumulativa: acumulativa, acumulativaConstante: acumulativaConstante, bitsResultado: bitsResultado, cotaBitsResultado: cotaBitsResultado,
     cotaGarantizada: cotaGarantizada, extension: extension, gamma: gamma, optimizar: optimizar,
-    admiteNumber: admiteNumber, baseBytes: baseBytes, baseCabe: baseCabe, capacidadSPF: capacidadSPF, costeLab: costeLab, admiteLab: admiteLab, limiteLab: limiteLab, cpbLab: cpbLab, acumulador: acumulador, isqrtCeil: isqrtCeil, plan: plan, ventana: ventana, cobertura: cobertura, simular: simular,
+    admiteNumber: admiteNumber, baseBytes: baseBytes, baseCabe: baseCabe, capacidadSPF: capacidadSPF, plan: plan, ventana: ventana, cobertura: cobertura, simular: simular,
     maxNumber: Number.MAX_SAFE_INTEGER, FRACCION_AUTO: FRACCION_AUTO,
     FORMULAS: [['T-CCAC-04', 'Segmentación conservativa'], ['T-CCAC-05', 'Congelación matemática'], ['T-CCAC-06.1', 'Capacidad dinámica'], ['T-CCAC-06.2', 'Capacidad estática'],
       ['T-CCAC-06.3', 'Capacidad procesual'], ['T-CCAC-07', 'Capacidad acumulativa'], ['T-CCAC-08', 'Crecimiento del estado congelado'], ['T-CCAC-09', 'Extensión por retención suficiente'],
