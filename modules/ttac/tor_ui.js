@@ -16,11 +16,12 @@
   var V = { rx: -22, ry: 35, rz: 0, zoom: 0.8, px: 0, py: 0, auto: 0, tauto: 0, playing: true, dir: 1, speed: 20, sync: true, tratio: 1.6, dirty: true, raf: 0, last: 0, user: false, frames: 0, draws: 0, hov: -1, follow: '' };
   var U = { lbl: true, mode: 'mult', view: 'all', sec: 'none', secK: 0, layer: -1, sep: 0, sepMode: 'caras', alpha: 0.55, cube: true, torus: true, axes: true, center: true, conns: true, torKind: 'dom', Ct: 40, Ng: 300, onlyInc: false, rep: 'ind', budgetMB: 0, frameMs: 250, scanMs: 120000 };   /* rep: representación ('ind' = un elemento por entero, resolución adaptativa por píxeles; 'den' = densidad regional, opción explícita). budgetMB: presupuesto de memoria (0 = automático: memoria del dispositivo / 16). Ninguno es una condición aritmética. */
   var tok = 0, pend = 0, pendingRecalc = false, glWant = false;
-  var BIG = { SIEVEMAX: Math.max(1000000, Math.floor(((typeof navigator !== 'undefined' && navigator.deviceMemory) || 4) * 1073741824 / 256)), NUMMAX: 1000000000000 };   /* SIEVEMAX: presupuesto de memoria para materializar SPF (K·4 bytes ≤ memoria/64), adaptativo; NUMMAX: alcance de los primos base (≤ 10^6) de la ruta materializada */   /* numéricos: serializables al Worker */
+  var BIG = { SIEVEMAX: Math.max(1000000, Math.floor(((typeof navigator !== 'undefined' && navigator.deviceMemory) || 4) * 1073741824 / 256)), NUMMAX: 900000000000000 };   /* SIEVEMAX: presupuesto de memoria para materializar SPF (K·4 bytes ≤ memoria/64), adaptativo; NUMMAX: alcance de los primos base (≤ 3·10^7) de la ruta materializada */   /* numéricos: serializables al Worker */
+   
 
   /* ----- primos base (para generadores del toroide y clasificación hasta 10^12) ----- */
   var BASE = null;
-  function basePrimes() { if (BASE) return BASE; var N = 1000000, c = new Uint8Array(N + 1), out = [], i, j; for (i = 2; i <= N; i++) { if (!c[i]) { out.push(i); for (j = i * i; j <= N; j += i) c[j] = 1; } } return (BASE = out); }
+  function basePrimes() { if (BASE) return BASE; var N = 30000000, c = new Uint8Array(N + 1), out = [], i, j; for (i = 2; i <= N; i++) { if (!c[i]) { out.push(i); for (j = i * i; j <= N; j += i) c[j] = 1; } } return (BASE = out); }
   var AUDN = new Map();   /* n (decimal) → veredicto literal del auditor (verificar_numero_manual) */
   function classify(n) {         /* Estados: primo · compuesto · ninguna (n<2) · nd (clasificación no disponible) · rechazada (evidencia rechazada) */
     M.ncl = (M.ncl || 0) + 1;
@@ -118,7 +119,7 @@
       return fin({ spf: null });
     }
     var Ln = d.L, bp = [], cc = new Uint8Array(1000001), a, q, s, st0, spf = new Uint32Array(K);
-    for (i = 2; i <= 1000000; i++) { if (!cc[i]) { bp.push(i); for (var jj = i * i; jj <= 1000000; jj += i) cc[jj] = 1; } }
+    for (i = 2; i <= 30000000; i++) { if (!cc[i]) { bp.push(i); for (var jj = i * i; jj <= 30000000; jj += i) cc[jj] = 1; } }
     for (a = 0; a < bp.length; a++) { q = bp[a]; if (q * q > Ln + K - 1) break; st0 = Math.max(q * q, Math.ceil(Ln / q) * q); for (s = st0; s < Ln + K; s += q) if (!spf[s - Ln]) spf[s - Ln] = q; }
     var pr = bp.slice(0, d.j), nm = pr.length, rs = pr.map(function (q) { return Ln % q; }), rp = Ln % p, xx = 0, yy = 0, zz = 0, cell, n, co, a2;
     for (i = 0; i < K; i++) {
