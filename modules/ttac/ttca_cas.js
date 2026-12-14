@@ -1,4 +1,3 @@
-
 /* SPARTACO — T-CCAC · Teorema de Capacidad Computacional Acumulativa Conservativa (módulo propio; no modifica el motor T-TAC ni el de certificación)
    Autor: Ilver Villasmil · VPSI-SPARTACO SECURITY-OMEGA · 2026.  Fórmulas tomadas de su texto T-CCAC (secciones 04 – 11 y 13).
    Principio: la capacidad física determina cuánto se procesa a la vez, no la extensión del dominio matemático.
@@ -178,21 +177,6 @@
     while (lo < hi) { mid = Math.floor((lo + hi + 1) / 2); if (cabe(mid)) lo = mid; else hi = mid - 1; }   /* mayor b con coste ≤ M (coste monótono en b) */
     return { disponible: true, AMAX: lo - 1, BMAX: lo, motivo: '' };
   }
-  // Reserva adicional a costeLab. Los Canvas se estiman a 4 B/píxel RGBA.
-  // El saldo admite checkpoints opcionales sin reutilizar la reserva del cálculo.
-  function planVistaLab(adm, g) {
-    if (!adm.ok) return {ok:false, motivo:adm.motivo};
-    var pix = g.s < 6, area = g.W * g.H;
-    var tipados = (pix ? 7*g.n + 4*area : 0) + 7*Math.min(g.O, g.K);
-    var superficies = 4*((g.bw + g.rw)*g.bh + (pix ? area : 0) +
-                         (g.O ? g.ow*g.oh + g.O : 0));
-    var extra = tipados + superficies;
-    if (!Number.isSafeInteger(extra) || extra < 0)
-      return {ok:false, motivo:'geometría inválida / invalid geometry'};
-    var total = adm.coste + BigInt(extra), saldo = BigInt(adm.concesion) - total;
-    return {ok:saldo >= 0n, tipados:tipados, superficies:superficies, total:total,
-      libre:Number(saldo), motivo:total+' B / '+adm.concesion+' B'};
-  }
   /* separación de los puntos de control: menor CPB ≥ base con 4·(⌈K/CPB⌉+1)·nc ≤ libre ; null si ni un bloque cabe */
   function cpbLab(K, nc, libre, base) {
     var t = Math.floor(libre / (4 * nc)) - 1; if (!(t >= 1)) return null;
@@ -212,7 +196,7 @@
     capDinamica: capDinamica, capEstatica: capEstatica, retencionCabe: retencionCabe, procesualConstante: procesualConstante, procesual: procesual,
     acumulativa: acumulativa, acumulativaConstante: acumulativaConstante, bitsResultado: bitsResultado, cotaBitsResultado: cotaBitsResultado,
     cotaGarantizada: cotaGarantizada, extension: extension, gamma: gamma, optimizar: optimizar,
-    admiteNumber: admiteNumber, baseBytes: baseBytes, baseCabe: baseCabe, capacidadSPF: capacidadSPF, costeLab: costeLab, admiteLab: admiteLab, limiteLab: limiteLab, cpbLab: cpbLab, planVistaLab: planVistaLab, acumulador: acumulador, isqrtCeil: isqrtCeil, plan: plan, ventana: ventana, cobertura: cobertura, simular: simular,
+    admiteNumber: admiteNumber, baseBytes: baseBytes, baseCabe: baseCabe, capacidadSPF: capacidadSPF, costeLab: costeLab, admiteLab: admiteLab, limiteLab: limiteLab, cpbLab: cpbLab, acumulador: acumulador, isqrtCeil: isqrtCeil, plan: plan, ventana: ventana, cobertura: cobertura, simular: simular,
     maxNumber: Number.MAX_SAFE_INTEGER, FRACCION_AUTO: FRACCION_AUTO,
     FORMULAS: [['T-CCAC-04', 'Segmentación conservativa'], ['T-CCAC-05', 'Congelación matemática'], ['T-CCAC-06.1', 'Capacidad dinámica'], ['T-CCAC-06.2', 'Capacidad estática'],
       ['T-CCAC-06.3', 'Capacidad procesual'], ['T-CCAC-07', 'Capacidad acumulativa'], ['T-CCAC-08', 'Crecimiento del estado congelado'], ['T-CCAC-09', 'Extensión por retención suficiente'],
