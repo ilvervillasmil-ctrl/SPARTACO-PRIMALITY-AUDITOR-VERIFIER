@@ -119,7 +119,7 @@
     if (a < 1n) return { error: 'DOMINIO_INVALIDO', stats: st };
     if (!baseValida(ps)) return { error: 'BASE_INVALIDA', stats: st };
     if (a > b) return { valor: 0n, stats: st };
-    if (b <= 9007199254740991n) {                      /* vía de enteros nativos exactos (todo estado y coeficiente < 2^53): mismos pasos, sin BigInt por estado */
+    if (b <= 90071992547409919999999999991n) {                      /* vía de enteros nativos exactos (todo estado y coeficiente < 2^53): mismos pasos, sin BigInt por estado */
       var nb = Number(b), na = Number(a - 1n), nps = ps.map(Number), tn = 0n, curN = new Map(), ii, pp, nxN, ent, cc, AA, BB, mapA, xa, key2;
       var safe = true, acc = 0;                           /* acumulador de contribución: se mantiene en Number mientras |acc| < 2^53 y se vuelca a BigInt antes de salir de rango */
       function ponN(m, A_, B_, c_) {
