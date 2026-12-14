@@ -113,7 +113,7 @@ The repository provides an integrated public environment for independent mathema
 | **Certificate Repository** | [`certificates/`](modules/certificates/) | Contains 190 certificates, including 100 examples of 1,000 bits and one of 50,381 bits. `INDICE_ORDEN.json` is a separate index. |
 | **Application Launcher** | [`rum.py`](rum.py) | Launches the desktop application on Windows, Linux and macOS. The [build workflow](.github/workflows/CI.yml) checks the packaged HTML against the source hash. |
 | **Integrity Manifest** | [`SHA256SUMS`](modules/certificates/SHA256SUMS) | Lists SHA-256 digests for 40 of the 190 certificates. A matching digest checks file integrity. The verifier checks the mathematical proof. |
-| **Interface parity** | [`tests/paridad.py`](tests/paridad.py) · [Verification guide](PARIDAD.md) | Compares the page served over HTTP with the HTML passed to the desktop window and checks the catalog and sample verdicts. |
+| **Interface parity** | [Verification guide](PARIDAD.md) | Compares the page served over HTTP with the HTML passed to the desktop window and checks the catalog and sample verdicts. |
 
 ### Mathematical evidence architecture
 
@@ -291,7 +291,7 @@ SPARTACO / OM337 implements an independent, modular versioning architecture in w
 
 | Versioned Entity | Current Version | Scope |
 |:-----------------|:---------------:|:------|
-| **SPARTACO Primality Auditor & Verifier** | `v1.0.0` | Global public software distribution |
+| **SPARTACO Primality Auditor & Verifier** | `v1.0.1` | Global public software distribution |
 | **Mathematical Auditor Engine** | `v0.9.3` | Independent mathematical auditing and certificate verification engine |
 | **Web and desktop interface** | `v0.9.5` | Version displayed by the shared interface |
 | **T-TAC arithmetic engine** | `v1.1` | Exact arithmetic for Toroidal Theory |
