@@ -1163,7 +1163,6 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       drag = { y: e.clientY, off: pageOffset, moved: false }; try { cv.setPointerCapture(e.pointerId); } catch (x) {}
     });
     cv.addEventListener('pointermove', function (e) {
-      if (drag && (!geo || !S.R)) drag = null;
       if (drag) {
         var dy = e.clientY - drag.y; if (Math.abs(dy) > 4) drag.moved = true;
         if (drag.moved) { pageOffset = drag.off - Math.round(dy / geo.s) * geo.cols * geo.g; drawMap(); }
@@ -1357,9 +1356,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   var CPB = 2048;   /* separación base de la representación; T-CAS la aumenta (cpbLab) cuando la memoria concedida no cubre los puntos de control */
   function cpbOf(R) {
     if (R._cpb !== undefined) return R._cpb;
-    var nc = palette(R).nF + 1, C = window.TTAC_CAS;
-    // Reservar también el acumulador run. Sin plan vigente se recorre directamente.
-    var libre = (R._vista ? R._vista.libre : 0) - 4 * nc;
+    var nc = palette(R).nF + 1, C = window.TTAC_CAS, M = C ? C.proceso() : 0, libre = M - 4 * R.hi - 8 * (R.primes ? R.primes.length : 0);
     return (R._cpb = C ? C.cpbLab(R.K, nc, libre, CPB) : null);   /* null: sin memoria para puntos de control → recuento por recorrido directo */
   }
   function checkpoints(R) {
@@ -1473,28 +1470,9 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
   function minCell(d, ratio) { for (var s = 2; s <= 600; s++) if (labelPlan(s, d, ratio)) return s; return null; }
   var _bf = { W: 0, H: 0, tmp: null, tctx: null, img: null, cap: 0, cr: null, cg: null, cb: null, ca: null };   /* búferes persistentes */
-  function resetCanvas(cv) {
-    if (cv) { cv.width = 0; cv.height = 0; }
-  }
-  function liberarVista() {
-    resetCanvas(_bf.tmp); if (ovw) resetCanvas(ovw.off);
-    ['lab-map','lab-rule','lab-ovw'].forEach(function(id){ resetCanvas($(id)); });
-    _bf.cr = _bf.cg = _bf.cb = _bf.ca = _bf.img = _bf.tmp = _bf.tctx = null;
-    _bf.cap = _bf.W = _bf.H = 0;
-    if (S.R) {
-      S.R._cp = S.R._pal = S.R._vista = null;
-      delete S.R._cpb;
-    }
-    ovw = _cnt = geo = null;
-  }
   function drawMap() {
-    try { pintarMapa(); }
-    catch (err) { liberarVista(); throw err; }
-  }
-  function pintarMapa() {
     var R = S.R, cv = $('lab-map'); if (!R) return;
-    var G = mapGeom(), W = G.W;
-    if (W < 20) { liberarVista(); return; }
+    var G = mapGeom(), W = G.W; if (W < 20) return;
     var s = G.s, g = G.g, cols = G.cols, en = isEn();
     var gl = G.fit ? '≈' + (Math.round(g * 10) / 10) : g;
     $('lab-zoom-out').textContent = (G.fit ? (en ? 'fit · ' : 'ajuste · ') : '') + (G.agg ? (en ? 'aggregate ×' : 'agregado ×') + gl : s + ' px' + (s < 6 ? (en ? ' · exact, 1 integer/cell' : ' · exacto, 1 entero/celda') : ''));
@@ -1503,21 +1481,6 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var n = G.fit && G.agg ? G.P : Math.min(Math.ceil((R.K - pageOffset) / g), cols * G.vr), rows = Math.ceil(n / cols);
     var span = G.fit ? R.K : Math.min(R.K - pageOffset, n * g);
     var dpr = Math.min(2, window.devicePixelRatio || 1), H = rows * s, bw = Math.round(W * dpr), bh = Math.round(H * dpr);
-    var O = $('lab-ovw').parentNode.clientWidth, adm = vigente();
-    if (!adm.ok) { retirarResultado(adm.motivo); return; }
-    var gPlan = {W:W,H:H,s:s,n:n,K:R.K,bw:bw,bh:bh,rw:rulerMode?Math.round(RW*dpr):0,
-      O:O,ow:Math.round(O*dpr),oh:Math.round(26*dpr)};
-    var plan = window.TTAC_CAS.planVistaLab(adm,gPlan);
-    if (!plan.ok) {
-      liberarVista();
-      $('lab-prefix').textContent = (en ? 'Map paused for memory. ' : 'Mapa pausado por memoria. ') + plan.motivo;
-      $('lab-page').textContent = '';
-      $('lab-prev').disabled = $('lab-next').disabled = true;
-      return;
-    }
-    var keyPlan = JSON.stringify(gPlan) + '|' + adm.concesion;
-    if (!R._vista || R._vista.key !== keyPlan) liberarVista();
-    plan.key = keyPlan; R._vista = plan;
     cv.style.width = W + 'px'; cv.style.height = H + 'px';
     if (cv.width !== bw) cv.width = bw;
     if (cv.height !== bh) cv.height = bh;
@@ -1620,7 +1583,6 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     if (cv.width !== Math.round(W * dpr)) cv.width = Math.round(W * dpr);
     if (cv.height !== Math.round(H * dpr)) cv.height = Math.round(H * dpr);
     if (!ovw || ovw.R !== R || ovw.key !== key) {
-      if (ovw) { resetCanvas(ovw.off); ovw = null; }
       var off = document.createElement('canvas'); off.width = W; off.height = 1;
       var oc = off.getContext('2d'), bins = Math.min(W, R.K), per = R.K / bins, x, a, e, c;
       var or_ = new Uint8Array(bins), og = new Uint8Array(bins), ob = new Uint8Array(bins), oa = new Float32Array(bins);
@@ -1673,48 +1635,14 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     if(labGuard){clearInterval(labGuard);labGuard=null;}
     $('lab-cancel').disabled=true;
   }
-  function retirarResultado(motivo) {
-    stopLab(); liberarVista(); S.R = null;
-    $('lab-results').style.display = 'none';
-    $('lab-status').textContent = 'Recursos revocados / Resources revoked: ' + motivo;
-    applyLimits();
-  }
-  function memoriaLab() {
-    try { return window.TTAC_CAS.proceso(); } catch (_) { return 0; }
-  }
-  var ultimaM;
-  function revisarReposo() {
-    if (labWorker || labTimer) return; // el despacho y labGuard vigilan esta fase
-    var M = memoriaLab();
-    if (M === ultimaM) return;
-    ultimaM = M;
-    var lim = LIMITS[S.m], antes = $('lab-a').disabled;
-    if (S.R && (!lim.disponible || S.b > lim.BMAX)) {
-      retirarResultado(lim.motivo || 'BMAX = ' + lim.BMAX);
-      antes = true;
-    }
-    if (!lim.disponible) {
-      applyLimits();
-      if (!S.R && !/revocados|no disponible/i.test($('lab-status').textContent))
-        $('lab-status').textContent = 'Ruta no disponible / Route unavailable: ' + lim.motivo;
-      return;
-    }
-    normalizar(); applyLimits();
-    $('lab-a').value = S.a; $('lab-b').value = S.b;
-    if (S.R) drawMap();
-    else {
-      $('lab-ao').textContent = 'a = ' + S.a; $('lab-bo').textContent = 'b = ' + S.b;
-      if (antes) $('lab-status').textContent = 'Recursos disponibles / Resources available';
-    }
-  }
   function render(skipCompute) {
     if(skipCompute){if(S.R) paint();return;}
-    stopLab(); liberarVista(); ultimaM = memoriaLab(); var epoch=labEpoch;
+    stopLab(); var epoch=labEpoch;
     var lim=LIMITS[S.m];
-    if(!normalizar()){S.R=null;$('lab-results').style.display='none';$('lab-cancel').disabled=true;applyLimits();$('lab-status').textContent='Ruta no disponible / Route unavailable: '+lim.motivo;return;}
-    S.R=null; pageOffset=0; selectedNumber=null; primeOffset=0;
+    if(!normalizar()){S.R=null;ovw=null;_cnt=null;$('lab-results').style.display='none';$('lab-cancel').disabled=true;applyLimits();$('lab-status').textContent='Ruta no disponible / Route unavailable: '+lim.motivo;return;}
+    S.R=null; ovw=null; _cnt=null; geo=null; pageOffset=0; selectedNumber=null; primeOffset=0;
     $('lab-results').style.display='none'; $('lab-cancel').disabled=false;
-    applyLimits(); $('lab-a').value=S.a; $('lab-b').value=S.b; $('lab-unit').checked=S.unit;
+    $('lab-a').value=S.a; $('lab-b').value=S.b; $('lab-unit').checked=S.unit; applyLimits();
     $('lab-ao').textContent='a = '+S.a; $('lab-bo').textContent='b = '+S.b;
     $('lab-status').textContent='Calculando / Computing…';
     labTimer=setTimeout(function(){
@@ -1734,7 +1662,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
           if(e.data.error){fail(e.data.error);return;}
           var v2=vigente(); if(!v2.ok){stopLab();S.R=null;$('lab-status').textContent='Recursos revocados / Resources revoked: '+v2.motivo;return;}
           S.R=e.data.result; stopLab(); $('lab-results').style.display='';
-          try{paint();if(S.R)$('lab-status').textContent='Listo / Ready';}catch(err){$('lab-status').textContent='Error: '+err;}
+          try{paint();$('lab-status').textContent='Listo / Ready';}catch(err){$('lab-status').textContent='Error: '+err;}
         };
         labGuard=setInterval(function(){if(epoch!==labEpoch)return;var v=vigente();if(!v.ok){stopLab();S.R=null;$('lab-results').style.display='none';$('lab-status').textContent='Recursos revocados / Resources revoked: '+v.motivo;}},50);
         labWorker.postMessage({a:S.a,b:S.b,m:S.m,coste:String(adm.coste),concesion:String(adm.concesion)});
@@ -1848,9 +1776,6 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 
   function init() {
     if (!build()) return;
-    // Misma cadencia que labGuard, incluso si cambia el valor de una función ya registrada.
-    revisarReposo();
-    setInterval(revisarReposo, 50);
     var orig = window.showTab;
     window.showTab = function (v) {
       var lab = $('view-lab'), tab = $('tab-lab');
@@ -2592,21 +2517,6 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
     while (lo < hi) { mid = Math.floor((lo + hi + 1) / 2); if (cabe(mid)) lo = mid; else hi = mid - 1; }   /* mayor b con coste ≤ M (coste monótono en b) */
     return { disponible: true, AMAX: lo - 1, BMAX: lo, motivo: '' };
   }
-  // Reserva adicional a costeLab. Los Canvas se estiman a 4 B/píxel RGBA.
-  // El saldo admite checkpoints opcionales sin reutilizar la reserva del cálculo.
-  function planVistaLab(adm, g) {
-    if (!adm.ok) return {ok:false, motivo:adm.motivo};
-    var pix = g.s < 6, area = g.W * g.H;
-    var tipados = (pix ? 7*g.n + 4*area : 0) + 7*Math.min(g.O, g.K);
-    var superficies = 4*((g.bw + g.rw)*g.bh + (pix ? area : 0) +
-                         (g.O ? g.ow*g.oh + g.O : 0));
-    var extra = tipados + superficies;
-    if (!Number.isSafeInteger(extra) || extra < 0)
-      return {ok:false, motivo:'geometría inválida / invalid geometry'};
-    var total = adm.coste + BigInt(extra), saldo = BigInt(adm.concesion) - total;
-    return {ok:saldo >= 0n, tipados:tipados, superficies:superficies, total:total,
-      libre:Number(saldo), motivo:total+' B / '+adm.concesion+' B'};
-  }
   /* separación de los puntos de control: menor CPB ≥ base con 4·(⌈K/CPB⌉+1)·nc ≤ libre ; null si ni un bloque cabe */
   function cpbLab(K, nc, libre, base) {
     var t = Math.floor(libre / (4 * nc)) - 1; if (!(t >= 1)) return null;
@@ -2626,7 +2536,7 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
     capDinamica: capDinamica, capEstatica: capEstatica, retencionCabe: retencionCabe, procesualConstante: procesualConstante, procesual: procesual,
     acumulativa: acumulativa, acumulativaConstante: acumulativaConstante, bitsResultado: bitsResultado, cotaBitsResultado: cotaBitsResultado,
     cotaGarantizada: cotaGarantizada, extension: extension, gamma: gamma, optimizar: optimizar,
-    admiteNumber: admiteNumber, baseBytes: baseBytes, baseCabe: baseCabe, capacidadSPF: capacidadSPF, costeLab: costeLab, admiteLab: admiteLab, limiteLab: limiteLab, cpbLab: cpbLab, planVistaLab: planVistaLab, acumulador: acumulador, isqrtCeil: isqrtCeil, plan: plan, ventana: ventana, cobertura: cobertura, simular: simular,
+    admiteNumber: admiteNumber, baseBytes: baseBytes, baseCabe: baseCabe, capacidadSPF: capacidadSPF, costeLab: costeLab, admiteLab: admiteLab, limiteLab: limiteLab, cpbLab: cpbLab, acumulador: acumulador, isqrtCeil: isqrtCeil, plan: plan, ventana: ventana, cobertura: cobertura, simular: simular,
     maxNumber: Number.MAX_SAFE_INTEGER, FRACCION_AUTO: FRACCION_AUTO,
     FORMULAS: [['T-CCAC-04', 'Segmentación conservativa'], ['T-CCAC-05', 'Congelación matemática'], ['T-CCAC-06.1', 'Capacidad dinámica'], ['T-CCAC-06.2', 'Capacidad estática'],
       ['T-CCAC-06.3', 'Capacidad procesual'], ['T-CCAC-07', 'Capacidad acumulativa'], ['T-CCAC-08', 'Crecimiento del estado congelado'], ['T-CCAC-09', 'Extensión por retención suficiente'],
