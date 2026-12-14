@@ -17,6 +17,8 @@ When exploring the deterministic spatial representation of integers in the SPART
 
 This observation motivates the extension of the flat representation towards co-coupled toroidal, cubic, and quadratic spaces. It is not about drawing numbers arbitrarily, but about establishing exact correspondences between arithmetic identity, position, and structural relations.
 
+<img width="1792" height="1008" alt="image" src="https://github.com/user-attachments/assets/941d5e81-bcd2-4452-81a6-ba9b94733d44" />
+
 ## 2. Scientific approach
 
 The working hypothesis is that arithmetic relations admit exact and co-coupled geometric representations, and that certain geometry choices can reveal useful regularities to reduce computational operations.
