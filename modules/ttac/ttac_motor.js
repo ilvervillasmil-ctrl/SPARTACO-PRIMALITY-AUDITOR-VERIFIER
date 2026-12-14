@@ -90,7 +90,7 @@
   R.contadores = { criba: 0 };                          /* instrumentación: nº de ejecuciones del tamiz segmentado (prueba de no reiteración) */
   R.primosHasta = function (lim, cancelado) {          /* proveedor de primos < ∞ por tamiz segmentado: sin cota artificial; el límite es la memoria física */
     R.contadores.criba++;
-    if (BigInt(lim) > 900719925474099999999999999999999999991n) throw new Error('el dominio supera la representación exacta de índices físicos (2^53−1); la identidad aritmética sigue en BigInt');
+    if (BigInt(lim) > 9007199254740991n) throw new Error('el dominio supera la representación exacta de índices físicos (2^53−1); la identidad aritmética sigue en BigInt');
     lim = Number(lim); var out = [], base = [], i, j, seg = 1048576, lo, hi, c, p, st;
     var r = Math.floor(Math.sqrt(lim)); var cb = new Uint8Array(r + 2);
     for (i = 2; i <= r; i++) { if (!cb[i]) { base.push(i); for (j = i * i; j <= r; j += i) cb[j] = 1; } }
@@ -119,7 +119,7 @@
     if (a < 1n) return { error: 'DOMINIO_INVALIDO', stats: st };
     if (!baseValida(ps)) return { error: 'BASE_INVALIDA', stats: st };
     if (a > b) return { valor: 0n, stats: st };
-    if (b <= 90071992547409919999999999991n) {                      /* vía de enteros nativos exactos (todo estado y coeficiente < 2^53): mismos pasos, sin BigInt por estado */
+    if (b <= 9007199254740991n) {                      /* vía de enteros nativos exactos (todo estado y coeficiente < 2^53): mismos pasos, sin BigInt por estado */
       var nb = Number(b), na = Number(a - 1n), nps = ps.map(Number), tn = 0n, curN = new Map(), ii, pp, nxN, ent, cc, AA, BB, mapA, xa, key2;
       var safe = true, acc = 0;                           /* acumulador de contribución: se mantiene en Number mientras |acc| < 2^53 y se vuelca a BigInt antes de salir de rango */
       function ponN(m, A_, B_, c_) {
