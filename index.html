@@ -775,7 +775,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 <script id="laboratorio-js">
 /* =====================================================================
  * LABORATORIO MATEMÁTICO · ocupación aritmética por potencias
- * - T-POTENCIA: intervalos [a^m, b^m), m ∈ {2,3,4,5}.
+ * - T-POTENCIA: intervalos [a^m, b^m), m ∈ {2,3,4,5,6,7,8,9,10}
  * - T-PART: D(q) = { n ∈ [a^m,b^m) : n compuesto, spf(n) = q }.
  * - T-POTENCIA-primario: O_q = #{ k ∈ [L_q,U_q] : gcd(k, W_q) = 1 }.
  * - Möbius y Directo (spf): verificación cruzada.
@@ -789,13 +789,18 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     { m: 2, label: 'm=2', tag: 'Cuadrado' },
     { m: 3, label: 'm=3', tag: 'Cubo' },
     { m: 4, label: 'm=4', tag: 'Cuarta' },
-    { m: 5, label: 'm=5', tag: 'Quinta' }
+    { m: 5, label: 'm=5', tag: 'Quinta' },
+    { m: 6, label: 'm=6', tag: 'Sexta' },
+    { m: 7, label: 'm=7', tag: 'Séptima' },
+    { m: 8, label: 'm=8', tag: 'Octava' },
+    { m: 9, label: 'm=9', tag: 'Novena' },
+    { m: 10, label: 'm=10', tag: 'Décima' }
   ];
   /* Cotas de ruta del Laboratorio: las determina T-CAS (TTAC_CAS.limiteLab) con el coste integral de la ruta
      (spf, lista de primos y representación mínima); no hay constantes ni criterio propio aquí.
      Sin T-CAS, o con concesión insuficiente o proveedor sin respuesta, la ruta queda no disponible (disponible:false). */
   var LIMITS = {};
-  [2, 3, 4, 5].forEach(function (m) {
+  [2, 3, 4, 5, 6, 7, 8, 9, 10].forEach(function (m) {
     Object.defineProperty(LIMITS, m, { enumerable: true, get: function () {
       var C = (typeof window !== 'undefined') ? window.TTAC_CAS : null;
       if (!C || typeof C.limiteLab !== 'function') return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'T-CAS no presente' };
@@ -809,18 +814,23 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     return true;
   }
   var DEF_M = {
-    2: { a: 11, b: 26 },
-    3: { a: 10, b: 11 },
-    4: { a: 10, b: 11 },
-    5: { a: 10, b: 11 }
+    2: { a: 2, b: 37 },
+    3: { a: 37, b: 41 },
+    4: { a: 2, b: 97 },
+    5: { a: 2, b: 97 },
+    6: { a: 2, b: 97 },
+    7: { a: 2, b: 101 },
+    8: { a: 2, b: 11 },
+    9: { a: 2, b: 11 },
+    10: { a: 10, b: 11 }
   };
-  var SUP = { 2: '²', 3: '³', 4: '⁴', 5: '⁵' };
+  var SUP = { 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', 10: '¹⁰' };
 
   var I18N = {
     es: {
       tab: 'Laboratorio', title: 'Laboratorio · ocupación aritmética por potencias',
       sub: 'Mueve las fronteras y cambia la potencia m para ver cómo los compuestos de [aᵐ, bᵐ) se reparten por su menor factor primo (T-PART) hasta dejar solo los primos.',
-      nota: 'Esta es una <b>prueba interactiva</b>. El rango máximo lo determina T-CAS según los recursos concedidos (memoria de cálculo y de representación), no el tamaño de pantalla; <b>no es el motor SPARTACO real</b>. Cubre intervalos de potencia m ∈ {2,3,4,5} entre aᵐ y bᵐ, y verifica visualmente la convergencia T-POTENCIA = Möbius = SPF sobre la partición T-PART.',
+      nota: 'Esta es una <b>prueba interactiva</b>. El rango máximo lo determina T-CAS basado en los recursos concedidos (memoria de cálculo y de representación), no el tamaño de pantalla; <b>laboratorio interactivo</b>. Cubre intervalos de potencia m ∈ {2,3,4,5,6,7,8,9,10} entre aᵐ y bᵐ, y verifica visualmente la convergencia T-POTENCIA = Möbius = SPF sobre la partición T-PART.',
       la: 'Frontera inferior a', lb: 'Frontera superior b', unit: 'Expansión unitaria (b = a + 1)',
       pow: 'Potencia m', reset: 'Restablecer experimento', examples: 'Ejemplos:',
       interval: 'Intervalo', kCap: 'Capacidad', kComp: 'Compuestos', kPrim: 'Primos exactos', kSat: 'Saturación',
@@ -900,7 +910,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     en: {
       tab: 'Laboratory', title: 'Laboratory · arithmetic occupancy by powers',
       sub: 'Move the frontiers and switch the power m to see how the composites of [aᵐ, bᵐ) split by smallest prime factor (T-PART) until only primes remain.',
-      nota: 'This is an <b>interactive proof-of-concept</b>. The maximum range is set by T-CAS from the granted resources (computation and representation memory), not by screen size; it is <b>not the real SPARTACO engine</b>. It covers power intervals m ∈ {2,3,4,5} between aᵐ and bᵐ, and verifies visually the convergence T-POWER = Möbius = SPF over the T-PART partition.',
+      nota: 'This is an <b>interactive proof-of-concept</b>. The maximum range is set by T-CAS from the granted resources (computation and representation memory), not by screen size; it is <b>Interactive laboratory</b>. It covers power intervals m ∈ {2,3,4,5,6,7,8,9,10} between aᵐ and bᵐ, and verifies visually the convergence T-POWER = Möbius = SPF over the T-PART partition.',
       la: 'Lower frontier a', lb: 'Upper frontier b', unit: 'Unit expansion (b = a + 1)',
       pow: 'Power m', reset: 'Reset experiment', examples: 'Examples:',
       interval: 'Interval', kCap: 'Capacity', kComp: 'Composites', kPrim: 'Exact primes', kSat: 'Saturation',
