@@ -54,12 +54,18 @@ import importlib.util
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-AUDITOR_DIR = ROOT / 'modules' / 'auditor'
-INTERFACE_DIR = ROOT / 'modules' / 'interfaz'
-AUDITOR_FILE = AUDITOR_DIR / 'auditor_descarte.py'
-INTERFACE_FILE = INTERFACE_DIR / 'interfaz_3_AUDITOR.py'
 
+ROOT = Path(__file__).resolve().parent
+
+CORE_DIR         = ROOT / 'core'
+CORE_HEADER      = CORE_DIR / 'AARC_adapter.hpp'
+CORE_RUST_SRC    = CORE_DIR / 'administrador_responsabilidades.rs'
+CORE_LIB         = CORE_DIR / ('core.dll' if os.name == 'nt' else 'libcore.dylib' if sys.platform == 'darwin' else 'libcore.so')
+
+AUDITOR_DIR      = ROOT / 'modules' / 'auditor'
+INTERFACE_DIR    = ROOT / 'modules' / 'interfaz'
+AUDITOR_FILE     = AUDITOR_DIR / 'auditor_descarte.py'
+INTERFACE_FILE   = INTERFACE_DIR / 'interfaz_3_AUDITOR.py'
 
 def prepare() -> None:
     for file in (AUDITOR_FILE, INTERFACE_FILE):
