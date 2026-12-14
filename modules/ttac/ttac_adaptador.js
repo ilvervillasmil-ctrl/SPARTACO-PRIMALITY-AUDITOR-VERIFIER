@@ -26,13 +26,16 @@
   /* clasificación de un entero por el motor existente del auditor (verificar_numero_manual); se devuelve el resultado literal */
   A.verificarNumero = async function (n) { if (!hasM('verificar_numero_manual')) return null; return api().verificar_numero_manual(String(n)); };
 
-  /* presupuesto adaptativo de memoria para el motor existente del Laboratorio (criba de [0,b), ~1 byte por entero): memoria del dispositivo / 64, con 5·10^6 como mínimo garantizado */
-  A.limiteLab = function () { var gb = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4; return Math.max(5000000, Math.floor(gb * 1073741824 / 64)); };
+  /* cota de b para el motor existente del Laboratorio: la determina T-CAS (memoria de cálculo y de representación concedida) */
+  A.limiteLab = function () { var C = (typeof window !== 'undefined') ? window.TTAC_CAS : null; if (!C || typeof C.limiteLab !== 'function') return 0; var L = C.limiteLab(1); return L.disponible ? L.BMAX : 0; };   /* autoridad única: T-CAS.limiteLab (ruta SPF, m = 1); 0 = ruta no disponible */
   /* —— Laboratorio: primos de [a, b) tal como los entrega el motor existente (sin reimplementarlo) —— */
   A.primosLab = function (a, b) {
     if (!(A.capacidades().lab)) return { ok: false, motivo: 'motor del Laboratorio no disponible en esta página' };
-    a = Math.max(2, Math.floor(Number(a))); b = Math.floor(Number(b));
-    if (!isFinite(a) || !isFinite(b) || b <= a) return { ok: false, motivo: 'intervalo inválido' };
+    var A0 = typeof a === 'bigint' ? a : BigInt(Math.floor(Number(a))), B0 = typeof b === 'bigint' ? b : BigInt(Math.floor(Number(b)));
+    if (A0 < 2n) A0 = 2n;
+    if (B0 <= A0) return { ok: false, motivo: 'intervalo inválido' };
+    if (B0 > 9007199254740991n) return { ok: false, motivo: 'estado de la ruta: la criba [0,b) del Laboratorio indexa con enteros de Number (b ≤ 2^53−1); no es una condición matemática; para este dominio use primos certificados o el recorrido por etapas' };
+    a = Number(A0); b = Number(B0);
     if (b > A.limiteLab()) return { ok: false, motivo: 'el motor del Laboratorio criba [0,b) en memoria del hilo principal: b = ' + b + ' supera el presupuesto de memoria de este dispositivo (' + A.limiteLab() + '); no es una condición matemática; para este dominio use primos certificados o generadores' };
     var R = window.__labCompute(a, b, 1), out = [], i, ps = R && R.primes;
     if (!ps) return { ok: false, motivo: 'el motor del Laboratorio no devolvió la lista de primos' };
