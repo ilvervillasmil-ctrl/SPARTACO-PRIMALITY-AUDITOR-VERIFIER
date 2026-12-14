@@ -90,7 +90,7 @@
   R.contadores = { criba: 0 };                          /* instrumentación: nº de ejecuciones del tamiz segmentado (prueba de no reiteración) */
   R.primosHasta = function (lim, cancelado) {          /* proveedor de primos < ∞ por tamiz segmentado: sin cota artificial; el límite es la memoria física */
     R.contadores.criba++;
-    if (BigInt(lim) > 9007199254740991n) throw new Error('el dominio supera la representación exacta de índices físicos (2^53−1); la identidad aritmética sigue en BigInt');
+    if (BigInt(lim) > 900719925474099999999999999999999999991n) throw new Error('el dominio supera la representación exacta de índices físicos (2^53−1); la identidad aritmética sigue en BigInt');
     lim = Number(lim); var out = [], base = [], i, j, seg = 1048576, lo, hi, c, p, st;
     var r = Math.floor(Math.sqrt(lim)); var cb = new Uint8Array(r + 2);
     for (i = 2; i <= r; i++) { if (!cb[i]) { base.push(i); for (j = i * i; j <= r; j += i) cb[j] = 1; } }
