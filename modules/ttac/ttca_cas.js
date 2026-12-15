@@ -46,68 +46,11 @@
       jsHeapSizeLimit: pm && pm.jsHeapSizeLimit > 0 ? pm.jsHeapSizeLimit : null,
       deviceMemory: nav && typeof nav.deviceMemory === 'number' ? nav.deviceMemory : null };
   }
-  /* ---------- sonda de coste: datos del hardware H para el modelo de coste, medidos al inicio igual que M ----------
-     El procedimiento medido es el mismo que ejecuta una parte (ventana) del recorrido: asignación de c y m,
-     tamizado segmentado de la ventana con los primos base hasta √(hi), marcado de los primos menores que p y recorrido de los enteros.
-     Para anchos w = 2^a (a desde la resolución del reloj, mientras las muestras quepan en la memoria medida):
-       t_total(w) = tiempo mínimo de una parte completa de ancho w
-       t_proc(w)  = tiempo del proceso de los w enteros (tamizado, marcado y recorrido)  →  V(p,H) = w / t_proc(w) enteros por ns
-       t_aux(w)   = t_total(w) − t_proc(w)                                              →  C_aux(p,H) de preparación, transferencia y consolidación
-     C_div = tiempo de preparar la división (lista de primos base y tabla de celdas); C_union = tiempo de consolidar el resultado de una parte.
-     Core (tcas_coste_sonda) registra las muestras y decide k*. */
-  var costeMedido = null;
-  function sondaCoste() {
-    var muestras = [], w = 256, mem = Math.max(0, Math.floor(entorno().mem) || 0), i, j, q, st, c = null, m = null, s = 0, tIni = performance.now();
-    function primos(lim) { var c0 = new Uint8Array(lim + 1), o = [], x, y; for (x = 2; x <= lim; x++) { if (!c0[x]) { o.push(x); for (y = x * x; y <= lim; y += x) c0[y] = 1; } } return o; }
-    var lo0 = 1000003n;
-    function parte(w, soloProc) {   /* una parte (ventana) de ancho w: asignación de c y m, tamizado, marcado de primos menores y recorrido */
-      var lo = lo0, hi = lo + BigInt(w) - 1n, lim = Math.ceil(Math.sqrt(Number(hi))) + 1, bp = primos(lim), qq = 7;
-      if (!soloProc) { c = new Uint8Array(w); m = new Uint8Array(w); } else if (!c || c.length !== w) { c = new Uint8Array(w); m = new Uint8Array(w); c.fill(0); m.fill(0); }   /* el trabajo por entero empieza con c y m ya reservados */
-      for (i = 0; i < bp.length; i++) { q = bp[i]; if (q * q > Number(hi)) break; st = Number((BigInt(q) - lo % BigInt(q)) % BigInt(q)); var n0 = q * q - Number(lo); if (n0 > st) st = n0 >= w ? w : n0; for (j = st; j < w; j += q) c[j] = 1; }
-      var ps = bp.filter(function (x) { return x < qq; });
-      for (i = 0; i < ps.length; i++) { q = ps[i]; st = Number((BigInt(q) - lo % BigInt(q)) % BigInt(q)); for (j = st; j < w; j += q) m[j] = 1; }
-      s = 0; for (j = 0; j < w; j++) { if (!c[j]) s++; if (!m[j]) s++; }
-      return s;
-    }
-    function sinRecorrido(w) {   /* la parte con c y m ya reservados, sin el recorrido que consolida */
-      var lo = lo0, hi = lo + BigInt(w) - 1n, lim = Math.ceil(Math.sqrt(Number(hi))) + 1, bp = primos(lim);
-      if (!c || c.length !== w) { c = new Uint8Array(w); m = new Uint8Array(w); } c.fill(0); m.fill(0);
-      for (i = 0; i < bp.length; i++) { q = bp[i]; if (q * q > Number(hi)) break; st = Number((BigInt(q) - lo % BigInt(q)) % BigInt(q)); var n0 = q * q - Number(lo); if (n0 > st) st = n0 >= w ? w : n0; for (j = st; j < w; j += q) c[j] = 1; }
-      var ps = bp.filter(function (x) { return x < 7; }); for (i = 0; i < ps.length; i++) { q = ps[i]; st = Number((BigInt(q) - lo % BigInt(q)) % BigInt(q)); for (j = st; j < w; j += q) m[j] = 1; }
-    }
-    function medir(w, soloProc, repsFijas) {   /* mínimo por parte sobre repeticiones que superan la resolución del reloj */
-      var reps = repsFijas || 1, t0, dt, mejor = Infinity, r;
-      for (var vuelta = 0; vuelta < (repsFijas ? 2 : 3); vuelta++) {
-        if (repsFijas) { t0 = performance.now(); for (r = 0; r < reps; r++) parte(w, soloProc); dt = performance.now() - t0; }
-        else do { t0 = performance.now(); for (r = 0; r < reps; r++) parte(w, soloProc); dt = performance.now() - t0; if (dt < 5) reps *= 2; } while (dt < 5 && reps < 1e7);
-        if (dt / reps < mejor) mejor = dt / reps;
-      }
-      return mejor * 1e6;   /* ns por parte */
-    }
-    try {
-      for (;;) {
-        if (4 * w > mem / 4) break;                  /* c y m de ancho w ya no caben en la memoria medida */
-        var fijo = muestras.length && (+muestras[muestras.length - 1][1]) >= 5e6 ? 1 : 0;
-        var nsT = medir(w, false, fijo), nsP = Math.min(medir(w, true, fijo), nsT);
-        var reps = 1, t0, dt, mejor = Infinity;
-        do { t0 = performance.now(); for (var r2 = 0; r2 < reps; r2++) sinRecorrido(w); dt = performance.now() - t0; if (dt < 5) reps *= 2; } while (dt < 5 && reps < 1e7);
-        mejor = dt / reps * 1e6;
-        muestras.push([String(w), String(Math.round(nsT)), String(Math.round(nsP)), String(Math.round(mejor))]);
-        var rs = AARC ? AARC('tcas_coste_sonda', { muestras: muestras.map(function (q) { return q.join(':'); }).join(',') }) : null;   /* medidas crudas; core deriva V, c0, C_div, C_union y decide si seguir */
-        if (!rs || rs.seguir !== '1') break;
-        w *= 2;
-      }
-    } catch (e) { /* RangeError: la muestra ya no cabe */ }
-    var r = AARC ? AARC('tcas_coste_sonda', { muestras: muestras.map(function (q) { return q.join(':'); }).join(',') }) : null;
-    return { muestras: muestras, respuesta: r };
-  }
-  function costeEntorno() { if (costeMedido === null) costeMedido = sondaCoste(); return costeMedido; }
-  function entorno(remedir) {   /* adaptador: medida cruda del entorno, como la versión original: deviceMemory si el entorno lo expone; si no, la sonda de asignación */
-    if (medida && !remedir) return medida;
+  function entorno() {   /* adaptador: medida cruda del entorno, como la versión original: deviceMemory si el entorno lo expone; si no, la sonda de asignación; una sola medida */
+    if (medida) return medida;
     var gb = typeof navigator !== 'undefined' && navigator.deviceMemory;
     return (medida = gb ? { mem: gb * 1073741824, fuente: 'deviceMemory', entorno: entornoFisico() } : { mem: sonda(), fuente: 'sonda de asignación', entorno: entornoFisico() });
   }
-  function remedir() { return entorno(true); }
   function fijarProveedor(f) { proveedor = typeof f === 'function' ? f : null; }   /* AARC concede: número (bytes M) u objeto { M, Me, Tmax, Emax, P } */
   function recursos() {   /* adaptador: comunica la medida (y la concesión del proveedor, si la hay) y representa lo que decide core (tcas_recursos) */
     function num(x) { return x === null || x === undefined ? NaN : Number(x); }
@@ -247,7 +190,6 @@
     if (bAcum) planDemanda.b_acum = String(bAcum);
     var o = { lo: String(lo), hi: String(hi), Tmax: R.Tmax, Emax: R.Emax, Me: R.Me, autoridad: 'core', baseNivel: !baseCabe(isqrtCeil(hi), R.M), prND: false };   /* primos base por niveles solo si la lista base no cabe en M */
     var rv = AARC ? AARC('tcas_plan', planDemanda) : null;
-    if (rv && rv.estado === 'PLAN' && rv.coste_sonda === '1') { costeEntorno(); rv = AARC('tcas_plan', planDemanda); }   /* sin datos de coste medidos: medir V(p,H) y C_aux(p,H) y volver a pedir el plan */
     if (!rv || (rv.estado !== 'PLAN' && rv.estado !== 'SUSPENDIDA')) { o.wn = 0; o.wMax = 0; o.etapas = null; o.suspendida = Kb > 0n; o.ret = 0; o.mproc = 0; return o; }
     o.mproc = Number(rv.M); o.S = Number(rv.S); o.J = Number(rv.J); o.A = Number(rv.A); o.ret = Number(rv.retenido); o.tipo = rv.tipo;
     o.wB = Number(rv.w_b || 0); o.niveles = Number(rv.niveles || 0); o.mem1 = rv.mem1; if (rv.mem) o.mem = rv.mem;
@@ -314,7 +256,7 @@
     acumulativa: acumulativa, acumulativaConstante: acumulativaConstante, bitsResultado: bitsResultado, cotaBitsResultado: cotaBitsResultado,
     cotaGarantizada: cotaGarantizada, extension: extension, gamma: gamma, optimizar: optimizar,
     admiteNumber: admiteNumber, baseBytes: baseBytes, baseCabe: baseCabe, capacidadSPF: capacidadSPF, capacidadVentanaLab: capacidadVentanaLab, costeLab: costeLab, admiteLab: admiteLab, limiteLab: limiteLab, cpbLab: cpbLab, acumulador: acumulador, isqrtCeil: isqrtCeil, plan: plan, aarc: AARC, ventanasCCAC: ventanasCCAC, opVentana: opVentana, ventanaDe: ventanaDe, ventana: ventana, cobertura: cobertura, simular: simular,
-    maxNumber: Number.MAX_SAFE_INTEGER, remedir: remedir,
+    maxNumber: Number.MAX_SAFE_INTEGER,
     FORMULAS: [['T-CCAC-04', 'Segmentación conservativa'], ['T-CCAC-05', 'Congelación matemática'], ['T-CCAC-06.1', 'Capacidad dinámica'], ['T-CCAC-06.2', 'Capacidad estática'],
       ['T-CCAC-06.3', 'Capacidad procesual'], ['T-CCAC-07', 'Capacidad acumulativa'], ['T-CCAC-08', 'Crecimiento del estado congelado'], ['T-CCAC-09', 'Extensión por retención suficiente'],
       ['T-CCAC-10', 'Coeficiente de extensión'], ['T-CCAC-11', 'Distribución óptima'], ['T-CCAC-13', 'Continuidad sin frontera matemática artificial']] };
