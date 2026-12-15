@@ -814,15 +814,15 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     return true;
   }
   var DEF_M = {
-    2: { a: 2, b: 3000 },
-    3: { a: 37, b: 500 },
-    4: { a: 2, b: 500 },
-    5: { a: 2, b: 500 },
-    6: { a: 2, b: 500 },
-    7: { a: 2, b: 500 },
-    8: { a: 2, b: 500 },
-    9: { a: 2, b: 500 },
-    10: { a: 10, b: 500 }
+    2: { a: 2, b: 1000 },
+    3: { a: 37, b: 100 },
+    4: { a: 2, b: 100 },
+    5: { a: 2, b: 100 },
+    6: { a: 2, b: 100 },
+    7: { a: 2, b: 100 },
+    8: { a: 2, b: 100 },
+    9: { a: 2, b: 100 },
+    10: { a: 10, b: 100 }
   };
   var SUP = { 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', 10: '¹⁰' };
 
@@ -994,37 +994,114 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   function fmt(n) { try { return n.toLocaleString('es-ES'); } catch (e) { return String(n); } }
 
   /* ---------- núcleo aritmético exacto ---------- */
-  function compute(a, b, m) {
-    if (!(a >= 2 && b > a && m >= 1 && Math.floor(a) === a && Math.floor(b) === b && Math.floor(m) === m)) throw new Error('intervalo inadmisible: se requiere 2 ≤ a < b');
-    var lo = ipow(a, m), hi = ipow(b, m), K = hi - lo, i, j, x;
-    if (!(hi <= 18446744073709551615)) throw new Error('b^m excede el ancho de 64 bits de la ruta SPF; requiere segmentar');   /* condición de representación, verificada antes de asignar */
-
-    var wide = hi - 1 > 0xffffffff;
-    var spf = wide ? new BigUint64Array(hi) : new Uint32Array(hi);
-    var zero = wide ? 0n : 0;
-    for (i = 2; i < hi; i++) {
-      if (spf[i] === zero) {
-        var factor = wide ? BigInt(i) : i;
-        spf[i] = factor;
-        if (i * i < hi) for (j = i * i; j < hi; j += i) if (spf[j] === zero) spf[j] = factor;
+  // Una ventana usa índices locales. Las coordenadas y los factores nunca pasan por Number.
+  function ventanaSPF(lo, fin) {
+    var span = fin - lo, n = Number(span);
+    if (span <= 0n || !Number.isSafeInteger(n)) throw new RangeError('Ventana local no representable');
+    var spf = new Array(n).fill(0n), pendientes = n;
+    for (var p = 2n; pendientes && p*p < fin; p = p === 2n ? 3n : p+2n) {
+      var first = ((lo+p-1n)/p)*p;
+      if (first < p*p) first = p*p;
+      if (first >= fin) continue;
+      var step = p >= span ? n : Number(p);
+      for (var k = Number(first-lo); k < n; k += step) {
+        if (spf[k] === 0n) { spf[k] = p; pendientes--; }
       }
     }
-
+    for (var j=0; j<n; j++) if (spf[j] === 0n) spf[j] = lo+BigInt(j);
+    return {spf:spf,A:BigInt(pendientes),O:span-BigInt(pendientes)};
+  }
+  function intervaloLab(a,b,m) {
+    function entero(v) {
+      if (typeof v === 'number' && !Number.isSafeInteger(v)) throw Error('Use dígitos exactos o BigInt');
+      if (!/^[0-9]+$/.test(String(v))) throw Error('Solo enteros decimales / Decimal integers only');
+      return BigInt(v);
+    }
+    a=entero(a); b=entero(b); m=entero(m);
+    if(a<2n || b<=a || m<1n) throw Error('2 ≤ a < b, m ≥ 1');
+    return {lo:a**m, hi:b**m};
+  }
+  function trabajoExacto(e) {
+    var pos=e.data.lo, size=e.data.size;
+    try {
+      for (;;) {
+        try {
+          var r=ventanaSPF(pos,pos+size);
+          self.postMessage({next:pos+size,A:r.A,O:r.O}); return;
+        } catch (err) {
+          if (!(err instanceof RangeError) || size<=1n) throw err;
+          size/=2n;
+        }
+      }
+    } catch(err) { self.postMessage({error:String(err)}); }
+  }
+  function contarExacto() {
+    var rango, status=$('lab-status'), C=window.TTAC_CAS;
+    try { rango=intervaloLab($('lab-ea').value.trim(),$('lab-eb').value.trim(),$('lab-em').value.trim()); }
+    catch(err){ status.textContent=String(err); return; }
+    stopLab(); S.R=null; ovw=null; _cnt=null; geo=null;
+    $('lab-results').style.display='none'; $('lab-cancel').disabled=false;
+    var epoch=labEpoch, pos=rango.lo, A=0n, O=0n, K=rango.hi-pos, url, size, max=C.isqrtCeil(K);
+    function fail(err){ if(epoch===labEpoch){stopLab();status.textContent=String(err);} }
+    function capacidad(){
+      var n=C.capacidadVentanaLab(rango.hi);
+      if(n<1n) throw Error('T-CAS: memoria insuficiente / insufficient memory');
+      return n;
+    }
+    function next(){
+      var cap=capacidad(), resto=rango.hi-pos;
+      size=cap<max?cap:max; if(size>resto) size=resto;
+      status.textContent='['+rango.lo+', '+rango.hi+') · '+(pos-rango.lo)+' / '+K;
+      labWorker.postMessage({lo:pos,size:size});
+    }
+    try {
+      var src=ventanaSPF.toString()+'\nself.onmessage='+trabajoExacto.toString();
+      url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+      labWorker=new Worker(url);
+      labWorker.onerror=function(e){fail(e.message || 'Worker');};
+      labWorker.onmessageerror=function(){fail('Worker: mensaje inválido');};
+      labWorker.onmessage=function(e){
+        if(epoch!==labEpoch)return;
+        try {
+          var d=e.data; if(d.error)throw Error(d.error);
+          var delta=d.next-pos;
+          if(delta<1n || delta>size || d.A+d.O!==delta)throw Error('T-CCA');
+          if(delta>capacidad())throw Error('T-CAS: recursos revocados');
+          A+=d.A; O+=d.O; pos=d.next;
+          if(pos===rango.hi){
+            stopLab();
+            status.textContent='Listo / Ready · ['+rango.lo+', '+rango.hi+') · K = '+K+' · Primos / Primes = '+A+' · Compuestos / Composites = '+O;
+          } else {max=delta<size?delta:delta*2n; next();}
+        } catch(err){fail(err);}
+      };
+      next();
+      labGuard=setInterval(function(){try{if(epoch===labEpoch && capacidad()<size)fail('T-CAS: recursos revocados');}catch(err){fail(err);}},50);
+    } catch(err){fail(err);} finally {if(url)URL.revokeObjectURL(url);}
+  }
+  function cribaLab(hi) {
+    var spf = new Array(hi).fill(0n);
+    for (var i=2; i<hi; i++) {
+      if (spf[i] !== 0n) continue;
+      var p=BigInt(i);
+      spf[i]=p;
+      for(var j=i*i; j<hi; j+=i) if(spf[j]===0n) spf[j]=p;
+    }
+    return spf;
+  }
+  function compute(a,b,m) {
+    var range=intervaloLab(a,b,m), lo=Number(range.lo), hi=Number(range.hi), i,x;
+    if(!Number.isSafeInteger(hi)) throw Error('Use el conteo exacto por ventanas');
+    var K=hi-lo, spf=cribaLab(hi);
     var direct = {}, ex = {}, primes = [], O = 0, omegaCount = {};
     for (x = lo; x < hi; x++) {
-      var q0 = Number(spf[x]);
-      if (q0 === x) { primes.push(x); }
+      var q0 = spf[x];
+      if (q0 === BigInt(x)) { primes.push(x); }
       else {
         direct[q0] = (direct[q0] || 0) + 1; O++;
         if (!ex[q0]) ex[q0] = [];
         if (ex[q0].length < 8) ex[q0].push(x);
-        var om = 0, y = x;
-        if (wide) {
-          var yy = BigInt(x);
-          while (yy > 1n) { yy /= spf[yy]; om++; }
-        } else {
-          while (y > 1) { y /= spf[y]; om++; }
-        }
+        var om=0, y=BigInt(x);
+        while(y>1n){y/=spf[y];om++;}
         if (!omegaCount[q0]) omegaCount[q0] = { two: 0, three: 0, more: 0, max: 0 };
         if (om === 2) omegaCount[q0].two++;
         else if (om === 3) omegaCount[q0].three++;
@@ -1034,7 +1111,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     }
 
     var pr = [];
-    for (i = 2; i * i < hi; i++) if (Number(spf[i]) === i) pr.push(i);
+    for (i = 2; i * i < hi; i++) if (spf[i] === BigInt(i)) pr.push(i);
 
     var cao = [], allOk = true;
     pr.forEach(function (q, idx) {
@@ -1110,6 +1187,11 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       '<div class="lab-pow" id="lab-pow">' + POWERS.map(function (p) {
         return '<button type="button" data-m="' + p.m + '"' + (p.m === 2 ? ' class="active"' : '') + '>' + p.label + '</button>';
       }).join('') + '</div></div>' +
+      '<details><summary>Conteo exacto por ventanas / Exact count by blocks</summary>' +
+      '<div class="lab-row"><label>a <input type="text" inputmode="numeric" id="lab-ea" style="width:100%;max-width:18em"></label>' +
+      '<label>b <input type="text" inputmode="numeric" id="lab-eb" style="width:100%;max-width:18em"></label>' +
+      '<label>m <input type="text" inputmode="numeric" id="lab-em" style="width:5em"></label>' +
+      '<button type="button" class="btn secondary mini" id="lab-exact">Contar sin mapa / Count without map</button></div></details>' +
       '<div class="lab-ctrl">' +
       '<div class="lab-field"><label for="lab-a"><span id="lab-la"></span></label><input type="range" id="lab-a" min="2" step="1"><div class="lab-out" id="lab-ao"></div></div>' +
       '<div class="lab-field"><label for="lab-b"><span id="lab-lb"></span></label><input type="range" id="lab-b" min="3" step="1"><div class="lab-out" id="lab-bo"></div></div>' +
@@ -1133,6 +1215,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
 
   function wire() {
+    $('lab-ea').value=String(S.a); $('lab-eb').value=String(S.b); $('lab-em').value=String(S.m);
+    $('lab-exact').onclick=contarExacto;
     /* cambios de geometría (zoom, altura, regla, ajuste): el entero ancla conserva su sitio en pantalla (SNM-2) */
     function rezoom(fn) { if (!S.R) { fn(); return; } var a = currentAnchor(); fn(); applyAnchor(a); drawMap(); tip(selCell()); }
     $('lab-zoom').oninput = function () { rezoom(function () { fitMode = false; }); };
@@ -1306,16 +1390,11 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
 
   /* ---------- helpers de datos ---------- */
-  function groupOf(n) { var q = Number(S.R.spf[n]); return q === n ? 'P' : q; }
+  function groupOf(n) { var q = S.R.spf[n]; return q === BigInt(n) ? 'P' : Number(q); }
   function famList() { var R = S.R; return Object.keys(R.direct).map(Number).sort(function (x, y) { return x - y; }); }
   function factorStr(n) {
-    var R = S.R, out = [], x = n;
-    if (R.spf.BYTES_PER_ELEMENT === 8) {
-      var xx = BigInt(n);
-      while (xx > 1n) { var qq = R.spf[xx]; out.push(qq); xx /= qq; }
-    } else {
-      while (x > 1) { var q = R.spf[x]; out.push(q); x /= q; }
-    }
+    var R=S.R, out=[], x=BigInt(n);
+    while(x>1n){var q=R.spf[x];out.push(q);x/=q;}
     var c = {}; out.forEach(function (q) { c[q] = (c[q] || 0) + 1; });
     return Object.keys(c).map(function (q) { return c[q] > 1 ? q + '^' + c[q] : q; }).join(' · ');
   }
@@ -1382,7 +1461,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   var CPB = 2048;   /* separación base de la representación; T-CAS la aumenta (cpbLab) cuando la memoria concedida no cubre los puntos de control */
   function cpbOf(R) {
     if (R._cpb !== undefined) return R._cpb;
-    var nc = palette(R).nF + 1, C = window.TTAC_CAS, M = C ? C.proceso() : 0, libre = M - R.spf.byteLength - 8 * (R.primes ? R.primes.length : 0);
+    var nc = palette(R).nF + 1, C = window.TTAC_CAS, M = C ? C.proceso() : 0, libre = M - Number(C.costeLab(R.b,R.m,R.a).spf) - 8 * (R.primes ? R.primes.length : 0);
     return (R._cpb = C ? C.cpbLab(R.K, nc, libre, CPB) : null);   /* null: sin memoria para puntos de control → recuento por recorrido directo */
   }
   function checkpoints(R) {
@@ -1391,7 +1470,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var cp = new Uint32Array(nb * nc), run = new Uint32Array(nc), m, j = 0, q;
     for (m = R.lo; m < R.hi; m++) {
       if (((m - R.lo) % CB) === 0) { cp.set(run, ((m - R.lo) / CB) * nc); }
-      q = Number(spf[m]); run[q === m ? nF : look[q]]++;
+      q = spf[m]; run[q === BigInt(m) ? nF : look[q]]++;
     }
     cp.set(run, Math.ceil(R.K / CB) * nc);
     return (R._cp = cp);
@@ -1402,12 +1481,12 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     if (!_cnt || _cnt.length !== nc) { _cnt = new Float64Array(nc); _cnt.tmp = new Float64Array(nc); }
     var out = _cnt; out.fill(0);
     var CB = cpbOf(R);
-    if (CB === null || b - a <= 2 * CB) { for (m = a; m < b; m++) { q = Number(spf[m]); out[q === m ? nF : look[q]]++; } return out; }
+    if (CB === null || b - a <= 2 * CB) { for (m = a; m < b; m++) { q = spf[m]; out[q === BigInt(m) ? nF : look[q]]++; } return out; }
     var cp = checkpoints(R), tmp = out.tmp, ja = Math.floor((a - R.lo) / CB), jb = Math.floor((b - R.lo) / CB), k;
     /* A(b) − A(a):  puntos de control + restos  (resto de a: [ja·CPB, a) se resta; resto de b: [jb·CPB, b) se suma) */
     for (k = 0; k < nc; k++) out[k] = cp[jb * nc + k] - cp[ja * nc + k];
-    for (m = R.lo + ja * CB; m < a; m++) { q = Number(spf[m]); out[q === m ? nF : look[q]]--; }
-    for (m = R.lo + jb * CB; m < b; m++) { q = Number(spf[m]); out[q === m ? nF : look[q]]++; }
+    for (m = R.lo + ja * CB; m < a; m++) { q = spf[m]; out[q === BigInt(m) ? nF : look[q]]--; }
+    for (m = R.lo + jb * CB; m < b; m++) { q = spf[m]; out[q === BigInt(m) ? nF : look[q]]++; }
     return out;
   }
   /* Color de un bloque [start,end) de enteros absolutos: media exacta de los colores individuales.
@@ -1418,7 +1497,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var r = 0, gg = 0, b = 0, k, ns = 0, n = end - start, selK = sel === null ? -2 : (sel === 'P' ? nF : look[sel]), spf = R.spf, m, q, cn;
     var CB = cpbOf(R);
     if (CB === null || n <= 2 * CB) {        /* bloque pequeño: recorrido directo (más barato que sumar las nF+1 clases) */
-      for (m = start; m < end; m++) { q = Number(spf[m]); k = q === m ? nF : look[q]; if (k === selK) ns++; r += PR[k]; gg += PG[k]; b += PB[k]; }
+      for (m = start; m < end; m++) { q = spf[m]; k = q === BigInt(m) ? nF : look[q]; if (k === selK) ns++; r += PR[k]; gg += PG[k]; b += PB[k]; }
     } else {                                 /* bloque grande: C_k(a,b) = A_k(b) − A_k(a) con puntos de control */
       cn = classCounts(R, start, end);
       for (k = 0; k <= nF; k++) { r += cn[k] * PR[k]; gg += cn[k] * PG[k]; b += cn[k] * PB[k]; }
@@ -1545,7 +1624,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       if (plan) { ctx.font = plan.f + 'px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
       var xx, yy;
       for (i = 0; i < n; i++) {
-        var m = R.lo + pageOffset + i, q = Number(R.spf[m]), gr = q === m ? 'P' : q;
+        var m = R.lo + pageOffset + i, gr = groupOf(m);
         xx = (i % cols) * s; yy = Math.floor(i / cols) * s;
         ctx.globalAlpha = (S.sel === null || S.sel === gr) ? 1 : 0.13;
         ctx.fillStyle = gr === 'P' ? color('P') : color(gr, idx[gr]);
@@ -1646,8 +1725,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         ' (' + (100 * st.np / st.n).toFixed(1) + ' %) · ' + (en ? 'dominant: ' : 'dominante: ') + (st.dom === 'P' ? (en ? 'primes' : 'primos') : 'q = ' + st.dom);
       return;
     }
-    var q = Number(S.R.spf[m]);
-    el.textContent = q === m ? m + ' · ' + t.isPrime : m + ' = ' + factorStr(m) + ' · spf = ' + q + ' · ' + t.fam1 + ' q = ' + q;
+    var q = S.R.spf[m];
+    el.textContent = q === BigInt(m) ? m + ' · ' + t.isPrime : m + ' = ' + factorStr(m) + ' · spf = ' + q + ' · ' + t.fam1 + ' q = ' + q;
   }
 
   /* ---------- render ---------- */
@@ -1678,7 +1757,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       var adm=vigente();
       if(!adm.ok){stopLab();S.R=null;$('lab-status').textContent='Ruta no disponible / Route unavailable: '+adm.motivo;return;}
       try {
-        var source=ipow.toString()+'\n'+compute.toString()+'\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m);self.postMessage({result:r},[r.spf.buffer]);}catch(err){self.postMessage({error:String(err)});}};';
+        var source=intervaloLab.toString()+'\n'+cribaLab.toString()+'\n'+ipow.toString()+'\n'+compute.toString()+'\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m);delete r.spf;self.postMessage({result:r});}catch(err){self.postMessage({error:String(err)});}};';
         url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
         labWorker=new Worker(url);
         labWorker.onerror=function(e){fail(e.message||'Worker');};
@@ -1687,6 +1766,9 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
           if(epoch!==labEpoch)return;
           if(e.data.error){fail(e.data.error);return;}
           var v2=vigente(); if(!v2.ok){stopLab();S.R=null;$('lab-status').textContent='Recursos revocados / Resources revoked: '+v2.motivo;return;}
+          // Array<BigInt> no es transferible. Reconstruir evita clonar millones de objetos.
+          labWorker.terminate(); labWorker=null;
+          try{e.data.result.spf=cribaLab(e.data.result.hi);}catch(err){fail(err);return;}
           S.R=e.data.result; stopLab(); $('lab-results').style.display='';
           try{paint();$('lab-status').textContent='Listo / Ready';}catch(err){$('lab-status').textContent='Error: '+err;}
         };
@@ -2396,7 +2478,7 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
   var FRACCION_AUTO = 8;        /* M = M_total/8 mientras ningún proveedor (AARC) conceda otra cantidad: la fracción que la interfaz ya usaba para el Worker */
   var NACUM = 4;                /* acumuladores enteros por celda: múltiplos, familia, primos, coprimos */
   var BYTES_BASE = 8;           /* un Number por primo base */
-  var BYTES_SPF = 8;            /* BigUint64 por entero en la ruta materializada */
+  var BYTES_SPF_TOR = Float64Array.BYTES_PER_ELEMENT;  /* reserva previa del Toro, independiente del Laboratorio */
   var proveedor = null, medida = null;
 
   /* ---------- recursos físicos ---------- */
@@ -2419,7 +2501,10 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
     else { M = 0; valida = false; }                                                          /* proveedor presente con respuesta inválida (<0, NaN, null, undefined, ±∞): no se amplía la capacidad */
     var Me = num(o.Me); Me = Me >= 0 ? Math.floor(Me) : M;                                   /* sin reserva declarada, la retención puede usar M (T-CCAC-06.1 ya descuenta S y J del numerador) */
     var Tm = o.Tmax === undefined || o.Tmax === null ? Infinity : Number(o.Tmax), Em = o.Emax === undefined || o.Emax === null ? Infinity : Number(o.Emax);
-    return { M: M, Me: Me, Tmax: Tm, Emax: Em, P: o.P === undefined ? null : o.P, valida: valida };
+    var res={ M:M, Me:Me, Tmax:Tm, Emax:Em, P:o.P===undefined?null:o.P, valida:valida };
+    var ML=proveedor && (typeof o.M==='bigint' || typeof o.M==='string' && /^[0-9]+$/.test(o.M)) ? BigInt(o.M) : BigInt(M);
+    Object.defineProperty(res,'Mlab',{value:valida?ML:0n});
+    return res;
   }
   function proceso() { return recursos().M; }
 
@@ -2486,7 +2571,7 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
   function isqrtCeil(n) { n = BigInt(n); if (n < 2n) return n; var x = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (x + n / x) >> 1n) < x) x = t; return x * x < n ? x + 1n : x; }   /* ⌈√n⌉ exacto en enteros */
   function baseBytes(sb) { try { return Number(EXACTO.baseBytes(typeof sb === 'bigint' ? sb : BigInt(sb))); } catch (e) { return Infinity; } }   /* cota de bytes de la base de primos hasta sb (núcleo T-CCAC); sb entero exacto */       /* 8·π̂(√U), π̂(x) = x / ln x */
   function baseCabe(sb, disponible) { return baseBytes(sb) <= disponible; }
-  function capacidadSPF(mproc) { return Math.floor((mproc === undefined ? proceso() : mproc) / BYTES_SPF); }   /* enteros materializables en UNA etapa con SPF */
+  function capacidadSPF(mproc) { return Math.floor((mproc === undefined ? proceso() : mproc) / BYTES_SPF_TOR); }   /* enteros materializables en UNA etapa con SPF */
 
   /* ---------- aplicación al recorrido de T-TAC (cubo y toroide) ---------- */
   function acumulador(Kc) {     /* tipo entero suficiente para un recuento acotado por Kc (cota demostrada: cardinalidad de la celda): f64 exacto hasta 2⁵³−1 · u64 hasta 2⁶⁴−1 · big (BigInt) sin cota */
@@ -2505,44 +2590,45 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
 
   /* ---------- T-CAS · capacidad de la ruta del Laboratorio (autoridad única) ----------
      Intervalo [a^m, b^m): hi = b^m, lo = a^m, K = hi − lo, r = ⌈√hi⌉, nF ≤ ⌊r/2⌋+1 familias (q primo, q² < hi), nPr ≤ ⌊K/2⌋+1 primos.
-     Costes EXACTOS (arreglos tipados, bytes):
-       spf                4·hi                       Uint64Array(hi)
-       bloque de criba    min(65536, hi)             Uint8Array del recorrido por bloques de compute
-       índice de familias 4·(r+1)                    Int64Array (palette.look)
-       paleta RGB         3·(nF+1)                   3 × Uint8Array
-       conteos            2·8·(nF+1)                 acumulador y temporal (Float64Array)
-       puntos de control  8·(nF+1)  (mínimo)         Uint64Array de un solo bloque; el excedente lo asigna cpbLab con lo libre
-     Costes ESTIMADOS del entorno JavaScript (arreglos de números, 8 B por elemento):
-       lista de primos    8·(⌊K/2⌋+1)                cota demostrada del número de primos
-       bases de criba     8·(⌊r/2⌋+1)                primos q ≤ √hi del recorrido por bloques
-       transferencia      8·(⌊K/2⌋+1)                copia de la lista de primos al recibir el resultado
-     No contabilizados: objetos JavaScript auxiliares (direct, ex, omegaCount, estructuras del motor), cuyo tamaño depende del motor.
-     Se suman todos (sin suponer liberación intermedia). SPF usa 32 o 64 bits según hi − 1. */
+     Se presupuestan la tabla de factores, las listas, la criba auxiliar y la vista. */
+  // Estimación de referencias y magnitudes. JS no expone el tamaño real de sus objetos.
+  function bytesFactorLab(hi) {
+    var bits=BigInt(hi).toString(2).length;
+    return BigInt(Float64Array.BYTES_PER_ELEMENT + Math.ceil(bits / 8));
+  }
+  function capacidadVentanaLab(hi) {
+    var r=recursos();
+    return r.valida ? r.Mlab / bytesFactorLab(hi) : 0n;
+  }
   function costeLab(b, m, a) {
     var hi = BigInt(b) ** BigInt(m), lo = BigInt(a) ** BigInt(m), K = hi - lo, r = isqrtCeil(hi), nF = r / 2n + 1n, nc = nF + 1n, pr = K / 2n + 1n;
-    var exacto = (hi <= 4294967296n ? 4n : 8n) * hi + (hi < 65536n ? hi : 65536n) + 4n * (r + 1n) + 3n * nc + 16n * nc + 8n * nc;
-    var estimado = 8n * pr + 8n * (r / 2n + 1n) + 8n * pr;
-    return { hi: hi, K: K, exacto: exacto, estimado: estimado, total: exacto + estimado, ancho: hi <= 18446744073709551615n };
+    var exacto = (hi < 65536n ? hi : 65536n) + 4n * (r + 1n) + 3n * nc + 16n * nc + 8n * nc;
+    var spf=bytesFactorLab(hi)*hi;
+    var estimado = spf + 8n * pr + 8n * (r / 2n + 1n) + 8n * pr;
+    return { hi:hi, K:K, spf:spf, exacto:exacto, estimado:estimado, total:exacto+estimado };
   }
-  /* admisión de una ejecución concreta (a, b, m) con la concesión vigente: la usan __labCompute, el adaptador y el despacho al Worker */
-  function admiteLab(a, b, m) {
-    var M, c;
-    if (!(a >= 2 && b > a && m >= 1 && Math.floor(a) === a && Math.floor(b) === b && Math.floor(m) === m)) return { ok: false, motivo: 'intervalo inadmisible: se requiere 2 ≤ a < b' };
-    try { var rr = recursos(); M = rr.M; if (!rr.valida) return { ok: false, motivo: 'concesión inválida del proveedor' }; } catch (e) { return { ok: false, motivo: 'proveedor de recursos sin respuesta' }; }
-    c = costeLab(b, m, a);
-    if (!c.ancho) return { ok: false, motivo: 'b^m excede el ancho de 64 bits de la ruta; requiere segmentar' };
-    if (c.total > BigInt(M)) return { ok: false, motivo: 'coste ' + c.total + ' B > concesión ' + M + ' B' };
-    return { ok: true, motivo: '', concesion: M, coste: c.total };
+  // Admisión de la vista completa. El contador por ventanas consulta su propia capacidad.
+  function admiteLab(a,b,m) {
+    try {
+      if (![a,b,m].every(Number.isSafeInteger) || a<2 || b<=a || m<1) return {ok:false,motivo:'Use el conteo exacto por ventanas'};
+      var rr=recursos();
+      if(!rr.valida)return {ok:false,motivo:'concesión inválida del proveedor'};
+      var c=costeLab(b,m,a);
+      if(c.total>rr.Mlab)return {ok:false,motivo:'coste '+c.total+' B > concesión '+rr.Mlab+' B'};
+      if(!Number.isSafeInteger(Number(c.hi)))return {ok:false,motivo:'Use el conteo exacto por ventanas'};
+      return {ok:true,motivo:'',concesion:rr.Mlab,coste:c.total};
+    } catch(err){return {ok:false,motivo:String(err)};}
   }
-  function limiteLab(m, mproc) {
-    var M;
-    try { if (mproc === undefined) { var rr = recursos(); M = rr.valida ? rr.M : 0; } else M = mproc; } catch (e) { return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'proveedor de recursos sin respuesta' }; }
-    if (!(M >= 1) || !isFinite(M)) return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'recursos concedidos insuficientes (' + M + ' B)' };
-    var Mb = BigInt(Math.floor(M)), lo = 3, hi = 18446744073709551616, mid, c;
-    function cabe(b) { c = costeLab(b, m, 2); return c.ancho && c.total <= Mb; }
-    if (!cabe(3)) return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'la concesión no cubre el intervalo mínimo 2 ≤ a < b = 3' };
-    while (lo < hi) { mid = Math.floor((lo + hi + 1) / 2); if (cabe(mid)) lo = mid; else hi = mid - 1; }   /* mayor b con coste ≤ M (coste monótono en b) */
-    return { disponible: true, AMAX: lo - 1, BMAX: lo, motivo: '' };
+  function limiteLab(m,mproc) {
+    try {
+      var M=mproc===undefined ? recursos().Mlab : BigInt(mproc);
+      function cabe(b){return costeLab(b,m,2).total<=M;}
+      var lo=3n,hi=lo;
+      if(!cabe(lo))throw Error('T-CAS: memoria insuficiente para la vista completa');
+      while(cabe(hi)){lo=hi;hi*=2n;}
+      while(hi-lo>1n){var mid=(hi+lo)/2n;if(cabe(mid))lo=mid;else hi=mid;}
+      return {disponible:true,AMAX:Number(lo-1n),BMAX:Number(lo),motivo:'',baseExacta:lo};
+    }catch(err){return {disponible:false,AMAX:0,BMAX:0,motivo:String(err)};}
   }
   /* separación de los puntos de control: menor CPB ≥ base con 4·(⌈K/CPB⌉+1)·nc ≤ libre ; null si ni un bloque cabe */
   function cpbLab(K, nc, libre, base) {
@@ -2563,7 +2649,7 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
     capDinamica: capDinamica, capEstatica: capEstatica, retencionCabe: retencionCabe, procesualConstante: procesualConstante, procesual: procesual,
     acumulativa: acumulativa, acumulativaConstante: acumulativaConstante, bitsResultado: bitsResultado, cotaBitsResultado: cotaBitsResultado,
     cotaGarantizada: cotaGarantizada, extension: extension, gamma: gamma, optimizar: optimizar,
-    admiteNumber: admiteNumber, baseBytes: baseBytes, baseCabe: baseCabe, capacidadSPF: capacidadSPF, costeLab: costeLab, admiteLab: admiteLab, limiteLab: limiteLab, cpbLab: cpbLab, acumulador: acumulador, isqrtCeil: isqrtCeil, plan: plan, ventana: ventana, cobertura: cobertura, simular: simular,
+    admiteNumber: admiteNumber, baseBytes: baseBytes, baseCabe: baseCabe, capacidadSPF: capacidadSPF, capacidadVentanaLab: capacidadVentanaLab, costeLab: costeLab, admiteLab: admiteLab, limiteLab: limiteLab, cpbLab: cpbLab, acumulador: acumulador, isqrtCeil: isqrtCeil, plan: plan, ventana: ventana, cobertura: cobertura, simular: simular,
     maxNumber: Number.MAX_SAFE_INTEGER, FRACCION_AUTO: FRACCION_AUTO,
     FORMULAS: [['T-CCAC-04', 'Segmentación conservativa'], ['T-CCAC-05', 'Congelación matemática'], ['T-CCAC-06.1', 'Capacidad dinámica'], ['T-CCAC-06.2', 'Capacidad estática'],
       ['T-CCAC-06.3', 'Capacidad procesual'], ['T-CCAC-07', 'Capacidad acumulativa'], ['T-CCAC-08', 'Crecimiento del estado congelado'], ['T-CCAC-09', 'Extensión por retención suficiente'],
@@ -3882,7 +3968,7 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
     if (typeof window.__labCompute !== 'function') { r.laboratorio_actual = Lg('motor del Laboratorio no presente en esta página', 'Laboratory engine not present on this page'); return; }
     if (L < 2 || L + K > LIMLAB()) { r.laboratorio_actual = Lg('contraste omitido: L+K supera el presupuesto de memoria de este dispositivo para el motor existente del Laboratorio (criba [0, L+K) en el hilo principal, límite ' + LIMLAB() + '); no es una condición matemática de T-TAC', 'comparison skipped: L+K exceeds this device\'s memory budget for the existing Laboratory engine (sieve of [0, L+K) on the main thread, limit ' + LIMLAB() + '); not a mathematical condition of T-TAC'); return; }
     var t0 = performance.now(), R = window.__labCompute(L, L + K, 1), ms = Math.round((performance.now() - t0) * 100) / 100;
-    r.laboratorio_actual = { valor_familia_p: String(R.direct[p] || 0), ms: ms, memoria_bytes_spf: 4 * (L + K), coincide_con_analitico: String(R.direct[p] || 0) === String(r.analitico.valor) };
+    r.laboratorio_actual = { valor_familia_p: String(R.direct[p] || 0), ms: ms, memoria_bytes_spf_estimada: String(window.TTAC_CAS.costeLab(L+K,1,L).spf), coincide_con_analitico: String(R.direct[p] || 0) === String(r.analitico.valor) };
   }
   function exportJSON() {
     if (!lastExp) return;
