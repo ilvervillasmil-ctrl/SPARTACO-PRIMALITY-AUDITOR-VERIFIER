@@ -71,8 +71,7 @@
   T.orbitas = function (M, q) { var d = gcd(M, q); return { D: d, T: M / d, cierra: mod((M / d) * q, M) === 0n }; };
 
   /* T-TAC-11  Periodicidad factorial:  W_q = ∏_{p<q} p ;  F_q = { q·k : k ≥ q, gcd(k, W_q) = 1 } ;  P_q = q·W_q ;  O_q = φ(W_q). */
-  function primosHasta(n) { if (BigInt(n) > 9007199254740991n) return T.raci.primosHasta(n);   /* sobre 2^53−1 la conversión a Number no es exacta: se usa la ruta con origen BigInt */
-    var s = [], c = new Uint8Array(Number(n) + 1), i, j, out = []; for (i = 2; i <= Number(n); i++) { if (!c[i]) { out.push(big(i)); for (j = i * i; j <= Number(n); j += i) c[j] = 1; } } return out; }
+  function primosHasta(n) { var s = [], c = new Uint8Array(Number(n) + 1), i, j, out = []; for (i = 2; i <= Number(n); i++) { if (!c[i]) { out.push(big(i)); for (j = i * i; j <= Number(n); j += i) c[j] = 1; } } return out; }
   T.primosHasta = primosHasta;
   T.primosMenores = function (q) { return primosHasta(q - 1n); };
   T.W = function (q) { return T.primosMenores(q).reduce(function (a, p) { return a * p; }, 1n); };
@@ -89,39 +88,17 @@
      Estadísticas: visited (nodos), zero (ramas con C=0), terms (términos sumados), podadas (productos > b descartados por cota). */
   var R = T.raci = {};
   R.contadores = { criba: 0 };                          /* instrumentación: nº de ejecuciones del tamiz segmentado (prueba de no reiteración) */
-  R.primosHasta = function (lim, cancelado) {          /* proveedor de primos ≤ lim por tamiz segmentado: sin cota artificial; el límite es el recurso físico (memoria), que se informa como estado */
+  R.primosHasta = function (lim, cancelado) {          /* proveedor de primos < ∞ por tamiz segmentado: sin cota artificial; el límite es la memoria física */
     R.contadores.criba++;
-    var Lm = BigInt(lim), out = [], base = [], i, j, seg = 1048576, c, p, st, r, cb;
-    if (Lm < 2n) return out;
-    if (Lm <= 9007199254740991n) {                       /* ruta de índices nativos exactos */
-      lim = Number(Lm); var lo, hi;
-      r = Math.floor(Math.sqrt(lim)); while (r * r > lim) r--; while ((r + 1) * (r + 1) <= lim) r++;   /* ⌊√lim⌋ exacta */
-      cb = new Uint8Array(r + 2);
-      for (i = 2; i <= r; i++) { if (!cb[i]) { base.push(i); for (j = i * i; j <= r; j += i) cb[j] = 1; } }
-      for (lo = 2; lo <= lim; lo += seg) {
-        if (cancelado && cancelado()) throw new Error('RACI: cancelado');
-        hi = Math.min(lim, lo + seg - 1); c = new Uint8Array(hi - lo + 1);
-        for (i = 0; i < base.length; i++) { p = base[i]; if (p * p > hi) break; st = Math.max(p * p, Math.ceil(lo / p) * p); for (j = st; j <= hi; j += p) c[j - lo] = 1; }
-        for (i = 0; i <= hi - lo; i++) if (!c[i]) out.push(BigInt(lo + i));
-      }
-      return out;
-    }
-    /* ruta con origen BigInt (lim > 2^53−1): mismos tramos; los índices dentro del tramo son Number y el origen de cada tramo es BigInt exacto */
-    var rb = (function (n) { var x = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (x + n / x) >> 1n) < x) x = t; return x; })(Lm);
-    if (rb > 9007199254740991n) throw new RangeError('la base de primos hasta ⌊√lim⌋ excede la representación de índices físicos; se requiere segmentar la base');
-    r = Number(rb); cb = new Uint8Array(r + 2);
+    if (BigInt(lim) > 9007199254740991n) throw new Error('el dominio supera la representación exacta de índices físicos (2^53−1); la identidad aritmética sigue en BigInt');
+    lim = Number(lim); var out = [], base = [], i, j, seg = 1048576, lo, hi, c, p, st;
+    var r = Math.floor(Math.sqrt(lim)); var cb = new Uint8Array(r + 2);
     for (i = 2; i <= r; i++) { if (!cb[i]) { base.push(i); for (j = i * i; j <= r; j += i) cb[j] = 1; } }
-    var loB, hiB, n, bp, first, idx;
-    for (loB = 2n; loB <= Lm; loB += BigInt(seg)) {
+    for (lo = 2; lo <= lim; lo += seg) {
       if (cancelado && cancelado()) throw new Error('RACI: cancelado');
-      hiB = loB + BigInt(seg) - 1n; if (hiB > Lm) hiB = Lm; n = Number(hiB - loB + 1n); c = new Uint8Array(n);
-      for (i = 0; i < base.length; i++) {
-        bp = BigInt(base[i]); if (bp * bp > hiB) break;
-        first = ((loB + bp - 1n) / bp) * bp; if (first < bp * bp) first = bp * bp;
-        if (first > hiB) continue; idx = Number(first - loB); p = base[i];
-        for (j = idx; j < n; j += p) c[j] = 1;
-      }
-      for (i = 0; i < n; i++) if (!c[i]) out.push(loB + BigInt(i));
+      hi = Math.min(lim, lo + seg - 1); c = new Uint8Array(hi - lo + 1);
+      for (i = 0; i < base.length; i++) { p = base[i]; if (p * p > hi) break; st = Math.max(p * p, Math.ceil(lo / p) * p); for (j = st; j <= hi; j += p) c[j - lo] = 1; }
+      for (i = 0; i <= hi - lo; i++) if (!c[i]) out.push(BigInt(lo + i));
     }
     return out;
   };
