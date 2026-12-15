@@ -30,11 +30,21 @@
   var proveedor = null, medida = null;
 
   /* ---------- recursos físicos ---------- */
-  function sonda() {            /* sin deviceMemory: mayor asignación que el entorno concede DE VERDAD. Cada intento se toca (un byte por página de 4 KiB) antes de aceptarlo:
-                                   una asignación no tocada solo reserva espacio virtual y no falla aunque no haya memoria física. Se libera al soltar la referencia. Duplicando hasta el primer RangeError (tope 2⁴⁰) */
-    var n = 4096, ult = 0, PAGINA = 4096;
-    try { for (;;) { var a = new Uint8Array(n); for (var i = 0; i < n; i += PAGINA) a[i] = 1; a[n - 1] = 1; a = null; ult = n; n *= 2; } } catch (e) { /* RangeError: límite hallado */ }
+  function sonda() {            /* sin jsHeapSizeLimit (Safari): mayor asignación contigua que el motor concede, duplicando hasta el primer RangeError (tope 2^40).
+                                   No se escribe la asignación: escribir cada página compromete memoria física hasta el límite de la pestaña y en iOS el sistema
+                                   cierra la pestaña antes de que llegue el RangeError. Se libera al soltar la referencia. */
+    var n = 4096, ult = 0;
+    try { for (;;) { var a = new Uint8Array(n); if (a.length !== n) break; a = null; ult = n; if (n >= 1099511627776) break; n *= 2; } } catch (e) { /* RangeError: límite hallado */ }
     return ult;
+  }
+  function entornoFisico() {     /* entorno en que se abre la interfaz: solo lee datos que el entorno expone; no reserva memoria */
+    var nav = typeof navigator !== 'undefined' ? navigator : null, ua = nav && nav.userAgent ? String(nav.userAgent) : '';
+    var tactil = !!(nav && nav.maxTouchPoints > 1), ios = /iP(hone|ad|od)/.test(ua) || (tactil && /Macintosh/.test(ua));
+    var pm = typeof performance !== 'undefined' && performance.memory ? performance.memory : null;
+    return { ios: ios, movil: ios || /Android|Mobile|Tablet/i.test(ua), tactil: tactil,
+      wasm: typeof WebAssembly !== 'undefined' && typeof WebAssembly.Instance === 'function', worker: typeof Worker !== 'undefined',
+      jsHeapSizeLimit: pm && pm.jsHeapSizeLimit > 0 ? pm.jsHeapSizeLimit : null,
+      deviceMemory: nav && typeof nav.deviceMemory === 'number' ? nav.deviceMemory : null };
   }
   /* ---------- sonda de coste: datos del hardware H para el modelo de coste, medidos al inicio igual que M ----------
      El procedimiento medido es el mismo que ejecuta una parte (ventana) del recorrido: asignación de c y m,
@@ -94,7 +104,10 @@
   function costeEntorno() { if (costeMedido === null) costeMedido = sondaCoste(); return costeMedido; }
   function entorno(remedir) {   /* adaptador: medida cruda del entorno; se vuelve a medir cuando una asignación falla */
     if (medida && !remedir) return medida;
-    return (medida = { mem: sonda(), fuente: 'sonda de asignación' });
+    var ef = entornoFisico();
+    /* límite real del motor cuando lo expone (jsHeapSizeLimit); si no, la mayor asignación contigua que el motor concede (sonda) */
+    if (ef.jsHeapSizeLimit) return (medida = { mem: ef.jsHeapSizeLimit, fuente: 'performance.memory.jsHeapSizeLimit', entorno: ef });
+    return (medida = { mem: sonda(), fuente: 'sonda de asignación', entorno: ef });
   }
   function remedir() { return entorno(true); }
   function fijarProveedor(f) { proveedor = typeof f === 'function' ? f : null; }   /* AARC concede: número (bytes M) u objeto { M, Me, Tmax, Emax, P } */
@@ -297,7 +310,7 @@
     return { activaBytes: q.M - q.A - S - J, Cd: Cd, Ce: S, Cp: Cp, tEtapa: t, C: C, Gamma: Cd > 0 ? extension(C, Cd) : null, energiaWh: Cp * e / 3600 };
   }
 
-  var C = { entorno: entorno, fijarProveedor: fijarProveedor, recursos: recursos, proceso: proceso, segmentos: segmentos, cubre: cubre, plegar: plegar,
+  var C = { entorno: entorno, entornoFisico: entornoFisico, fijarProveedor: fijarProveedor, recursos: recursos, proceso: proceso, segmentos: segmentos, cubre: cubre, plegar: plegar,
     capDinamica: capDinamica, capEstatica: capEstatica, retencionCabe: retencionCabe, procesualConstante: procesualConstante, procesual: procesual,
     acumulativa: acumulativa, acumulativaConstante: acumulativaConstante, bitsResultado: bitsResultado, cotaBitsResultado: cotaBitsResultado,
     cotaGarantizada: cotaGarantizada, extension: extension, gamma: gamma, optimizar: optimizar,
