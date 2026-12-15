@@ -1100,7 +1100,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         direct[q0] = (direct[q0] || 0) + 1; O++;
         if (!ex[q0]) ex[q0] = [];
         if (ex[q0].length < 8) ex[q0].push(x);
-        var om=0, y=BigInt(x);
+        var om=0, y=x;
         while(y>1){y=y/Number(spf[y]);om++;}
         if (!omegaCount[q0]) omegaCount[q0] = { two: 0, three: 0, more: 0, max: 0 };
         if (om === 2) omegaCount[q0].two++;
@@ -1393,8 +1393,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   function groupOf(n) { var q = Number(S.R.spf[n]); return q === n ? 'P' : q; }
   function famList() { var R = S.R; return Object.keys(R.direct).map(Number).sort(function (x, y) { return x - y; }); }
   function factorStr(n) {
-    var R=S.R, out=[], x=BigInt(n);
-    while(x>1n){var q=R.spf[x];out.push(q);x/=q;}
+    var R=S.R, out=[], x=n;
+    while(x>1){var q=Number(R.spf[x]);out.push(q);x/=q;}
     var c = {}; out.forEach(function (q) { c[q] = (c[q] || 0) + 1; });
     return Object.keys(c).map(function (q) { return c[q] > 1 ? q + '^' + c[q] : q; }).join(' · ');
   }
