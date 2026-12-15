@@ -999,9 +999,15 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var lo = ipow(a, m), hi = ipow(b, m), K = hi - lo, i, j, x;
     if (!(hi <= 18446744073709551615)) throw new Error('b^m excede el ancho de 64 bits de la ruta SPF; requiere segmentar');   /* condición de representación, verificada antes de asignar */
 
-    var spf = new BigUint64Array(hi);
+    var wide = hi - 1 > 0xffffffff;
+    var spf = wide ? new BigUint64Array(hi) : new Uint32Array(hi);
+    var zero = wide ? 0n : 0;
     for (i = 2; i < hi; i++) {
-      if (spf[i] === 0n) { spf[i] = BigInt(i); if (i * i < hi) for (j = i * i; j < hi; j += i) if (spf[j] === 0n) spf[j] = BigInt(i); }
+      if (spf[i] === zero) {
+        var factor = wide ? BigInt(i) : i;
+        spf[i] = factor;
+        if (i * i < hi) for (j = i * i; j < hi; j += i) if (spf[j] === zero) spf[j] = factor;
+      }
     }
 
     var direct = {}, ex = {}, primes = [], O = 0, omegaCount = {};
@@ -1013,7 +1019,12 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         if (!ex[q0]) ex[q0] = [];
         if (ex[q0].length < 8) ex[q0].push(x);
         var om = 0, y = x;
-        while (y > 1) { y = y / Number(spf[y]); om++; }
+        if (wide) {
+          var yy = BigInt(x);
+          while (yy > 1n) { yy /= spf[yy]; om++; }
+        } else {
+          while (y > 1) { y /= spf[y]; om++; }
+        }
         if (!omegaCount[q0]) omegaCount[q0] = { two: 0, three: 0, more: 0, max: 0 };
         if (om === 2) omegaCount[q0].two++;
         else if (om === 3) omegaCount[q0].three++;
@@ -1299,7 +1310,12 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   function famList() { var R = S.R; return Object.keys(R.direct).map(Number).sort(function (x, y) { return x - y; }); }
   function factorStr(n) {
     var R = S.R, out = [], x = n;
-    while (x > 1) { var q = Number(R.spf[x]); out.push(q); x = x / q; }
+    if (R.spf.BYTES_PER_ELEMENT === 8) {
+      var xx = BigInt(n);
+      while (xx > 1n) { var qq = R.spf[xx]; out.push(qq); xx /= qq; }
+    } else {
+      while (x > 1) { var q = R.spf[x]; out.push(q); x /= q; }
+    }
     var c = {}; out.forEach(function (q) { c[q] = (c[q] || 0) + 1; });
     return Object.keys(c).map(function (q) { return c[q] > 1 ? q + '^' + c[q] : q; }).join(' · ');
   }
@@ -1366,7 +1382,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   var CPB = 2048;   /* separación base de la representación; T-CAS la aumenta (cpbLab) cuando la memoria concedida no cubre los puntos de control */
   function cpbOf(R) {
     if (R._cpb !== undefined) return R._cpb;
-    var nc = palette(R).nF + 1, C = window.TTAC_CAS, M = C ? C.proceso() : 0, libre = M - 4 * R.hi - 8 * (R.primes ? R.primes.length : 0);
+    var nc = palette(R).nF + 1, C = window.TTAC_CAS, M = C ? C.proceso() : 0, libre = M - R.spf.byteLength - 8 * (R.primes ? R.primes.length : 0);
     return (R._cpb = C ? C.cpbLab(R.K, nc, libre, CPB) : null);   /* null: sin memoria para puntos de control → recuento por recorrido directo */
   }
   function checkpoints(R) {
@@ -1786,6 +1802,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 
   function init() {
     if (!build()) return;
+    texts();
     var orig = window.showTab;
     window.showTab = function (v) {
       var lab = $('view-lab'), tab = $('tab-lab');
@@ -1803,7 +1820,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     $('tab-lab').textContent = T().tab;
     new MutationObserver(function () {
       $('tab-lab').textContent = T().tab;
-      if (!$('view-lab').classList.contains('hidden')) paint();
+      if (S.R && !$('view-lab').classList.contains('hidden')) paint(); else texts();
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   }
   /* entrada pública del motor: la ejecución exige la admisión vigente de T-CAS (admiteLab) antes de asignar memoria */
@@ -2500,10 +2517,10 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
        bases de criba     8·(⌊r/2⌋+1)                primos q ≤ √hi del recorrido por bloques
        transferencia      8·(⌊K/2⌋+1)                copia de la lista de primos al recibir el resultado
      No contabilizados: objetos JavaScript auxiliares (direct, ex, omegaCount, estructuras del motor), cuyo tamaño depende del motor.
-     Se suman todos (sin suponer liberación intermedia). Condición de representación: hi ≤ 2^32 − 1 (valores de spf en Uint64). */
+     Se suman todos (sin suponer liberación intermedia). SPF usa 32 o 64 bits según hi − 1. */
   function costeLab(b, m, a) {
     var hi = BigInt(b) ** BigInt(m), lo = BigInt(a) ** BigInt(m), K = hi - lo, r = isqrtCeil(hi), nF = r / 2n + 1n, nc = nF + 1n, pr = K / 2n + 1n;
-    var exacto = BigInt(BYTES_SPF) * hi + (hi < 65536n ? hi : 65536n) + 4n * (r + 1n) + 3n * nc + 16n * nc + 8n * nc;
+    var exacto = (hi <= 4294967296n ? 4n : 8n) * hi + (hi < 65536n ? hi : 65536n) + 4n * (r + 1n) + 3n * nc + 16n * nc + 8n * nc;
     var estimado = 8n * pr + 8n * (r / 2n + 1n) + 8n * pr;
     return { hi: hi, K: K, exacto: exacto, estimado: estimado, total: exacto + estimado, ancho: hi <= 18446744073709551615n };
   }
