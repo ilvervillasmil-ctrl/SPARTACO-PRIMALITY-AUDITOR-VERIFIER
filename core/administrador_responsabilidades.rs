@@ -1883,6 +1883,655 @@ mod pruebas_refinacion_quirurgica {
     }
 }
 
+// ═════════════════════════════════════════════════════════════════
+// T-VENT · T-PART por ventanas de memoria acotada (versión 2)
+// Objetivo. Recorrer [lo, hi) por ventanas consecutivas cuyo tamaño w sale solo de la memoria M concedida por T-CAS, con conteos exactos y estado reanudable. Memoria, operaciones y tiempo son consecuencias de M; ningún valor se fija a mano.
+// Premisas (P).
+// • P1: lo ≥ 2 y K = hi − lo ≥ 1.
+// • P2: M ≥ Mem(1) (VENT-2). Si no se cumple, la etapa se suspende por recursos.
+// • P3: lo, hi, s, e, q² y j_q se manejan en BigInt.
+// • P4: ℓ ≥ 1, el tamaño de la ventana de cada nivel de primos base, lo fija T-CAS y no depende de s.
+// • P5: la tabla de conteos por familia va paginada: una página de ℓ conteos reside en memoria y las demás quedan en el estado congelado, fuera de la memoria del proceso (almacenamiento externo: IndexedDB en el visor, o entregado al llamador en core). Si el estado congelado residiera en la memoria del proceso, su tamaño S se suma a Mem.
+// Definiciones.
+// • VENT-1 · Anchos. β(x) = ⌊log₂ x⌋ + 1 (bits de x ≥ 1). Nivel d ≥ 0: w_B,d = ⌈β(⌊hi^(1/2^(d+1))⌋) / 8⌉ bytes. La ventana principal usa w_B = w_B,0 = ⌈β(⌊√hi⌋) / 8⌉. ρ = ⌈β(hi) / 8⌉ bytes por número hallado. c = ⌈β(K) / 8⌉ bytes por conteo. b_p = w_B bytes por primo base (se guarda q; j_q se recalcula en cada ventana). No hay conjunto cerrado de tamaños: el ancho crece con el número.
+// • VENT-2 · Memoria. D(hi) = ⌈log₂ log₂ hi⌉ es el número de niveles de primos base (cota). L = Σ para d = 1 … D de ( b_p·ℓ + w_B,d·ℓ ) + c·ℓ, que cuenta, por nivel, el lote y su ventana de criba de ℓ enteros, más la página de conteos. Los primos hallados en la ventana son a lo sumo ⌊w/2⌋ + 1, así que Mem(w) = w_B·w + ρ·(⌊w/2⌋ + 1) + L.
+// • VENT-3 · Tamaño de ventana. w = máx { w ≥ 1 : Mem(w) ≤ M } con X = M − L − ρ: w_par = 2·⌊X / (2·w_B + ρ)⌋; w_impar = 2·⌊(X − w_B) / (2·w_B + ρ)⌋ + 1; w = máx(w_par, w_impar). Exige X ≥ w_B. Es constante para todo el intervalo; solo la última ventana se recorta a hi.
+// • VENT-4 · Primera posición de la familia q en [s, e). Para q primo con q² < e: j_q = (−s) mod q si q² ≤ s; j_q = q² − s si q² > s. Posiciones marcadas: j_q, j_q + q, … < e − s.
+// • VENT-5 · Operaciones exactas. Op(s, e) = Σ sobre q primo con q² < e y j_q < e − s de ( ⌊(e − s − 1 − j_q) / q⌋ + 1 ), más π(⌊√(e − 1)⌋) cuentas en BigInt. Costo total de la ventana: Op_total(W_t) = Op(s_t, e_t) + Σ para d = 1 … D de Op_d(W_t), donde Op_d(W_t) es el número exacto de marcas de las ventanas de nivel d que generan los lotes de primos base hasta ⌊√(e_t − 1)⌋, con la misma fórmula sobre el rango de ese nivel.
+// • VENT-6 · Acceso directo. t(n) = ⌊(n − lo) / w⌋ · s_t = lo + t·w · E = ⌈K/w⌉.
+// Teorema (T-VENT). Bajo (P), sean W_t = [s_t, e_t) con s_0 = lo, s_{t+1} = s_t + w, e_t = min(s_t + w, hi), t = 0 … E − 1. Entonces:
+// 1.  Cobertura. Las W_t son consecutivas, disjuntas y su unión es [lo, hi). Hay exactamente E = ⌈K/w⌉ ventanas.
+// 2.  Corrección local. Si en W_t se procesan los lotes de primos base en orden creciente y, para cada q, se marca la posición solo si aún no tiene marca, entonces para todo n ∈ W_t: n es compuesto si y solo si queda marcado, y su marca es spf(n). Los primos quedan en 0.
+// 3.  Conservación y aditividad. A_t = |{n ∈ W_t : n primo}|, O_t = |{n ∈ W_t : n compuesto}|; A_t + O_t = e_t − s_t; Σ_t (e_t − s_t) = K; O_q = Σ_t O_q(W_t), con O_q(W) = |D(q) ∩ W|.
+// 4.  Independencia del origen y reanudación. El resultado de W_t depende solo de s_t, e_t y de los primos ≤ ⌊√(e_t − 1)⌋. Cualquier n ∈ [lo, hi) se resuelve en la ventana W_{t(n)} sin recorrer las anteriores. Congelar (t, conteos acumulados por q) y reanudar da el mismo resultado.
+// 5.  Memoria. En todo momento la memoria residente es ≤ Mem(w) ≤ M. Mem depende de hi solo a través de w_B, ρ, c y b_p, de orden log hi, y de D, de orden log log hi; no depende de K.
+// 6.  Costo exacto. El costo de W_t es Op_total(W_t), entero exacto calculable antes de ejecutar. El costo total es Σ_t Op_total(W_t). El tiempo es ese costo dividido por la velocidad medida v, y se reporta, no limita.
+// Demostración.
+// 1.  Como w ≥ 1 es constante, s_t = lo + t·w crece estrictamente y las W_t son consecutivas y disjuntas. La última se recorta a hi. El primer t con s_t ≥ hi cumple t·w ≥ K, luego E = ⌈K/w⌉. Es T-CCAC-04: Σ|I_k| = B − A.
+// 2.  Sea n ∈ W_t compuesto y q = spf(n). Entonces q² ≤ n < e_t, así que q está en algún lote. Como q divide a n y n ≥ q²: si q² ≤ s, la primera posición de q es su primer múltiplo ≥ s y n es uno de sus múltiplos; si q² > s, la primera marca es q² y n ≥ q² es múltiplo de q. Ningún primo p < q divide a n, así que ninguno lo marca. Como los lotes se procesan en orden creciente y una marca existente no se sobrescribe, la marca de n es q. Si n es primo, el único primo que lo divide es n y sus marcas empiezan en n² > n, luego ningún q con q² < e_t lo marca y queda en 0.
+// 3.  Por (2) cada n ∈ W_t (n ≥ 2 por P1) es primo o compuesto, así que A_t + O_t = e_t − s_t. Por (1), las ventanas son disjuntas con unión [lo, hi), luego Σ(e_t − s_t) = K. Los D(q) son disjuntos (T-PART), de modo que |D(q)| = Σ_t |D(q) ∩ W_t|.
+// 4.  En la prueba de (2) solo intervienen s_t, e_t, los primos con q² < e_t y los j_q, que dependen de s_t y q. No interviene ninguna ventana anterior, y t(n) localiza la ventana por (1). El estado (t, acumulados) fija s_{t+1} = lo + (t+1)·w y todo lo que sigue, por (1) y (3).
+// 5.  En un instante están residentes: la ventana (w_B·w bytes), los números hallados (ρ por cada uno de a lo sumo ⌊w/2⌋ + 1), por cada nivel d = 1 … D un lote y su ventana de criba de ℓ enteros, y una página de ℓ conteos. La suma es Mem(w) ≤ M por VENT-3. Los primos base se producen por niveles: el nivel d usa primos hasta hi^(1/2^(d+1)) y se llega a una raíz menor que 4 en a lo sumo D(hi) niveles, porque hi^(1/2^d) < 4 si 2^d > (log₂ hi)/2. Los conteos no residentes están en el estado congelado, fuera de la memoria del proceso (P5); si residiera en ella, S se suma a Mem.
+// 5a. (Prueba de VENT-3) Mem es no decreciente en w. Para w = 2k el término variable es k·(2·w_B + ρ), porque
+//     w_B·2k + ρ·(k + 1) = k·(2·w_B + ρ) + ρ; para w = 2k + 1 es w_B + k·(2·w_B + ρ), porque
+//     w_B·(2k + 1) + ρ·(k + 1) = w_B + k·(2·w_B + ρ) + ρ. Con X = M − L − ρ, w = 2k cumple Mem(w) ≤ M ⇔ k·(2·w_B + ρ) ≤ X
+//     ⇔ k ≤ ⌊X / (2·w_B + ρ)⌋, y el mayor par es w_par = 2·⌊X / (2·w_B + ρ)⌋; w = 2k + 1 cumple Mem(w) ≤ M ⇔
+//     k·(2·w_B + ρ) ≤ X − w_B, y si X ≥ w_B el mayor impar es w_impar = 2·⌊(X − w_B) / (2·w_B + ρ)⌋ + 1. Todo w admisible
+//     es par o impar, luego el máximo de { w : Mem(w) ≤ M } es máx(w_par, w_impar). Además X ≥ w_B ⇔ M − L − ρ ≥ w_B
+//     ⇔ M ≥ w_B + ρ + L = Mem(1) (P2), porque ⌊1/2⌋ + 1 = 1.
+// 6.  VENT-5 cuenta una vez cada marca y una cuenta BigInt por primo base; ambas son enteras y las determinan s_t y e_t. Los niveles d aplican la misma fórmula sobre su rango, que fija e_t.
+// 6a. (Op_d recursivo exacto) Para un rango [a, b) del nivel d, sea C_d(a, b) = Σ sobre las ventanas V de ℓ enteros de [a, b)
+//     de [ Op(V) + C_{d+1}(2, ⌊√(e_V − 1)⌋ + 1) ], con C_{D+1} = 0. Cada ventana V del nivel d se criba con los primos
+//     ≤ ⌊√(e_V − 1)⌋, que produce el nivel d + 1 sobre [2, ⌊√(e_V − 1)⌋ + 1) con el mismo procedimiento; por inducción
+//     descendente en d, C_d(a, b) es el número exacto de marcas y cuentas de [a, b) y de todos los niveles que lo alimentan.
+//     Luego Σ para d = 1 … D de Op_d(W_t) = C_1(2, ⌊√(e_t − 1)⌋ + 1), y Op_total(W_t) = Op(s_t, e_t) + C_1(2, ⌊√(e_t − 1)⌋ + 1). ∎
+// Observaciones.
+// • Si M < Mem(1), w no existe: la etapa se suspende por recursos y el estado se congela. No es imposibilidad matemática.
+// • El teorema no afirma que el tiempo total sea corto, sino memoria acotada, pasos exactos y estado conservado.
+// • Tmax y Emax quedan fuera de T-VENT; si un proveedor los concede, son una condición de suspensión de T-CCAC.
+// • Abierto: la elección de ℓ. El teorema vale para cualquier ℓ ≥ 1 fijo; la que minimice el tiempo debe salir de una fórmula de T-CAS.
+// • Abierto: el tamaño del estado congelado, c·π(⌊√hi⌋), crece con hi; es retención de T-CCAC (S ≤ Me) o va a almacenamiento externo, y eso no lo demuestra este teorema.
+// ═════════════════════════════════════════════════════════════════
+//
+// Implementación. ℓ: mientras T-CAS no fije su fórmula, ℓ = w (constante en el intervalo, independiente de s), y L = γ·w
+// con γ = Σ_{d=1..D} (b_p + w_B,d) + c; la misma VENT-3 vale con w_B sustituido por w_B + γ. retenido (estado de la etapa)
+// y, si reside en la memoria del proceso, el estado congelado (P5) se suman a L. Aritmética comprobada: checked_* y Nat
+// (precisión arbitraria) cuando u128 no basta; un desbordamiento se informa como DENEGADA, nunca como capacidad.
+
+/// Entero sin signo de precisión arbitraria, base 2³², little-endian, sin ceros altos.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Nat(Vec<u32>);
+
+impl Nat {
+    fn cero() -> Nat { Nat(Vec::new()) }
+    fn uno() -> Nat { Nat(vec![1]) }
+    fn de_u128(x: u128) -> Nat { let mut n = Nat(vec![x as u32, (x >> 32) as u32, (x >> 64) as u32, (x >> 96) as u32]); n.norm(); n }
+    fn de_decimal(s: &str) -> Option<Nat> {
+        if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) { return None; }
+        let mut n = Nat::cero();
+        for d in s.bytes() { n = n.mul_u32(10).add(&Nat(vec![(d - b'0') as u32])); }
+        Some(n)
+    }
+    fn norm(&mut self) { while self.0.last() == Some(&0) { self.0.pop(); } }
+    fn es_cero(&self) -> bool { self.0.is_empty() }
+    fn bits(&self) -> u64 {
+        match self.0.last() { None => 0, Some(&h) => (self.0.len() as u64 - 1) * 32 + (32 - h.leading_zeros() as u64) }
+    }
+    fn cmp(&self, o: &Nat) -> std::cmp::Ordering {
+        use std::cmp::Ordering::*;
+        if self.0.len() != o.0.len() { return if self.0.len() < o.0.len() { Less } else { Greater }; }
+        for i in (0..self.0.len()).rev() { if self.0[i] != o.0[i] { return self.0[i].cmp(&o.0[i]); } }
+        Equal
+    }
+    fn add(&self, o: &Nat) -> Nat {
+        let n = self.0.len().max(o.0.len());
+        let mut r = Vec::with_capacity(n + 1);
+        let mut c = 0u64;
+        for i in 0..n {
+            let s = *self.0.get(i).unwrap_or(&0) as u64 + *o.0.get(i).unwrap_or(&0) as u64 + c;
+            r.push(s as u32); c = s >> 32;
+        }
+        if c > 0 { r.push(c as u32); }
+        let mut x = Nat(r); x.norm(); x
+    }
+    /// self − o ; None si o > self.
+    fn sub(&self, o: &Nat) -> Option<Nat> {
+        if self.cmp(o) == std::cmp::Ordering::Less { return None; }
+        let mut r = Vec::with_capacity(self.0.len());
+        let mut b = 0i64;
+        for i in 0..self.0.len() {
+            let mut d = self.0[i] as i64 - *o.0.get(i).unwrap_or(&0) as i64 - b;
+            if d < 0 { d += 1i64 << 32; b = 1; } else { b = 0; }
+            r.push(d as u32);
+        }
+        let mut x = Nat(r); x.norm(); Some(x)
+    }
+    fn mul_u32(&self, m: u32) -> Nat {
+        let mut r = Vec::with_capacity(self.0.len() + 1);
+        let mut c = 0u64;
+        for &a in &self.0 { let p = a as u64 * m as u64 + c; r.push(p as u32); c = p >> 32; }
+        if c > 0 { r.push(c as u32); }
+        let mut x = Nat(r); x.norm(); x
+    }
+    fn mul(&self, o: &Nat) -> Nat {
+        if self.es_cero() || o.es_cero() { return Nat::cero(); }
+        let mut r = vec![0u32; self.0.len() + o.0.len()];
+        for (i, &a) in self.0.iter().enumerate() {
+            let mut c = 0u64;
+            for (j, &b) in o.0.iter().enumerate() {
+                let p = a as u64 * b as u64 + r[i + j] as u64 + c;
+                r[i + j] = p as u32; c = p >> 32;
+            }
+            let mut k = i + o.0.len();
+            while c > 0 { let p = r[k] as u64 + c; r[k] = p as u32; c = p >> 32; k += 1; }
+        }
+        let mut x = Nat(r); x.norm(); x
+    }
+    fn bit(&self, k: u64) -> bool { self.0.get((k / 32) as usize).map_or(false, |&x| (x >> (k % 32)) & 1 == 1) }
+    fn shl1(&self) -> Nat { self.mul_u32(2) }
+    fn shr1(&self) -> Nat {
+        let mut r = vec![0u32; self.0.len()];
+        let mut c = 0u32;
+        for i in (0..self.0.len()).rev() { r[i] = (self.0[i] >> 1) | (c << 31); c = self.0[i] & 1; }
+        let mut x = Nat(r); x.norm(); x
+    }
+    /// Cociente y resto por un u32 ≠ 0.
+    fn divmod_u32(&self, d: u32) -> (Nat, u32) {
+        let mut q = vec![0u32; self.0.len()];
+        let mut r = 0u64;
+        for i in (0..self.0.len()).rev() { let cur = (r << 32) | self.0[i] as u64; q[i] = (cur / d as u64) as u32; r = cur % d as u64; }
+        let mut x = Nat(q); x.norm(); (x, r as u32)
+    }
+    /// División larga binaria: (⌊a/b⌋, a mod b). b ≠ 0.
+    fn divmod(&self, o: &Nat) -> (Nat, Nat) {
+        if o.es_cero() { return (Nat::cero(), self.clone()); }
+        if o.0.len() == 1 { let (q, r) = self.divmod_u32(o.0[0]); return (q, if r == 0 { Nat::cero() } else { Nat(vec![r]) }); }
+        let mut q = Nat::cero();
+        let mut r = Nat::cero();
+        for k in (0..self.bits()).rev() {
+            r = r.shl1();
+            if self.bit(k) { r = r.add(&Nat::uno()); }
+            q = q.shl1();
+            if r.cmp(o) != std::cmp::Ordering::Less { r = r.sub(o).unwrap(); q = q.add(&Nat::uno()); }
+        }
+        (q, r)
+    }
+    /// ⌊√self⌋ por el método de Newton entero.
+    fn isqrt(&self) -> Nat {
+        if self.cmp(&Nat(vec![2])) == std::cmp::Ordering::Less { return self.clone(); }
+        let mut x = { let mut p = Nat::uno(); for _ in 0..(self.bits() + 1) / 2 { p = p.shl1(); } p };
+        loop {
+            let (d, _) = self.divmod(&x);
+            let t = x.add(&d).shr1();
+            if t.cmp(&x) != std::cmp::Ordering::Less { break; }
+            x = t;
+        }
+        x
+    }
+    fn a_u128(&self) -> Option<u128> {
+        if self.0.len() > 4 { return None; }
+        let mut v = 0u128;
+        for (i, &x) in self.0.iter().enumerate() { v |= (x as u128) << (32 * i); }
+        Some(v)
+    }
+    fn decimal(&self) -> String {
+        if self.es_cero() { return "0".into(); }
+        let mut n = self.clone();
+        let mut partes: Vec<u32> = Vec::new();
+        while !n.es_cero() { let (q, r) = n.divmod_u32(1_000_000_000); partes.push(r); n = q; }
+        let mut s = partes.pop().unwrap().to_string();
+        while let Some(p) = partes.pop() { s.push_str(&format!("{:09}", p)); }
+        s
+    }
+}
+
+/// Compara un decimal con un u128 sin convertirlo: mayor longitud ⇒ mayor valor; igual longitud ⇒ orden lexicográfico.
+fn decimal_mayor_que_u128(d: &str, x: u128) -> bool {
+    let xs = x.to_string();
+    d.len() > xs.len() || (d.len() == xs.len() && d > xs.as_str())
+}
+
+/// WIN-9 (forma anterior): Mem(w) = retenido + (b_ventana + b_marcas + b_base)·w. None si desborda u128 o si el ancho por entero es 0.
+pub fn mem_ventana(retenido: u128, b_ventana: u128, b_marcas: u128, b_base: u128, w: u128) -> Option<u128> {
+    let b = b_ventana.checked_add(b_marcas)?.checked_add(b_base)?;
+    if b == 0 { return None; }
+    retenido.checked_add(b.checked_mul(w)?)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VentanaWin9 {
+    Concedida(u128),
+    Suspendida,
+}
+
+/// WIN-9 (forma anterior): mayor w con Mem(w) ≤ M, acotado por lo pendiente.
+pub fn ventana_win9(m: u128, retenido: u128, b_ventana: u128, b_marcas: u128, b_base: u128, pendiente: u128) -> Result<VentanaWin9, &'static str> {
+    let b = b_ventana.checked_add(b_marcas).and_then(|x| x.checked_add(b_base)).ok_or("ancho por entero fuera de representación")?;
+    if b == 0 { return Err("ancho por entero nulo"); }
+    let mem1 = mem_ventana(retenido, b_ventana, b_marcas, b_base, 1).ok_or("Mem(1) fuera de representación")?;
+    if pendiente == 0 || mem1 > m { return Ok(VentanaWin9::Suspendida); }
+    let w = (m - retenido) / b;
+    Ok(VentanaWin9::Concedida(w.min(pendiente)))
+}
+
+
+// T-VENT por la ABI, operación «ventana».
+//   Con «hi»: forma corregida (VENT-1 … VENT-3). Demanda: hi, lo, pendiente, memoria, retenido,
+//     bytes_marcas (= r) [, bytes_primo_base (= b_p, por defecto 2·w_B + 8) , bytes_marcas_base (= 1)].
+//     Respuesta: {"estado":"VENTANA","cantidad":w,"w_b","niveles":D,"lote":ℓ,"l":L,"mem1","mem","ventanas":E}
+//                o {"estado":"SUSPENDIDA","cantidad":"0","mem1","motivo":"M < Mem(1): estado congelado"}.
+//   Sin «hi»: forma anterior WIN-9 (compatibilidad con demandas ya emitidas).
+//   pendiente es decimal de precisión arbitraria. Sin tiempo ni calibración temporal.
+fn op_ventana(c: &BTreeMap<String, String>) -> Result<String, String> {
+    let pend_txt = c.get("pendiente").ok_or("falta pendiente")?;
+    if pend_txt.is_empty() || !pend_txt.bytes().all(|b| b.is_ascii_digit()) { return Err("pendiente no es un entero exacto".into()); }
+    let pend_txt = { let t = pend_txt.trim_start_matches('0'); if t.is_empty() { "0" } else { t } };
+    if let Some(hi) = c.get("hi").filter(|s| !s.is_empty()) {
+        return op_ventana_v2(c, hi);          // versión 2: memoria, retenido y pendiente en precisión arbitraria
+    }
+    let m = campo_u128(c, "memoria")?;
+    let retenido = campo_u128(c, "retenido")?;
+    let bv = campo_u128(c, "bytes_ventana")?;
+    let bm = campo_opcional_u128(c, "bytes_marcas")?.unwrap_or(0);
+    let bb = campo_opcional_u128(c, "bytes_base")?.unwrap_or(0);
+    let grande = decimal_mayor_que_u128(pend_txt, u128::MAX);
+    let pendiente = if grande { u128::MAX } else { pend_txt.parse::<u128>().map_err(|_| "pendiente fuera de representación")? };
+    let mem1 = mem_ventana(retenido, bv, bm, bb, 1).ok_or("Mem(1) fuera de representación o ancho por entero nulo")?;
+    match ventana_win9(m, retenido, bv, bm, bb, pendiente)? {
+        VentanaWin9::Suspendida => Ok(format!(r#"{{"estado":"SUSPENDIDA","cantidad":"0","mem1":"{mem1}","motivo":"M < Mem(1): estado congelado"}}"#)),
+        VentanaWin9::Concedida(w) => {
+            let memw = mem_ventana(retenido, bv, bm, bb, w).ok_or("Mem(w) fuera de representación")?;
+            Ok(format!(r#"{{"estado":"VENTANA","cantidad":"{w}","mem1":"{mem1}","mem":"{memw}"}}"#))
+        }
+    }
+}
+
+/// 2^k
+fn pot2(k: u64) -> Nat { let mut x = Nat::uno(); for _ in 0..k { x = x.shl1(); } x }
+
+fn menor(a: &Nat, b: &Nat) -> bool { a.cmp(b) == std::cmp::Ordering::Less }
+fn mayor(a: &Nat, b: &Nat) -> bool { a.cmp(b) == std::cmp::Ordering::Greater }
+
+/// VENT-1 (versión 2): anchos [w_B,0, w_B,1, …] con w_B,d = ⌈β(⌊hi^(1/2^(d+1))⌋)/8⌉, mientras la raíz sea ≥ 2.
+/// D = número de niveles hasta una raíz < 4 = cantidad de raíces iteradas u_0 = ⌊√hi⌋, u_{d+1} = ⌊√u_d⌋ que son ≥ 4.
+pub(crate) fn anchos_tvent(hi: &Nat) -> (Vec<u128>, usize) {
+    let mut v = Vec::new();
+    let mut d = 0usize;
+    let mut u = hi.isqrt();                       // ⌊hi^(1/2^(d+1))⌋ con d = 0
+    while !menor(&u, &Nat(vec![2])) {
+        v.push(((u.bits() as u128) + 7) / 8);
+        if !menor(&u, &Nat(vec![4])) { d += 1; }
+        u = u.isqrt();
+    }
+    if v.is_empty() { v.push(1); }
+    (v, d)
+}
+
+/// γ = Σ_{d=1..D} (b_p + w_B,d) + c bytes por entero de lote (VENT-2).
+fn gamma_tvent(anchos: &[u128], d: usize, c: u128) -> u128 {
+    let b_p = anchos[0];
+    let mut g = c;
+    for dd in 1..=d { g += b_p + anchos[dd.min(anchos.len() - 1)]; }
+    g
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct PlanV2 {
+    pub w_b: u128,
+    pub d: usize,
+    pub c: u128,
+    pub rho: u128,
+    pub lote: Nat,
+    pub l: Nat,
+    pub w: Nat,
+    pub mem1: Nat,
+    pub mem: Nat,
+}
+
+/// VENT-2: Mem(w) = w_B·w + ρ·(⌊w/2⌋ + 1) + L, con ρ = ⌈β(hi)/8⌉ constante.
+fn mem_v2(w_b: u128, rho: u128, l: &Nat, w: &Nat) -> Nat {
+    let mitad = w.shr1().add(&Nat::uno());
+    Nat::de_u128(w_b).mul(w).add(&Nat::de_u128(rho).mul(&mitad)).add(l)
+}
+
+/// VENT-3: X = M − L − ρ; w_par = 2·⌊X/(2·w_B + ρ)⌋; w_impar = 2·⌊(X − w_B)/(2·w_B + ρ)⌋ + 1; w = máx(w_par, w_impar).
+/// Devuelve 0 si X < w_B (⇔ M < Mem(1), P2): no hay ventana.
+fn w_vent3(m: &Nat, l: &Nat, w_b: u128, rho: u128) -> Nat {
+    let lr = l.add(&Nat::de_u128(rho));
+    let x = match m.sub(&lr) { Some(x) => x, None => return Nat::cero() };
+    let wb = Nat::de_u128(w_b);
+    if menor(&x, &wb) { return Nat::cero(); }                 // exige X ≥ w_B
+    let delta = Nat::de_u128(2 * w_b + rho);
+    let (q, _) = x.divmod(&delta);
+    let par = q.mul_u32(2);
+    let (q2, _) = x.sub(&wb).unwrap().divmod(&delta);
+    let impar = q2.mul_u32(2).add(&Nat::uno());
+    if mayor(&impar, &par) { impar } else { par }
+}
+
+/// VENT-1 … VENT-3 (versión 2). l_fijo = retenido + estado congelado residente (P5); lote = Some(ℓ) fijo, None ⇒ ℓ = w.
+pub(crate) fn plan_v2(hi: &Nat, k: &Nat, m: &Nat, l_fijo: &Nat, lote: Option<&Nat>) -> Result<Option<PlanV2>, &'static str> {
+    if menor(hi, &Nat(vec![2])) { return Err("hi no es un entero ≥ 2"); }
+    let (anchos, d) = anchos_tvent(hi);
+    let w_b = anchos[0];
+    let rho = ((hi.bits().max(1) as u128) + 7) / 8;            // ρ = ⌈β(hi)/8⌉
+    let c = ((k.bits().max(1) as u128) + 7) / 8;
+    let gamma = gamma_tvent(&anchos, d, c);
+    let (l_base, w_b_ef) = match lote {
+        Some(le) => (l_fijo.add(&Nat::de_u128(gamma).mul(le)), w_b),
+        None => (l_fijo.clone(), w_b.checked_add(gamma).ok_or("ancho por entero fuera de representación")?),
+    };
+    let mem1 = mem_v2(w_b_ef, rho, &l_base, &Nat::uno());
+    let w = w_vent3(m, &l_base, w_b_ef, rho);
+    if w.es_cero() || mayor(&mem1, m) { return Ok(None); }    // P2: M ≥ Mem(1)
+    let lote_f = match lote { Some(le) => le.clone(), None => w.clone() };
+    let l = l_fijo.add(&Nat::de_u128(gamma).mul(&lote_f));
+    let mem = mem_v2(w_b, rho, &l, &w);
+    Ok(Some(PlanV2 { w_b, d, c, rho, lote: lote_f, l, w, mem1, mem }))
+}
+
+fn decimal_nat(c: &BTreeMap<String, String>, clave: &str) -> Result<Nat, String> {
+    Nat::de_decimal(c.get(clave).ok_or_else(|| format!("falta {clave}"))?).ok_or_else(|| format!("{clave} no es un entero exacto"))
+}
+fn decimal_nat_opcional(c: &BTreeMap<String, String>, clave: &str) -> Result<Option<Nat>, String> {
+    match c.get(clave).map(|s| s.as_str()) {
+        None | Some("") => Ok(None),
+        Some(s) => Nat::de_decimal(s).map(Some).ok_or_else(|| format!("{clave} no es un entero exacto")),
+    }
+}
+
+// T-VENT versión 2 por la ABI, operación «ventana» con «hi».
+//   Demanda: hi [, lo], pendiente (= K), memoria (= M) [, retenido] [, lote (= ℓ fijo; sin él, ℓ = w)] [, paginas_ram].
+//   Respuesta: {"estado":"VENTANA","cantidad":w,"w_b","niveles":D,"c","rho","lote":ℓ,"l":L,"mem1","mem","ventanas":E}
+//              o {"estado":"SUSPENDIDA","cantidad":"0","mem1","motivo":"M < Mem(1): estado congelado"}.
+//   Sin «hi»: forma anterior WIN-9 (compatibilidad con demandas ya emitidas).
+fn op_ventana_v2(c: &BTreeMap<String, String>, hi: &str) -> Result<String, String> {
+    let hi_n = Nat::de_decimal(hi).ok_or("hi no es un entero exacto")?;
+    if let Some(lo) = decimal_nat_opcional(c, "lo")? {
+        if hi_n.sub(&lo).map_or(true, |k| k.es_cero()) { return Err("premisa K = hi − lo ≥ 1 no satisfecha".into()); }
+        // P1 (lo ≥ 2) es premisa de la conservación (punto 3). Si lo < 2, los enteros 0 y 1 son unidades:
+        // la ventana se concede igual y la conservación es primos + compuestos + unidades = ancho.
+    }
+    let k = decimal_nat(c, "pendiente")?;
+    let m = decimal_nat(c, "memoria")?;
+    let ret = decimal_nat_opcional(c, "retenido")?.unwrap_or_else(Nat::cero);
+    let pag = decimal_nat_opcional(c, "paginas_ram")?.unwrap_or_else(Nat::cero);
+    let lote = decimal_nat_opcional(c, "lote")?;
+    if let Some(le) = &lote { if le.es_cero() { return Err("lote nulo".into()); } }
+    let l_fijo = ret.add(&pag);
+    match plan_v2(&hi_n, &k, &m, &l_fijo, lote.as_ref()).map_err(|e| e.to_string())? {
+        None => {
+            let mem1 = mem1_v2(&hi_n, &k, &l_fijo, lote.as_ref());
+            Ok(format!(r#"{{"estado":"SUSPENDIDA","cantidad":"0","mem1":"{}","motivo":"M < Mem(1): estado congelado"}}"#, mem1.decimal()))
+        }
+        Some(p) => {
+            let e = if k.es_cero() { Nat::cero() } else { let (q, r) = k.divmod(&p.w); if r.es_cero() { q } else { q.add(&Nat::uno()) } };
+            Ok(format!(r#"{{"estado":"VENTANA","cantidad":"{}","w_b":"{}","niveles":"{}","c":"{}","rho":"{}","lote":"{}","l":"{}","mem1":"{}","mem":"{}","ventanas":"{}"}}"#,
+                p.w.decimal(), p.w_b, p.d, p.c, p.rho, p.lote.decimal(), p.l.decimal(), p.mem1.decimal(), p.mem.decimal(), e.decimal()))
+        }
+    }
+}
+
+/// Mem(1) para informar la suspensión.
+fn mem1_v2(hi: &Nat, k: &Nat, l_fijo: &Nat, lote: Option<&Nat>) -> Nat {
+    let (anchos, d) = anchos_tvent(hi);
+    let w_b = anchos[0];
+    let rho = ((hi.bits().max(1) as u128) + 7) / 8;
+    let c = ((k.bits().max(1) as u128) + 7) / 8;
+    let gamma = gamma_tvent(&anchos, d, c);
+    match lote {
+        Some(le) => mem_v2(w_b, rho, &l_fijo.add(&Nat::de_u128(gamma).mul(le)), &Nat::uno()),
+        None => mem_v2(w_b + gamma, rho, l_fijo, &Nat::uno()),
+    }
+}
+
+/// VENT-4: j_q en [s, e). None si q² ≥ e (q no marca en la ventana) o q < 2.
+fn j_q(s: &Nat, e: &Nat, q: &Nat) -> Option<Nat> {
+    if q.cmp(&Nat(vec![2])) == std::cmp::Ordering::Less { return None; }
+    let q2 = q.mul(q);
+    if q2.cmp(e) != std::cmp::Ordering::Less { return None; }
+    if q2.cmp(s) != std::cmp::Ordering::Greater { let (_, r) = s.divmod(q); return Some(if r.es_cero() { Nat::cero() } else { q.sub(&r).unwrap() }); }
+    q2.sub(s)
+}
+
+fn es_primo_nat(n: &Nat) -> bool {
+    if n.cmp(&Nat(vec![2])) == std::cmp::Ordering::Less { return false; }
+    let mut d = Nat(vec![2]);
+    while d.mul(&d).cmp(n) != std::cmp::Ordering::Greater {
+        if n.divmod(&d).1.es_cero() { return false; }
+        d = d.add(&Nat::uno());
+    }
+    true
+}
+
+/// VENT-5: Op(s, e) exacto, y π(⌊√(e−1)⌋). Recorre los q primos con q² < e.
+pub(crate) fn op_ventana_tvent(s_dec: &str, e_dec: &str) -> Result<(Nat, Nat), &'static str> {
+    let s = Nat::de_decimal(s_dec).ok_or("s no es un entero exacto")?;
+    let e = Nat::de_decimal(e_dec).ok_or("e no es un entero exacto")?;
+    let ancho = e.sub(&s).ok_or("e < s")?;
+    if ancho.es_cero() { return Err("ventana vacía"); }
+    let mut op = Nat::cero();
+    let mut pi = Nat::cero();
+    let mut q = Nat(vec![2]);
+    while q.mul(&q).cmp(&e) == std::cmp::Ordering::Less {
+        if es_primo_nat(&q) {
+            pi = pi.add(&Nat::uno());
+            if let Some(j) = j_q(&s, &e, &q) {
+                if j.cmp(&ancho) == std::cmp::Ordering::Less {
+                    let (k, _) = ancho.sub(&Nat::uno()).unwrap().sub(&j).unwrap().divmod(&q);
+                    op = op.add(&k).add(&Nat::uno());
+                }
+            }
+        }
+        q = q.add(&Nat::uno());
+    }
+    Ok((op.add(&pi), pi))
+}
+
+/// VENT-6: t(n) = ⌊(n − lo)/w⌋, s_t = lo + t·w, e_t = min(s_t + w, hi).
+pub(crate) fn localizar_tvent(lo_dec: &str, hi_dec: &str, n_dec: &str, w_dec: &str) -> Result<(Nat, Nat, Nat), &'static str> {
+    let lo = Nat::de_decimal(lo_dec).ok_or("lo no es un entero exacto")?;
+    let hi = Nat::de_decimal(hi_dec).ok_or("hi no es un entero exacto")?;
+    let n = Nat::de_decimal(n_dec).ok_or("n no es un entero exacto")?;
+    let w = Nat::de_decimal(w_dec).ok_or("w no es un entero exacto")?;
+    if w.es_cero() { return Err("w nulo"); }
+    if n.cmp(&lo) == std::cmp::Ordering::Less || n.cmp(&hi) != std::cmp::Ordering::Less { return Err("n fuera de [lo, hi)"); }
+    let (t, _) = n.sub(&lo).unwrap().divmod(&w);
+    let st = lo.add(&w.mul(&t));
+    let et = { let x = st.add(&w); if x.cmp(&hi) == std::cmp::Ordering::Greater { hi } else { x } };
+    Ok((t, st, et))
+}
+
+/// Op(V) de VENT-5 sobre V = [s, e): marcas + π(⌊√(e − 1)⌋) cuentas.
+fn op_v(s: &Nat, e: &Nat) -> Result<Nat, &'static str> {
+    if !menor(s, e) { return Ok(Nat::cero()); }
+    Ok(op_ventana_tvent(&s.decimal(), &e.decimal())?.0)
+}
+
+/// 6a: C_d(a, b) = Σ sobre las ventanas V de ℓ enteros de [a, b) de [ Op(V) + C_{d+1}(2, ⌊√(e_V − 1)⌋ + 1) ], C_{D+1} = 0.
+/// por_nivel[d − 1] acumula Σ Op(V) de las ventanas del nivel d (= Op_d).
+fn c_nivel(a: &Nat, b: &Nat, lote: &Nat, nivel: usize, por_nivel: &mut Vec<Nat>) -> Result<Nat, &'static str> {
+    let mut total = Nat::cero();
+    let mut s = a.clone();
+    while menor(&s, b) {
+        let e = { let x = s.add(lote); if menor(&x, b) { x } else { b.clone() } };
+        let opv = op_v(&s, &e)?;
+        if por_nivel.len() < nivel { por_nivel.resize(nivel, Nat::cero()); }
+        por_nivel[nivel - 1] = por_nivel[nivel - 1].add(&opv);
+        total = total.add(&opv);
+        // nivel siguiente: primos ≤ ⌊√(e_V − 1)⌋; si esa raíz es < 4, los primos base son ≤ 3 (nivel 0, sin criba)
+        let u = e.sub(&Nat::uno()).unwrap().isqrt();
+        if !menor(&u, &Nat(vec![4])) {
+            let sub = c_nivel(&Nat(vec![2]), &u.add(&Nat::uno()), lote, nivel + 1, por_nivel)?;
+            total = total.add(&sub);
+        }
+        s = e;
+    }
+    Ok(total)
+}
+
+/// VENT-5 (versión 2): (Op_0, [Op_1 … Op_D], Op_total) para W = [s, e), ventanas de base de ℓ enteros.
+/// Σ_d Op_d(W_t) = C_1(2, ⌊√(e_t − 1)⌋ + 1).
+pub(crate) fn op_total_tvent(s: &Nat, e: &Nat, lote: &Nat) -> Result<(Nat, Vec<Nat>, Nat), &'static str> {
+    if lote.es_cero() { return Err("lote nulo"); }
+    if !menor(s, e) { return Err("ventana vacía"); }
+    let op0 = op_v(s, e)?;
+    let mut niveles = Vec::new();
+    let mut suma = Nat::cero();
+    let u0 = e.sub(&Nat::uno()).unwrap().isqrt();
+    if !menor(&u0, &Nat(vec![4])) { suma = c_nivel(&Nat(vec![2]), &u0.add(&Nat::uno()), lote, 1, &mut niveles)?; }
+    let total = op0.add(&suma);
+    Ok((op0, niveles, total))
+}
+
+//   op_ventana  {"s","e" [,"lote"]} → {"estado":"OP","op":Op_0,"pi","niveles":[Op_1,…],"op_total":Op_total}   (VENT-5 v2)
+fn op_op_ventana(c: &BTreeMap<String, String>) -> Result<String, String> {
+    let s = decimal_nat(c, "s")?;
+    let e = decimal_nat(c, "e")?;
+    let lote = decimal_nat_opcional(c, "lote")?.unwrap_or_else(Nat::uno);
+    let (op0, niv, tot) = op_total_tvent(&s, &e, &lote).map_err(|x| x.to_string())?;
+    let (_, pi) = op_ventana_tvent(&s.decimal(), &e.decimal()).map_err(|x| x.to_string())?;
+    let lista: Vec<String> = niv.iter().map(|x| format!("\"{}\"", x.decimal())).collect();
+    Ok(format!(r#"{{"estado":"OP","op":"{}","pi":"{}","niveles":[{}],"op_total":"{}"}}"#, op0.decimal(), pi.decimal(), lista.join(","), tot.decimal()))
+}
+//   ventana_de  {"lo","hi","n","w"} → {"estado":"VENTANA_DE","t","s","e"}            (VENT-6)
+fn op_ventana_de(c: &BTreeMap<String, String>) -> Result<String, String> {
+    let (t, s, e) = localizar_tvent(c.get("lo").ok_or("falta lo")?, c.get("hi").ok_or("falta hi")?, c.get("n").ok_or("falta n")?, c.get("w").ok_or("falta w")?).map_err(|e| e.to_string())?;
+    Ok(format!(r#"{{"estado":"VENTANA_DE","t":"{}","s":"{}","e":"{}"}}"#, t.decimal(), s.decimal(), e.decimal()))
+}
+
+#[cfg(test)]
+mod pruebas_t_vent {
+    use super::*;
+    fn n(x: u128) -> Nat { Nat::de_u128(x) }
+    fn d(x: &Nat) -> String { x.decimal() }
+    fn beta(x: u128) -> u128 { (128 - x.max(1).leading_zeros()) as u128 }
+    fn cb8(x: u128) -> u128 { (beta(x) + 7) / 8 }
+
+    #[test]
+    fn anchos_y_niveles_v21() {
+        let (a, dd) = anchos_tvent(&n(447698890));
+        assert_eq!(a[0], 2);            // ⌊√hi⌋ = 21158, β = 15, ⌈15/8⌉ = 2
+        assert_eq!(dd, 3);              // 21158 → 145 → 12 → 3
+        let (a, _) = anchos_tvent(&pot2(256));
+        assert_eq!(a[0], 17);           // ⌊√2^256⌋ = 2^128, β = 129, ⌈129/8⌉ = 17: sin tope
+    }
+
+    #[test]
+    fn vent3_contraejemplo_forma_cerrada() {
+        // w_B = 1, ρ = 2, X = 5: la forma cerrada ⌊2X/(2w_B+ρ)⌋ = 2; el máximo exacto es 3
+        assert_eq!(2 * 5 / (2 * 1 + 2), 2);
+        let l = 10u128; let m = 5 + l + 2;
+        assert_eq!(d(&w_vent3(&n(m), &n(l), 1, 2)), "3");
+    }
+
+    #[test]
+    fn vent3_par_impar_exhaustivo() {
+        // VENT-3 par/impar frente a búsqueda directa, con ρ = ⌈β(hi)/8⌉ y ℓ fijo = 1
+        for hi in [10u128, 1000, 447698890, 1 << 40, 1 << 64] {
+            let hin = n(hi); let k = n(hi - 2);
+            let (anchos, dd) = anchos_tvent(&hin);
+            let rho = cb8(hi);
+            let l = gamma_tvent(&anchos, dd, cb8(hi - 2));
+            let memf = |w: u128| anchos[0] * w + rho * (w / 2 + 1) + l;
+            for m in (1..=4000u128).chain([1 << 16, 1 << 20, 12345789]) {
+                let p = plan_v2(&hin, &k, &n(m), &n(0), Some(&Nat::uno())).unwrap();
+                let mut best = 0u128; let mut v = 1u128;
+                while memf(v) <= m { best = v; v += 1; }
+                match p {
+                    Some(p) => { assert_eq!(d(&p.w), best.to_string(), "hi={hi} M={m}"); assert_eq!(p.rho, rho); }
+                    None => assert_eq!(best, 0, "hi={hi} M={m}"),
+                }
+                // P2: X ≥ w_B ⇔ M ≥ Mem(1)
+                let mem1 = memf(1);
+                assert_eq!(m >= mem1, best >= 1, "P2 hi={hi} M={m}");
+            }
+        }
+    }
+
+    #[test]
+    fn vent3_lote_igual_w() {
+        for m in [100u128, 5000, 1 << 20, 1 << 30] {
+            let (hin, k) = (n(447698890), n(447697125));
+            if let Some(p) = plan_v2(&hin, &k, &n(m), &n(1000), None).unwrap() {
+                let w = d(&p.w).parse::<u128>().unwrap();
+                assert_eq!(d(&p.lote), d(&p.w));
+                assert!(!mayor(&p.mem, &n(m)), "Mem(w) ≤ M");
+                // w + 1 con ℓ = w + 1 no cabe
+                let (anchos, dd) = anchos_tvent(&hin);
+                let g = gamma_tvent(&anchos, dd, cb8(447697125));
+                let l1 = 1000 + g * (w + 1);
+                let rho = cb8(447698890);
+                assert!(anchos[0] * (w + 1) + rho * ((w + 1) / 2 + 1) + l1 > m, "w+1 no admisible, M={m}");
+            }
+        }
+    }
+
+    #[test]
+    fn vent_premisa_suspension_v21() {
+        assert!(plan_v2(&n(447698890), &n(10), &n(1), &n(0), None).unwrap().is_none());
+        let s = core_despachar("ventana", r#"{"hi":"447698890","pendiente":"10","memoria":"1"}"#);
+        assert!(s.contains("SUSPENDIDA") && s.contains("congelado"), "{s}");
+        let r = core_despachar("ventana", r#"{"hi":"447698890","lo":"1","pendiente":"447697125","memoria":"1073741824","retenido":"103898289"}"#);
+        assert!(r.contains(r#""estado":"VENTANA""#), "{r}");
+        let big = "1".to_string() + &"0".repeat(60);
+        let g = core_despachar("ventana", &format!(r#"{{"hi":"{big}","lo":"2","pendiente":"{big}","memoria":"{big}","retenido":"0"}}"#));
+        assert!(g.contains(r#""estado":"VENTANA""#), "{g}");   // hi, K y M más allá de u128: precisión arbitraria
+    }
+
+    // recorrido real: cuenta cada escritura de marca
+    fn primos_u(lim: u64) -> Vec<u64> { (2..=lim).filter(|&q| es_primo_nat(&n(q as u128))).collect() }
+    fn isqrt_u(x: u64) -> u64 { let mut r = (x as f64).sqrt() as u64; while (r + 1) * (r + 1) <= x { r += 1; } while r * r > x { r -= 1; } r }
+    /// criba real de [s, e): devuelve (compuesto?, marcas escritas, π(⌊√(e−1)⌋))
+    fn criba_real(s: u64, e: u64) -> (Vec<bool>, u64, u64) {
+        let mut c = vec![false; (e - s) as usize]; let mut marcas = 0; let mut pi = 0;
+        for q in primos_u(e) { if q * q >= e { break; } pi += 1;
+            let j = if q * q <= s { (q - s % q) % q } else { q * q - s };
+            let mut x = j; while x < e - s { c[x as usize] = true; marcas += 1; x += q; } }
+        (c, marcas, pi)
+    }
+    /// recorrido real de la producción por niveles (6a): para cada ventana V de ℓ enteros de [a, b),
+    /// criba V contando marcas + cuentas, y repite en el nivel siguiente sobre [2, ⌊√(e_V−1)⌋ + 1).
+    fn niveles_real(a: u64, b: u64, lote: u64, nivel: usize, por: &mut Vec<u64>) -> u64 {
+        let mut total = 0; let mut s = a;
+        while s < b {
+            let e = (s + lote).min(b);
+            let (_, marcas, pi) = criba_real(s, e);
+            let opv = marcas + pi;
+            if por.len() < nivel { por.resize(nivel, 0); }
+            por[nivel - 1] += opv;
+            total += opv;
+            let u = isqrt_u(e - 1);
+            if u >= 4 { total += niveles_real(2, u + 1, lote, nivel + 1, por); }
+            s = e;
+        }
+        total
+    }
+
+    #[test]
+    fn vent5_y_op_total_recursivo_contra_recorrido_real() {
+        for &(s, e, lote) in &[(2u64, 50u64, 5u64), (100, 137, 7), (1000, 1001, 3), (99991, 100300, 100), (5, 6, 1), (48, 60, 4), (2, 20000, 300), (1000003, 1005000, 50)] {
+            let (_, marcas, pi) = criba_real(s, e);
+            let (op0, niv, tot) = op_total_tvent(&n(s as u128), &n(e as u128), &n(lote as u128)).unwrap();
+            assert_eq!(d(&op0), (marcas + pi).to_string(), "Op_0 [{s},{e})");
+            let mut por = Vec::new();
+            let u0 = isqrt_u(e - 1);
+            let suma = if u0 >= 4 { niveles_real(2, u0 + 1, lote, 1, &mut por) } else { 0 };
+            let calc: Vec<String> = niv.iter().map(d).collect();
+            let rr: Vec<String> = por.iter().map(|x| x.to_string()).collect();
+            assert_eq!(calc, rr, "Op_d [{s},{e}) ℓ={lote}");
+            assert_eq!(d(&tot), (marcas + pi + suma).to_string(), "Op_total [{s},{e})");
+        }
+    }
+
+    #[test]
+    fn vent_correccion_local_y_conservacion() {
+        let (lo, hi, w) = (2u64, 20000u64, 777u64);
+        let mut s = lo; let mut suma = 0u64; let mut ventanas = 0u64;
+        while s < hi {
+            let e = (s + w).min(hi);
+            let (c, _, _) = criba_real(s, e);
+            let (mut at, mut ot) = (0, 0);
+            for (i, &m) in c.iter().enumerate() {
+                let x = s + i as u64;
+                let primo = es_primo_nat(&n(x as u128));
+                assert_eq!(!m, primo, "n = {x}");
+                if primo { at += 1; } else { ot += 1; }
+            }
+            assert_eq!(at + ot, e - s);
+            suma += e - s; ventanas += 1; s = e;
+        }
+        assert_eq!(suma, hi - lo);
+        assert_eq!(ventanas, (hi - lo + w - 1) / w);
+    }
+
+    #[test]
+    fn win9_compatibilidad() {
+        let r = core_despachar("ventana", r#"{"pendiente":"447697125","memoria":"268435456","retenido":"99898873","bytes_ventana":"1","bytes_marcas":"1","bytes_base":"9"}"#);
+        assert!(r.contains(r#""cantidad":"15321507""#), "{r}");
+    }
+}
+
 // ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
 // ▓ ABI UNIVERSAL — ÚNICA PUERTA DE ENTRADA A CORE
 // ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
@@ -1900,6 +2549,13 @@ mod pruebas_refinacion_quirurgica {
 //                 La dimensión y G lógica se transportan en decimal.
 //   segmento      T-CCAC-04. El cursor exacto permanece en el consumidor.
 //                 Capacidad cero suspende el tramo, sin dictamen matemático.
+//   ventana       T-VENT versión 2 (VENT-1 … VENT-3), con «hi»: w = máx{ w ≥ 1 : Mem(w) ≤ M },
+//                 Mem(w) = w_B·w + ρ(w)·(⌊w/2⌋ + 1) + L, constante en el intervalo.
+//                 Demanda: hi [, lo], pendiente, memoria [, retenido, lote, paginas_ram].
+//                 Sin «hi»: forma anterior WIN-9.
+//                 M < Mem(1) ⇒ {"estado":"SUSPENDIDA","cantidad":"0"}: estado congelado.
+//   op_ventana    T-VENT / VENT-5. Op_0(s, e) y Op_total con los niveles de primos base. Demanda: s, e [, lote].
+//   ventana_de    T-VENT / VENT-6. t(n) = ⌊(n − lo)/w⌋ y [s_t, e_t). Demanda: lo, hi, n, w.
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 
@@ -2058,6 +2714,9 @@ pub fn core_despachar(nombre: &str, args: &str) -> String {
         "acoplamiento" => op_acoplamiento(&campos),
         "segmento" => op_segmento(&campos),
         "cap_dinamica" => op_cap_dinamica(&campos),
+        "ventana" => op_ventana(&campos),
+        "op_ventana" => op_op_ventana(&campos),
+        "ventana_de" => op_ventana_de(&campos),
         _ => Err("operación desconocida".to_string()),
     };
     r.unwrap_or_else(|motivo| denegada(&motivo))
