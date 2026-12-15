@@ -30,11 +30,11 @@
   var proveedor = null, medida = null;
 
   /* ---------- recursos físicos ---------- */
-  function sonda() {            /* sin jsHeapSizeLimit (Safari): mayor asignación contigua que el motor concede, duplicando hasta el primer RangeError (tope 2^40).
+  function sonda() {            /* sin deviceMemory: mayor asignación contigua que el entorno concede (duplicando hasta el primer RangeError, tope 2^40), como la sonda de la versión original.
                                    No se escribe la asignación: escribir cada página compromete memoria física hasta el límite de la pestaña y en iOS el sistema
-                                   cierra la pestaña antes de que llegue el RangeError. Se libera al soltar la referencia. */
-    var n = 4096, ult = 0;
-    try { for (;;) { var a = new Uint8Array(n); if (a.length !== n) break; a = null; ult = n; if (n >= 1099511627776) break; n *= 2; } } catch (e) { /* RangeError: límite hallado */ }
+                                   cierra la pestaña antes de que llegue el RangeError. */
+    var n = 1048576, ult = 0;
+    try { for (;;) { void new Uint8Array(n); ult = n; if (n >= 1099511627776) break; n *= 2; } } catch (e) { /* RangeError: límite hallado */ }
     return ult;
   }
   function entornoFisico() {     /* entorno en que se abre la interfaz: solo lee datos que el entorno expone; no reserva memoria */
@@ -102,12 +102,10 @@
     return { muestras: muestras, respuesta: r };
   }
   function costeEntorno() { if (costeMedido === null) costeMedido = sondaCoste(); return costeMedido; }
-  function entorno(remedir) {   /* adaptador: medida cruda del entorno; se vuelve a medir cuando una asignación falla */
+  function entorno(remedir) {   /* adaptador: medida cruda del entorno, como la versión original: deviceMemory si el entorno lo expone; si no, la sonda de asignación */
     if (medida && !remedir) return medida;
-    var ef = entornoFisico();
-    /* límite real del motor cuando lo expone (jsHeapSizeLimit); si no, la mayor asignación contigua que el motor concede (sonda) */
-    if (ef.jsHeapSizeLimit) return (medida = { mem: ef.jsHeapSizeLimit, fuente: 'performance.memory.jsHeapSizeLimit', entorno: ef });
-    return (medida = { mem: sonda(), fuente: 'sonda de asignación', entorno: ef });
+    var gb = typeof navigator !== 'undefined' && navigator.deviceMemory;
+    return (medida = gb ? { mem: gb * 1073741824, fuente: 'deviceMemory', entorno: entornoFisico() } : { mem: sonda(), fuente: 'sonda de asignación', entorno: entornoFisico() });
   }
   function remedir() { return entorno(true); }
   function fijarProveedor(f) { proveedor = typeof f === 'function' ? f : null; }   /* AARC concede: número (bytes M) u objeto { M, Me, Tmax, Emax, P } */
@@ -253,7 +251,8 @@
     if (!rv || (rv.estado !== 'PLAN' && rv.estado !== 'SUSPENDIDA')) { o.wn = 0; o.wMax = 0; o.etapas = null; o.suspendida = Kb > 0n; o.ret = 0; o.mproc = 0; return o; }
     o.mproc = Number(rv.M); o.S = Number(rv.S); o.J = Number(rv.J); o.A = Number(rv.A); o.ret = Number(rv.retenido); o.tipo = rv.tipo;
     o.wB = Number(rv.w_b || 0); o.niveles = Number(rv.niveles || 0); o.mem1 = rv.mem1; if (rv.mem) o.mem = rv.mem;
-    var wMax = BigInt(rv.w);
+    /* ancho de etapa = capacidad que admite la memoria (w_etapa, M(p,k) ≤ M_H), como la capacidad activa de la versión original; el ancho por coste k* (rv.w) no reduce la etapa */
+    var wMax = BigInt(rv.w_etapa !== undefined && rv.w_etapa !== null ? rv.w_etapa : rv.w);
     if (rv.estado === 'SUSPENDIDA' || Kb === 0n || wMax < 1n) { o.wn = 0; o.wMax = 0; o.lote = '0'; o.etapas = null; o.suspendida = Kb > 0n; return o; }
     o.wMax = Number(wMax); o.lote = String(wMax); o.wn = Number(wMax < Kb ? wMax : Kb); o.etapas = BigInt(rv.etapas); o.wnTexto = rv.wn;
     return o;
