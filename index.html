@@ -2472,7 +2472,7 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
   'use strict';
   var EXACTO = typeof module !== 'undefined' && module.exports ? require('./ttac_ccac.js') : root.TTAC_CCAC;
   if (!EXACTO) throw new Error('T-CCAC: núcleo no enlazado');
-  var FRACCION_AUTO = 8;        /* M = M_total/8 mientras ningún proveedor (AARC) conceda otra cantidad: la fracción que la interfaz ya usaba para el Worker */
+  var FRACCION_AUTO = 1;        /* M = M_total/8 mientras ningún proveedor (AARC) conceda otra cantidad: la fracción que la interfaz ya usaba para el Worker */
   var NACUM = 4;                /* acumuladores enteros por celda: múltiplos, familia, primos, coprimos */
   var BYTES_BASE = 8;           /* un Number por primo base */
   var BYTES_SPF_TOR = Float64Array.BYTES_PER_ELEMENT;  /* reserva previa del Toro, independiente del Laboratorio */
