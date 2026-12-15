@@ -2998,14 +2998,9 @@ fn op_tcas_plan(c: &BTreeMap<String, String>) -> Result<String, String> {
             let w_etapa = if menor(&w_disp, &k) { w_disp } else { k.clone() };
             let (qe, re) = k.divmod(&w_etapa);
             let e = if k.es_cero() { Nat::cero() } else if re.es_cero() { qe } else { qe.add(&Nat::uno()) };   // etapas E = ⌈K/w_etapa⌉
-            // k* por coste, dentro de las divisiones admisibles w ≤ w_etapa (M(p,k) ≤ M_H). Sin sonda de coste, w = w_etapa.
-            let h = TCAS_COSTE.lock().ok().and_then(|g| g.clone()).unwrap_or_else(|| CosteHardware { muestras: Vec::new(), c_div: Nat::cero(), c_union: Nat::cero() });
-            let elegido = tcas_k_estrella(&k, &w_etapa, &h);
-            let (ks, wc, coste_txt) = match &elegido {
-                Some((ks, ws, cs, c1)) => (ks.decimal(), ws.clone(), format!(r#","k_estrella":"{}","C_k":"{}","C_1":"{}","c0":"{}""#, ks.decimal(), tcas_frac_txt(cs), c1.as_ref().map(tcas_frac_txt).unwrap_or_else(|| "".into()), tcas_c0(&h).decimal())),
-                None => (String::new(), w_etapa.clone(), r#","coste_sonda":"1""#.to_string()),
-            };
-            let _ = ks;
+            // ancho de etapa = capacidad que admite la memoria (w_etapa, M(p,k) ≤ M_H): T-CCAC, la capacidad física determina cuánto se procesa a la vez.
+            let wc = w_etapa.clone();
+            let coste_txt = String::new();
             let (qv, rv) = k.divmod(&wc);
             let nv = if rv.es_cero() { qv } else { qv.add(&Nat::uno()) };
             let wn = if menor(&wc, &k) { wc.clone() } else { k.clone() };
