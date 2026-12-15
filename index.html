@@ -1001,19 +1001,19 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 
     var spf = new BigUint64Array(hi);
     for (i = 2; i < hi; i++) {
-      if (spf[i] === 0) { spf[i] = i; if (i * i < hi) for (j = i * i; j < hi; j += i) if (spf[j] === 0) spf[j] = i; }
+      if (spf[i] === 0n) { spf[i] = BigInt(i); if (i * i < hi) for (j = i * i; j < hi; j += i) if (spf[j] === 0n) spf[j] = BigInt(i); }
     }
 
     var direct = {}, ex = {}, primes = [], O = 0, omegaCount = {};
     for (x = lo; x < hi; x++) {
-      var q0 = spf[x];
+      var q0 = Number(spf[x]);
       if (q0 === x) { primes.push(x); }
       else {
         direct[q0] = (direct[q0] || 0) + 1; O++;
         if (!ex[q0]) ex[q0] = [];
         if (ex[q0].length < 8) ex[q0].push(x);
         var om = 0, y = x;
-        while (y > 1) { y = y / spf[y]; om++; }
+        while (y > 1) { y = y / Number(spf[y]); om++; }
         if (!omegaCount[q0]) omegaCount[q0] = { two: 0, three: 0, more: 0, max: 0 };
         if (om === 2) omegaCount[q0].two++;
         else if (om === 3) omegaCount[q0].three++;
@@ -1023,7 +1023,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     }
 
     var pr = [];
-    for (i = 2; i * i < hi; i++) if (spf[i] === i) pr.push(i);
+    for (i = 2; i * i < hi; i++) if (Number(spf[i]) === i) pr.push(i);
 
     var cao = [], allOk = true;
     pr.forEach(function (q, idx) {
@@ -1295,11 +1295,11 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   }
 
   /* ---------- helpers de datos ---------- */
-  function groupOf(n) { var q = S.R.spf[n]; return q === n ? 'P' : q; }
+  function groupOf(n) { var q = Number(S.R.spf[n]); return q === n ? 'P' : q; }
   function famList() { var R = S.R; return Object.keys(R.direct).map(Number).sort(function (x, y) { return x - y; }); }
   function factorStr(n) {
     var R = S.R, out = [], x = n;
-    while (x > 1) { var q = R.spf[x]; out.push(q); x = x / q; }
+    while (x > 1) { var q = Number(R.spf[x]); out.push(q); x = x / q; }
     var c = {}; out.forEach(function (q) { c[q] = (c[q] || 0) + 1; });
     return Object.keys(c).map(function (q) { return c[q] > 1 ? q + '^' + c[q] : q; }).join(' · ');
   }
@@ -1375,7 +1375,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var cp = new Uint32Array(nb * nc), run = new Uint32Array(nc), m, j = 0, q;
     for (m = R.lo; m < R.hi; m++) {
       if (((m - R.lo) % CB) === 0) { cp.set(run, ((m - R.lo) / CB) * nc); }
-      q = spf[m]; run[q === m ? nF : look[q]]++;
+      q = Number(spf[m]); run[q === m ? nF : look[q]]++;
     }
     cp.set(run, Math.ceil(R.K / CB) * nc);
     return (R._cp = cp);
@@ -1386,12 +1386,12 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     if (!_cnt || _cnt.length !== nc) { _cnt = new Float64Array(nc); _cnt.tmp = new Float64Array(nc); }
     var out = _cnt; out.fill(0);
     var CB = cpbOf(R);
-    if (CB === null || b - a <= 2 * CB) { for (m = a; m < b; m++) { q = spf[m]; out[q === m ? nF : look[q]]++; } return out; }
+    if (CB === null || b - a <= 2 * CB) { for (m = a; m < b; m++) { q = Number(spf[m]); out[q === m ? nF : look[q]]++; } return out; }
     var cp = checkpoints(R), tmp = out.tmp, ja = Math.floor((a - R.lo) / CB), jb = Math.floor((b - R.lo) / CB), k;
     /* A(b) − A(a):  puntos de control + restos  (resto de a: [ja·CPB, a) se resta; resto de b: [jb·CPB, b) se suma) */
     for (k = 0; k < nc; k++) out[k] = cp[jb * nc + k] - cp[ja * nc + k];
-    for (m = R.lo + ja * CB; m < a; m++) { q = spf[m]; out[q === m ? nF : look[q]]--; }
-    for (m = R.lo + jb * CB; m < b; m++) { q = spf[m]; out[q === m ? nF : look[q]]++; }
+    for (m = R.lo + ja * CB; m < a; m++) { q = Number(spf[m]); out[q === m ? nF : look[q]]--; }
+    for (m = R.lo + jb * CB; m < b; m++) { q = Number(spf[m]); out[q === m ? nF : look[q]]++; }
     return out;
   }
   /* Color de un bloque [start,end) de enteros absolutos: media exacta de los colores individuales.
@@ -1402,7 +1402,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var r = 0, gg = 0, b = 0, k, ns = 0, n = end - start, selK = sel === null ? -2 : (sel === 'P' ? nF : look[sel]), spf = R.spf, m, q, cn;
     var CB = cpbOf(R);
     if (CB === null || n <= 2 * CB) {        /* bloque pequeño: recorrido directo (más barato que sumar las nF+1 clases) */
-      for (m = start; m < end; m++) { q = spf[m]; k = q === m ? nF : look[q]; if (k === selK) ns++; r += PR[k]; gg += PG[k]; b += PB[k]; }
+      for (m = start; m < end; m++) { q = Number(spf[m]); k = q === m ? nF : look[q]; if (k === selK) ns++; r += PR[k]; gg += PG[k]; b += PB[k]; }
     } else {                                 /* bloque grande: C_k(a,b) = A_k(b) − A_k(a) con puntos de control */
       cn = classCounts(R, start, end);
       for (k = 0; k <= nF; k++) { r += cn[k] * PR[k]; gg += cn[k] * PG[k]; b += cn[k] * PB[k]; }
@@ -1529,7 +1529,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       if (plan) { ctx.font = plan.f + 'px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
       var xx, yy;
       for (i = 0; i < n; i++) {
-        var m = R.lo + pageOffset + i, q = R.spf[m], gr = q === m ? 'P' : q;
+        var m = R.lo + pageOffset + i, q = Number(R.spf[m]), gr = q === m ? 'P' : q;
         xx = (i % cols) * s; yy = Math.floor(i / cols) * s;
         ctx.globalAlpha = (S.sel === null || S.sel === gr) ? 1 : 0.13;
         ctx.fillStyle = gr === 'P' ? color('P') : color(gr, idx[gr]);
@@ -1630,7 +1630,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         ' (' + (100 * st.np / st.n).toFixed(1) + ' %) · ' + (en ? 'dominant: ' : 'dominante: ') + (st.dom === 'P' ? (en ? 'primes' : 'primos') : 'q = ' + st.dom);
       return;
     }
-    var q = S.R.spf[m];
+    var q = Number(S.R.spf[m]);
     el.textContent = q === m ? m + ' · ' + t.isPrime : m + ' = ' + factorStr(m) + ' · spf = ' + q + ' · ' + t.fam1 + ' q = ' + q;
   }
 
