@@ -1485,7 +1485,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var cp = checkpoints(R), tmp = out.tmp, ja = Math.floor((a - R.lo) / CB), jb = Math.floor((b - R.lo) / CB), k;
     /* A(b) − A(a):  puntos de control + restos  (resto de a: [ja·CPB, a) se resta; resto de b: [jb·CPB, b) se suma) */
     for (k = 0; k < nc; k++) out[k] = cp[jb * nc + k] - cp[ja * nc + k];
-    for (m = R.lo + ja * CB; m < a; m++) { q = spf[m]; out[q = Number(spf[m]); out[q === m ? nF : look[q]]--; }
+    for (m = R.lo + ja * CB; m < a; m++) { q = Number(spf[m]); out[q === m ? nF : look[q]]--; }
     for (m = R.lo + jb * CB; m < b; m++) { q = Number(spf[m]); out[q === m ? nF : look[q]]++; }
     return out;
   }
