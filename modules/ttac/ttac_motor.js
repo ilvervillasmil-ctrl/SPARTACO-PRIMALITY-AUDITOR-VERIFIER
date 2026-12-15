@@ -358,3 +358,4 @@
   [R, X21, X22, T.contrato, T].forEach(Object.freeze);   /* el motor no puede ser reemplazado ni ampliado por código externo */
   if (typeof module !== 'undefined' && module.exports) module.exports = T; else root.TTAC = T;
 })(typeof self !== 'undefined' ? self : this);
+

@@ -26,8 +26,8 @@
   /* clasificación de un entero por el motor existente del auditor (verificar_numero_manual); se devuelve el resultado literal */
   A.verificarNumero = async function (n) { if (!hasM('verificar_numero_manual')) return null; return api().verificar_numero_manual(String(n)); };
 
-  /* presupuesto adaptativo de memoria para el motor existente del Laboratorio (criba de [0,b), ~1 byte por entero): memoria del dispositivo / 64, con 5·10^6 como mínimo garantizado */
-  A.limiteLab = function () { var gb = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4; return Math.max(5000000, Math.floor(gb * 1073741824 / 64)); };
+  /* cota de b para el motor existente del Laboratorio: la determina T-CAS (memoria de cálculo y de representación concedida) */
+  A.limiteLab = function () { var C = (typeof window !== 'undefined') ? window.TTAC_CAS : null; if (!C || typeof C.limiteLab !== 'function') return 0; var L = C.limiteLab(1); return L.disponible ? L.BMAX : 0; };   /* autoridad única: T-CAS.limiteLab (ruta SPF, m = 1); 0 = ruta no disponible */
   /* —— Laboratorio: primos de [a, b) tal como los entrega el motor existente (sin reimplementarlo) —— */
   A.primosLab = function (a, b) {
     if (!(A.capacidades().lab)) return { ok: false, motivo: 'motor del Laboratorio no disponible en esta página' };
