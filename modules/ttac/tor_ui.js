@@ -63,7 +63,7 @@
 
   /* ===== Construcción de celdas (microvirtualización): G = B (individual) o G = 24 (agregado, partición exacta ⌊iB/G⌋) ===== */
   var C = null;   /* arrays de celdas */
-  function part(i, B, G) { return Math.floor(i * B / G); }
+  function part(i, B, G) { var q = i * B; if (q <= 9007199254740991) return Math.floor(q / G); return Number(BigInt(i) * BigInt(B) / BigInt(G)); }   /* a_i = ⌊iB/G⌋ exacta aun cuando iB excede 2^53−1 */
   function cellOfCoord(x, B, G) { var i = Math.floor(((x + 1) * G - 1) / B); if (i < 0) i = 0; if (i > G - 1) i = G - 1; while (part(i, B, G) > x) i--; while (part(i + 1, B, G) <= x) i++; return i; }
   /* ===== v1.2.9 · Representación unificada (Laboratorio · Cubo · Toroide) =====
      Identidad: n = L + x + B·y + B²·z (motor, BigInt). Coordenadas y cotas en BigInt; el punto flotante solo interviene en la proyección
@@ -137,7 +137,7 @@
         pasoW = self.TTAC_CCAC.segmentos(s0, Kb, function () { return BigInt(Wn); }).next(); finW = pasoW.value[1];
         w = Number(finW - s0);
         try { lo = Lb + s0; c = prND ? null : LIB.ventana(lo, w, d.baseNivel ? w : 0); m = LIB.marcaMenores(lo, w, pb, d.baseNivel ? w : 0); }
-        catch (er) { if (er instanceof RangeError) { return { done: false, remedir: true, next: String(s0), accMult: fMult, accFam: fFam, accPr: fPr, accCo: fCo, prND: prND, sb: sb, wn: Wn, ms: Date.now() - tS }; } throw er; }   /* asignación fallida: no se parte la ventana a mano; se vuelve a medir el entorno y core recalcula w por VENT-3 */
+        catch (er) { if (er instanceof RangeError && w > 1) { Wn = Math.ceil(w / 2); continue; } throw er; }   /* recurso físico agotado: la etapa se reduce, el dominio no */
         if (Bsafe) { bq = BigInt(B); X = Number(s0 % bq); Y = Number((s0 / bq) % bq); Z = Number(s0 / (bq * bq)); cX = cellN(X); cY = cellN(Y); cZ = cellN(Z); } else { X = s0 % BBg; Y = (s0 / BBg) % BBg; Z = s0 / (BBg * BBg); }
         rp2 = Number(lo % pb); rs2 = pr2.map(function (q) { return Number(lo % BigInt(q)); }); i2 = 0;
         var xx2 = X, yy2 = Y, zz2 = Z;
@@ -280,11 +280,6 @@
     var onScan = function (d) {
       if (my !== tok) return;                       /* resultado obsoleto: descartado */
       if (d.err) { M.notes.push('Worker: ' + d.err); stat(''); return; }
-      if (d.r && d.r.remedir) {   /* asignación fallida en el Worker: se vuelve a medir el entorno y core recalcula w; se reanuda desde el estado congelado */
-        if (CAS && CAS.remedir) CAS.remedir();
-        FRZ = { key: [M.L, M.K, M.B, G, p, M.j].join('|'), next: d.r.next, prND: d.r.prND, acc: { fMult: d.r.accMult, fFam: d.r.accFam, fPr: d.r.accPr, fCo: d.r.accCo } };
-        stat(' · ' + Lg('asignación fallida: entorno medido de nuevo, se reanuda desde el entero ', 'allocation failed: environment measured again, resuming from integer ') + d.r.next); recompute(); return;
-      }
       var R = d.r;
       if (R.done === false) {   /* etapa consolidada con presupuesto concedido agotado: estado conservado y continuación automática desde s0; las regiones no muestran densidad parcial */
         FRZ = { key: [M.L, M.K, M.B, G, p, M.j].join('|'), next: R.next, prND: R.prND, acc: { fMult: R.accMult, fFam: R.accFam, fPr: R.accPr, fCo: R.accCo } }; M.scanSkip = true;
@@ -862,7 +857,7 @@
       if (REF.on) gc.push({ key: 'rc', n: REF.nvis, list: REF.vis, axes: REF.axes, dx: null, sep: 0, m: mC, size: 2 / Bn, eps: 1 / Bn, gid: 2 * C.N, org: REF.org, base: REF.org, w: REF.wts }); }
     if (dom) { gt.push({ key: 't', n: C.nvis, list: C.vis, px: C.tx, py: C.ty, pz: C.tz, dx: null, sep: 0, m: mT, size: stT, eps: stT * 0.5, gid: C.N, org: Z0, w: C.wPr });
       if (REF.on) gt.push({ key: 'rt', n: REF.nvis, list: REF.vis, px: REF.tx, py: REF.ty, pz: REF.tz, dx: null, sep: 0, m: mT, size: stR, eps: stR * 0.5, gid: 2 * C.N + REF.n, org: REF.orgT, base: REF.orgT, w: REF.wPr }); }
-    if (!M.multOK && !M.scanSkip && (gc.length + gt.length) && C.nvis * (gc.length && gt.length ? 2 : 1) > 200000) { gc = []; gt = []; ctx.fillStyle = '#ffd24a'; ctx.font = 'bold 12px ui-monospace,monospace'; ctx.fillText(Lg('clasificando el dominio en segundo plano (Worker)…', 'classifying the domain in the background (Worker)…'), 10, H - 12); }
+    if (!M.multOK && !M.scanSkip && (gc.length + gt.length) && C.nvis * (gc.length && gt.length ? 2 : 1) > repMax()) { gc = []; gt = []; ctx.fillStyle = '#ffd24a'; ctx.font = 'bold 12px ui-monospace,monospace'; ctx.fillText(Lg('clasificando el dominio en segundo plano (Worker)…', 'classifying the domain in the background (Worker)…'), 10, H - 12); }
     var cap = W * H / (LABPX * LABPX), sqC = [], sqT = [], pixC = [], pixT = [];
     gc.forEach(function (q) { var r = q.size * f0 >= LABPX ? sqCollect(q, cap - sqC.length, []) : null; if (r) sqC = sqC.concat(r); else pixC.push(q); });
     gt.forEach(function (q) { var r = q.size * f0 >= LABPX ? sqCollect(q, cap - sqT.length, []) : null; if (r) sqT = sqT.concat(r); else pixT.push(q); });
@@ -904,7 +899,7 @@
     }
     if (U.torus) { torPts.forEach(function (t) { if (GL.on || !U.cube || t.s[2] <= 0) { ctx.fillStyle = t.c; ctx.beginPath(); ctx.arc(t.s[0], t.s[1], t.r, 0, 6.2832); ctx.fill(); } }); sqT.forEach(function (it) { if (GL.on || !U.cube || it.s[2] <= 0) torCirc(it); }); }
     /* toroide: puntos seleccionables */
-    if (U.torus && isPts()) torPts.forEach(function (t) { if (!isFinite(t.g.q) || t.g.q > 10000000) return; proj.ids.push(-1 - t.g.q); proj.x.push(t.s[0]); proj.y.push(t.s[1]); proj.r.push(6); });
+    if (U.torus && isPts()) torPts.forEach(function (t) { if (!isFinite(t.g.q)) return; proj.ids.push(-1 - t.g.q); proj.x.push(t.s[0]); proj.y.push(t.s[1]); proj.r.push(6); });
     if (U.axes && U.cube) drawTicks(mC);
     if (U.lbl) drawLabels(sqC.slice().reverse(), sqT.slice().reverse(), needIds ? visItems(mC, mT, sp) : [], mC, mT, sp, cSel, tSel);
     REP.cpu = Math.round((performance.now() - t0) * 100) / 100; REP.frames++; REP.reusadas += REP.elems;
