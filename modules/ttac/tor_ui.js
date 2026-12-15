@@ -74,13 +74,10 @@
   function phiB(t, B) { return 2 * fracB(t, B) - 1; }                                                                                              /* Φ_B(t) */
   function partB(i, G) { return BigInt(i) * M.B / BigInt(G); }                                                                                    /* cota ⌊iB/G⌋ exacta */
   function cellOfB(t, G) { var i = Number(((t + 1n) * BigInt(G) - 1n) / M.B); if (i < 0) i = 0; if (i > G - 1) i = G - 1; while (i > 0 && partB(i, G) > t) i--; while (i < G - 1 && partB(i + 1, G) <= t) i++; return i; }
-  var BYTES_ELEM = (function () { var r = CAS && CAS.aarc ? CAS.aarc('tcas_grafica', {}) : null; return r && r.bytes_elem ? Number(r.bytes_elem) : 0; })();   /* constante estructural de la representación: la entrega core (tcas_grafica) */
-  function budgetBytes() { return cellMax() * BYTES_ELEM; }   /* lo que core concede a la representación */
-  function cellMax() {   /* capacidad de representación decidida por core (tcas_grafica) a partir de la medida del entorno o del presupuesto escrito por la persona */
-    if (!CAS || !CAS.aarc) return 1; CAS.recursos();
-    var d = {}; if (U.budgetMB > 0) d.presupuesto_mb = String(Math.floor(U.budgetMB));
-    var r = CAS.aarc('tcas_grafica', d); return Math.max(1, r && r.celdas !== undefined ? Number(r.celdas) : 1);
-  }
+  var BYTES_ELEM = 144;   /* bytes por elemento materializado (arrays de C, posiciones del toroide, búferes de proyección y SPF); el valor medido se publica en REP.bytesElem */
+  function memDev() { return (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4; }
+  function budgetBytes() { return U.budgetMB > 0 ? Math.floor(U.budgetMB * 1048576) : (CAS ? CAS.proceso() : Math.floor(memDev() * 1073741824 / 8)); }   /* concesión de T-CAS (autoridad única de recursos); sin T-CAS, el mismo criterio que T-CAS aplica al entorno */
+  function cellMax() { return Math.max(1, Math.floor(budgetBytes() / BYTES_ELEM)); }
   var NS_ELEM0 = 80;   /* estimación inicial (ns por elemento y fotograma, Canvas 2D) hasta la primera medida (REP.nsElem) */
   function procMax() { if (GL.on && GP.ok !== false) return Infinity; return Math.max(1, Math.floor(U.frameMs * 1e6 / (REP.nsElem || NS_ELEM0) / 2)); }   /* enteros por fotograma: cubo + toroide = 2 elementos por entero */
   function repMax() { return Math.min(cellMax(), procMax()); }
@@ -101,16 +98,16 @@
     var t0 = Date.now(), B = d.B, G = d.G, N = G * G * G, p = d.p, K = d.K, i, k, x, y, z;
     function isq(n) { if (n < 2n) return n; var r = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (r + n / r) >> 1n) < r) r = t; return r; }
     if (d.kind === 'box') {   /* v1.2.9 · refinamiento de la región visible: clasificación individual de cada entero de la caja, por filas contiguas (tamiz segmentado exacto LIB.ventana) */
-      var Lq = BigInt(d.L), Bq = BigInt(d.Bs), X0 = BigInt(d.x0), Y0 = BigInt(d.y0), Z0 = BigInt(d.z0), nx = d.nx, ny = d.ny, nz = d.nz, fl = new Uint8Array(nx * ny * nz), pq = BigInt(p), pq2 = pq * pq,
-        prq = LIB.primerosN(d.j), nmq = prq.length, hiq = Lq + X0 + BigInt(nx - 1) + Bq * (Y0 + BigInt(ny - 1)) + Bq * Bq * (Z0 + BigInt(nz - 1)), sq = Number(isq(hiq)), nd = !self.TTAC_CAS || !self.TTAC_CAS.admiteNumber(hiq) || !self.TTAC_CAS.baseCabe(sq, d.memBytes), o = 0, yy, zz, lo, c, m, rp, rs, f, a, co, n0, l2;
+      var Lq = BigInt(d.L), Bq = BigInt(d.Bs), X0 = BigInt(d.x0), Y0 = BigInt(d.y0), Z0 = BigInt(d.z0), nx = d.nx, ny = d.ny, nz = d.nz, fl = new Uint8Array(nx * ny * nz), pq = BigInt(d.ps !== undefined ? d.ps : p), pq2 = pq * pq,
+        prq = LIB.primerosN(d.j), nmq = prq.length, hiq = Lq + X0 + BigInt(nx - 1) + Bq * (Y0 + BigInt(ny - 1)) + Bq * Bq * (Z0 + BigInt(nz - 1)), sq = Number(isq(hiq)), nd = !self.TTAC_CAS || !self.TTAC_CAS.admiteNumber(hiq) || !self.TTAC_CAS.baseCabe(sq, d.memBytes), o = 0, yy, zz, lo, c, m, off, nM, pS, rs, f, a, co, n0, l2;
       for (zz = 0; zz < nz; zz++) for (yy = 0; yy < ny; yy++) {
-        lo = Lq + X0 + Bq * (Y0 + BigInt(yy)) + Bq * Bq * (Z0 + BigInt(zz)); c = nd ? null : LIB.ventana(lo, nx); m = LIB.marcaMenores(lo, nx, pq); rp = Number(lo % pq); rs = prq.map(function (q) { return Number(lo % BigInt(q)); });
+        lo = Lq + X0 + Bq * (Y0 + BigInt(yy)) + Bq * Bq * (Z0 + BigInt(zz)); c = nd ? null : LIB.ventana(lo, nx); m = LIB.marcaMenores(lo, nx, pq); off = (pq - lo % pq) % pq; nM = off < BigInt(nx) ? Number(off) : -1; pS = pq <= BigInt(nx) ? Number(pq) : 0; rs = prq.map(function (q) { return Number(lo % BigInt(q)); });
         n0 = lo >= pq2 ? 0 : (pq2 - lo > BigInt(nx) ? nx : Number(pq2 - lo)); l2 = lo >= 2n ? 0 : Number(2n - lo);
         for (i = 0; i < nx; i++, o++) {   /* bits: 1 primo · 2 compuesto · 4 múltiplo de p · 8 familia T-PART · 16 coprimo con P_j · 32 primalidad no disponible · 64 n < 2 */
           f = 0; if (i < l2) f |= 64; else if (!c) f |= 32; else f |= c[i] ? 2 : 1;
-          if (rp === 0) { f |= 4; if (!m[i] && i >= n0) f |= 8; }
+          if (i === nM) { f |= 4; if (!m[i] && i >= n0) f |= 8; nM = pS ? nM + pS : -1; }
           co = 1; for (a = 0; a < nmq; a++) { if (rs[a] === 0) co = 0; if (++rs[a] === prq[a]) rs[a] = 0; } if (co) f |= 16;
-          if (++rp === p) rp = 0; fl[o] = f;
+          fl[o] = f;
         }
       }
       return { flags: fl, prND: nd, sb: sq, ms: Date.now() - t0 };
@@ -122,47 +119,38 @@
     for (i = 0; i < G; i++) { var dd = pB(i + 1) - pB(i); dimB.push(dd); if (dd > dmaxB) dmaxB = dd; }   /* dimensiones exactas por eje: K_{ijk} = d_i·d_j·d_k */
     Kt = d.K !== undefined ? BigInt(d.K) : BBg * BBg * BBg; Kc = dmaxB * dmaxB * dmaxB; if (Kt < Kc) Kc = Kt;   /* cota demostrada del recuento por celda → tipo entero suficiente (T-CCAC) */
     AC = self.TTAC_CAS.acumulador(Kc).tipo; mk = function (n) { return AC === 'f64' ? new Float64Array(n) : AC === 'u64' ? new BigUint64Array(n) : Array.from({ length: n }, function () { return 0n; }); };
-    var fMult = mk(N), fFam = mk(N), fPr = mk(N), fCo = mk(N), cx = Bsafe ? new Uint16Array(B) : null;   /* recuentos enteros exactos */
+    var fMult = mk(N), fFam = mk(N), fPr = mk(N), fCo = mk(N), cx = Bsafe && d.kind !== 'win' ? new Uint16Array(B) : null;   /* recuentos enteros exactos */
     if (cx) for (i = 0; i < B; i++) cx[i] = cellOf(i, B, G);
     function fin(extra) { var o = { nMult: fMult, nFam: fFam, nPr: fPr, nCo: fCo, dimS: dimB.map(String), ms: Date.now() - t0 }, e; for (e in extra) o[e] = extra[e]; return o; }   /* conteos exactos; las fracciones se forman solo en la frontera gráfica */
     if (d.kind === 'win') {   /* T-CCAC-05: R_{k+1} = R_k ⊕ C_k ; estado congelado = acumuladores enteros + posición s0 ; B, L, K en BigInt (sin cota de Number) ; la celda de cada tramo se obtiene de la partición exacta */
-      var Lb = BigInt(d.L), Kb = BigInt(d.K), Wn = d.wn > 0 ? d.wn : 0, tS = Date.now(), pr2 = LIB.primerosN(d.j), nm2 = pr2.length, sb = Number((function (n) { if (n < 2n) return n; var x = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (x + n / x) >> 1n) < x) x = t; return x; })(Lb + Kb)), prND = !!d.prND, s0 = d.s0 ? BigInt(d.s0) : 0n, w, lo, c, m, X, Y, Z, cX, cY, cZ, run, rp2, rs2, i2, j2, a3, co2, cell2, pb = BigInt(p), ps2 = pb * pb, sus = null, xsN = null, bb, bq;
+      var Lb = BigInt(d.L), Kb = BigInt(d.K), Wn = d.wn > 0 ? d.wn : 0, tS = Date.now(), pr2 = LIB.primerosN(d.j), nm2 = pr2.length, sb = Number((function (n) { if (n < 2n) return n; var x = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (x + n / x) >> 1n) < x) x = t; return x; })(Lb + Kb)), prND = !!d.prND, s0 = d.s0 ? BigInt(d.s0) : 0n, w, lo, c, m, X, Y, Z, cX, cY, cZ, run, rp2, rs2, i2, j2, a3, co2, cell2, pb = BigInt(d.ps !== undefined ? d.ps : p), ps2 = pb * pb, off2, nM, pS, sus = null, xsN = null, bb, bq;
       if (Bsafe) { xsN = []; for (i = 0; i <= G; i++) xsN.push(part(i, B, G)); }
       var cellN = function (v) { var l = 0, h = G - 1, md; while (l < h) { md = (l + h + 1) >> 1; if (xsN[md] <= v) l = md; else h = md - 1; } return l; };
       var cellB = function (t) { var i3 = Number(((t + 1n) * GBg - 1n) / BBg); if (i3 < 0) i3 = 0; if (i3 > G - 1) i3 = G - 1; while (i3 > 0 && pB(i3) > t) i3--; while (i3 < G - 1 && pB(i3 + 1) <= t) i3++; return i3; };
       if (d.accMult) { fMult = d.accMult; fFam = d.accFam; fPr = d.accPr; fCo = d.accCo; }   /* estado congelado de la etapa anterior */
       if (!(Wn >= 1)) throw new Error('T-CAS: capacidad activa nula (la etapa no puede ejecutarse con los recursos concedidos)');
-      var pasoW, vent = [], finW;   /* T-CCAC-04: s_{k+1} = s_k + w_k, w_k = w de WIN-9 (contrato segmentos, perezoso) */
+      var vent = [];
       while (s0 < Kb) {
-        pasoW = self.TTAC_CCAC.segmentos(s0, Kb, function () { return BigInt(Wn); }).next(); finW = pasoW.value[1];
-        w = Number(finW - s0);
+        if (d.tMax === 0) { sus = s0; break; }
+        w = Number(Kb - s0 < BigInt(Wn) ? Kb - s0 : BigInt(Wn));
         try { lo = Lb + s0; c = prND ? null : LIB.ventana(lo, w, d.baseNivel ? w : 0); m = LIB.marcaMenores(lo, w, pb, d.baseNivel ? w : 0); }
         catch (er) { if (er instanceof RangeError && w > 1) { Wn = Math.ceil(w / 2); continue; } throw er; }   /* recurso físico agotado: la etapa se reduce, el dominio no */
-        if (Bsafe) { bq = BigInt(B); X = Number(s0 % bq); Y = Number((s0 / bq) % bq); Z = Number(s0 / (bq * bq)); cX = cellN(X); cY = cellN(Y); cZ = cellN(Z); } else { X = s0 % BBg; Y = (s0 / BBg) % BBg; Z = s0 / (BBg * BBg); }
-        rp2 = Number(lo % pb); rs2 = pr2.map(function (q) { return Number(lo % BigInt(q)); }); i2 = 0;
-        var xx2 = X, yy2 = Y, zz2 = Z;
-        while (Bsafe && i2 < w) {   /* celda por la tabla cx (misma partición a_i = ⌊iB/G⌋), como v1.2.9 */
-          cell2 = cx[xx2] + G * (cx[yy2] + G * cx[zz2]);
-          if (rp2 === 0) { fMult[cell2]++; if (!m[i2] && lo + BigInt(i2) >= ps2) fFam[cell2]++; }
-          if (c && !c[i2]) fPr[cell2]++;
-          co2 = 1; for (a3 = 0; a3 < nm2; a3++) { if (rs2[a3] === 0) co2 = 0; if (++rs2[a3] === pr2[a3]) rs2[a3] = 0; }
-          if (co2) fCo[cell2]++;
-          if (++rp2 === p) rp2 = 0; i2++; if (++xx2 === B) { xx2 = 0; if (++yy2 === B) { yy2 = 0; zz2++; } }
-        }
+        if (Bsafe) { bq = BigInt(B); X = Number(s0 % bq); Y = Number((s0 / bq) % bq); Z = Number(s0 / (bq * bq)); } else { X = s0 % BBg; Y = (s0 / BBg) % BBg; Z = s0 / (BBg * BBg); }
+        off2 = (pb - lo % pb) % pb; nM = off2 < BigInt(w) ? Number(off2) : -1; pS = pb <= BigInt(w) ? Number(pb) : 0; rs2 = pr2.map(function (q) { return Number(lo % BigInt(q)); }); i2 = 0;
         while (i2 < w) {
           if (Bsafe) { cX = cellN(X); cY = cellN(Y); cZ = cellN(Z); run = Math.min(w - i2, xsN[cX + 1] - X); }
           else { cX = cellB(X); cY = cellB(Y); cZ = cellB(Z); bb = pB(cX + 1) - X; run = bb < BigInt(w - i2) ? Number(bb) : w - i2; }
           cell2 = cX + G * (cY + G * cZ);
           for (j2 = 0; j2 < run; j2++, i2++) {
-            if (rp2 === 0) { fMult[cell2]++; if (!m[i2] && lo + BigInt(i2) >= ps2) fFam[cell2]++; }
+            if (i2 === nM) { fMult[cell2]++; if (!m[i2] && lo + BigInt(i2) >= ps2) fFam[cell2]++; nM = pS ? nM + pS : -1; }   /* múltiplo de p en la posición i2 (desplazamiento exacto; p de cualquier tamaño) */
             if (c && !c[i2]) fPr[cell2]++;
             co2 = 1; for (a3 = 0; a3 < nm2; a3++) { if (rs2[a3] === 0) co2 = 0; if (++rs2[a3] === pr2[a3]) rs2[a3] = 0; }
             if (co2) fCo[cell2]++;
-            if (++rp2 === p) rp2 = 0;
           }
           if (Bsafe) { X += run; if (X === B) { X = 0; if (++Y === B) { Y = 0; Z++; } } } else { X += BigInt(run); if (X === BBg) { X = 0n; if (++Y === BBg) { Y = 0n; Z++; } } }
         }
-        vent.push([String(s0), String(finW)]); s0 = finW;   /* ventana consolidada; el tiempo se reporta (ms), no recorta */
+        vent.push([String(s0), String(s0 + BigInt(w))]); s0 += BigInt(w);
+        if (d.tMax !== null && d.tMax !== undefined && s0 < Kb && Date.now() - tS >= d.tMax) { sus = s0; break; }   /* presupuesto de proceso concedido por AARC agotado: se congela y se continúa */
       }
       if (sus !== null) return { done: false, next: String(sus), accMult: fMult, accFam: fFam, accPr: fPr, accCo: fCo, prND: prND, sb: sb, wn: Wn, ms: Date.now() - tS };
       return fin({ spf: null, prND: prND, sb: sb, done: true, wn: Wn, ventanas: vent.length, baseNivel: !!d.baseNivel });
@@ -1199,6 +1187,7 @@
     }
     function ventanas(L, K, f) { var s, w; if (!(WIN >= 1)) throw new Error('T-CAS no disponible: sin capacidad por ventana (ttac_cas.js)'); for (s = 0n; s < K; s += BigInt(WIN)) { w = Number(K - s < BigInt(WIN) ? K - s : BigInt(WIN)); f(L + s, w, s); } }
     function marcaMenores(lo, w, q, anchoBase) {         /* m[i] = 1 si algún primo < q divide a lo+i (n ≥ 2 no cubierto: el llamador acota n ≥ q²) */
+      if (lo + BigInt(w) <= BigInt(q) * BigInt(q)) return new Uint8Array(w);   /* m[i] solo se consulta para n ≥ q²: bajo q² no hay nada que marcar (no se requiere la base de primos < q) */
       var qn = Number(q), m = new Uint8Array(w), i, j, p, pp, f;
       function marcar(p) { pp = BigInt(p); f = Number((pp - lo % pp) % pp); for (j = f; j < w; j += p) m[j] = 1; }
       if (qn > 2) {
@@ -1208,7 +1197,8 @@
       return m;
     }
     function conteoSPF(q, L, K) {                        /* #{ n ∈ [L,L+K) : q | n, n ≥ q², ningún primo < q divide a n }  (concordancia con T-TAC-12) */
-      var qn = Number(q), ps = qn > 2 ? primosNum(qn - 1).filter(function (p) { return p < qn; }) : [], tot = 0, q2 = q * q;
+      var qn = Number(q), q2 = q * q; if (L + K <= q2) return 0;   /* ningún n del dominio alcanza q² */
+      var ps = qn > 2 ? primosNum(qn - 1).filter(function (p) { return p < qn; }) : [], tot = 0;
       ventanas(L, K, function (lo, w) {
         var c = new Uint8Array(w), i, j, p, pp, f, n0;
         for (i = 0; i < ps.length; i++) { p = ps[i]; pp = BigInt(p); f = Number((pp - lo % pp) % pp); for (j = f; j < w; j += p) c[j] = 1; }
