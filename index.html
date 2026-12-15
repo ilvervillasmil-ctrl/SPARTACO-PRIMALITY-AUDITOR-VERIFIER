@@ -814,15 +814,15 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     return true;
   }
   var DEF_M = {
-    2: { a: 2, b: 37 },
-    3: { a: 37, b: 41 },
-    4: { a: 2, b: 97 },
-    5: { a: 2, b: 97 },
-    6: { a: 2, b: 97 },
-    7: { a: 2, b: 101 },
-    8: { a: 2, b: 11 },
-    9: { a: 2, b: 11 },
-    10: { a: 10, b: 11 }
+    2: { a: 2, b: 1000 },
+    3: { a: 37, b: 100 },
+    4: { a: 2, b: 100 },
+    5: { a: 2, b: 100 },
+    6: { a: 2, b: 100 },
+    7: { a: 2, b: 100 },
+    8: { a: 2, b: 100 },
+    9: { a: 2, b: 100 },
+    10: { a: 10, b: 100 }
   };
   var SUP = { 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', 10: '¹⁰' };
 
@@ -997,9 +997,9 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   function compute(a, b, m) {
     if (!(a >= 2 && b > a && m >= 1 && Math.floor(a) === a && Math.floor(b) === b && Math.floor(m) === m)) throw new Error('intervalo inadmisible: se requiere 2 ≤ a < b');
     var lo = ipow(a, m), hi = ipow(b, m), K = hi - lo, i, j, x;
-    if (!(hi <= 4294967295)) throw new Error('b^m excede el ancho de 32 bits de la ruta SPF; requiere segmentar');   /* condición de representación, verificada antes de asignar */
+    if (!(hi <= 18446744073709551615)) throw new Error('b^m excede el ancho de 64 bits de la ruta SPF; requiere segmentar');   /* condición de representación, verificada antes de asignar */
 
-    var spf = new Uint32Array(hi);
+    var spf = new BigUint64Array(hi);
     for (i = 2; i < hi; i++) {
       if (spf[i] === 0) { spf[i] = i; if (i * i < hi) for (j = i * i; j < hi; j += i) if (spf[j] === 0) spf[j] = i; }
     }
@@ -2379,7 +2379,7 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
   var FRACCION_AUTO = 8;        /* M = M_total/8 mientras ningún proveedor (AARC) conceda otra cantidad: la fracción que la interfaz ya usaba para el Worker */
   var NACUM = 4;                /* acumuladores enteros por celda: múltiplos, familia, primos, coprimos */
   var BYTES_BASE = 8;           /* un Number por primo base */
-  var BYTES_SPF = 4;            /* Uint32 por entero en la ruta materializada */
+  var BYTES_SPF = 8;            /* BigUint64 por entero en la ruta materializada */
   var proveedor = null, medida = null;
 
   /* ---------- recursos físicos ---------- */
@@ -2489,23 +2489,23 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
   /* ---------- T-CAS · capacidad de la ruta del Laboratorio (autoridad única) ----------
      Intervalo [a^m, b^m): hi = b^m, lo = a^m, K = hi − lo, r = ⌈√hi⌉, nF ≤ ⌊r/2⌋+1 familias (q primo, q² < hi), nPr ≤ ⌊K/2⌋+1 primos.
      Costes EXACTOS (arreglos tipados, bytes):
-       spf                4·hi                       Uint32Array(hi)
+       spf                4·hi                       Uint64Array(hi)
        bloque de criba    min(65536, hi)             Uint8Array del recorrido por bloques de compute
-       índice de familias 4·(r+1)                    Int32Array (palette.look)
+       índice de familias 4·(r+1)                    Int64Array (palette.look)
        paleta RGB         3·(nF+1)                   3 × Uint8Array
        conteos            2·8·(nF+1)                 acumulador y temporal (Float64Array)
-       puntos de control  8·(nF+1)  (mínimo)         Uint32Array de un solo bloque; el excedente lo asigna cpbLab con lo libre
+       puntos de control  8·(nF+1)  (mínimo)         Uint64Array de un solo bloque; el excedente lo asigna cpbLab con lo libre
      Costes ESTIMADOS del entorno JavaScript (arreglos de números, 8 B por elemento):
        lista de primos    8·(⌊K/2⌋+1)                cota demostrada del número de primos
        bases de criba     8·(⌊r/2⌋+1)                primos q ≤ √hi del recorrido por bloques
        transferencia      8·(⌊K/2⌋+1)                copia de la lista de primos al recibir el resultado
      No contabilizados: objetos JavaScript auxiliares (direct, ex, omegaCount, estructuras del motor), cuyo tamaño depende del motor.
-     Se suman todos (sin suponer liberación intermedia). Condición de representación: hi ≤ 2^32 − 1 (valores de spf en Uint32). */
+     Se suman todos (sin suponer liberación intermedia). Condición de representación: hi ≤ 2^32 − 1 (valores de spf en Uint64). */
   function costeLab(b, m, a) {
     var hi = BigInt(b) ** BigInt(m), lo = BigInt(a) ** BigInt(m), K = hi - lo, r = isqrtCeil(hi), nF = r / 2n + 1n, nc = nF + 1n, pr = K / 2n + 1n;
     var exacto = BigInt(BYTES_SPF) * hi + (hi < 65536n ? hi : 65536n) + 4n * (r + 1n) + 3n * nc + 16n * nc + 8n * nc;
     var estimado = 8n * pr + 8n * (r / 2n + 1n) + 8n * pr;
-    return { hi: hi, K: K, exacto: exacto, estimado: estimado, total: exacto + estimado, ancho: hi <= 4294967295n };
+    return { hi: hi, K: K, exacto: exacto, estimado: estimado, total: exacto + estimado, ancho: hi <= 18446744073709551615n };
   }
   /* admisión de una ejecución concreta (a, b, m) con la concesión vigente: la usan __labCompute, el adaptador y el despacho al Worker */
   function admiteLab(a, b, m) {
@@ -2513,7 +2513,7 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
     if (!(a >= 2 && b > a && m >= 1 && Math.floor(a) === a && Math.floor(b) === b && Math.floor(m) === m)) return { ok: false, motivo: 'intervalo inadmisible: se requiere 2 ≤ a < b' };
     try { var rr = recursos(); M = rr.M; if (!rr.valida) return { ok: false, motivo: 'concesión inválida del proveedor' }; } catch (e) { return { ok: false, motivo: 'proveedor de recursos sin respuesta' }; }
     c = costeLab(b, m, a);
-    if (!c.ancho) return { ok: false, motivo: 'b^m excede el ancho de 32 bits de la ruta; requiere segmentar' };
+    if (!c.ancho) return { ok: false, motivo: 'b^m excede el ancho de 64 bits de la ruta; requiere segmentar' };
     if (c.total > BigInt(M)) return { ok: false, motivo: 'coste ' + c.total + ' B > concesión ' + M + ' B' };
     return { ok: true, motivo: '', concesion: M, coste: c.total };
   }
@@ -2521,7 +2521,7 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
     var M;
     try { if (mproc === undefined) { var rr = recursos(); M = rr.valida ? rr.M : 0; } else M = mproc; } catch (e) { return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'proveedor de recursos sin respuesta' }; }
     if (!(M >= 1) || !isFinite(M)) return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'recursos concedidos insuficientes (' + M + ' B)' };
-    var Mb = BigInt(Math.floor(M)), lo = 3, hi = 4294967296, mid, c;
+    var Mb = BigInt(Math.floor(M)), lo = 3, hi = 18446744073709551616, mid, c;
     function cabe(b) { c = costeLab(b, m, 2); return c.ancho && c.total <= Mb; }
     if (!cabe(3)) return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'la concesión no cubre el intervalo mínimo 2 ≤ a < b = 3' };
     while (lo < hi) { mid = Math.floor((lo + hi + 1) / 2); if (cabe(mid)) lo = mid; else hi = mid - 1; }   /* mayor b con coste ≤ M (coste monótono en b) */
@@ -2642,12 +2642,14 @@ const api=Object.freeze({SEGURIDAD,segmentos,cubre,plegar,capDinamica,capEstatic
   function refMax() { return Math.max(1, Math.min(cellMax(), (W || 600) * (H || 540))); }   /* refinamiento: como máximo un entero por píxel de la superficie gráfica */
   var LABPX = 6;          /* umbral del Laboratorio (index.html, drawMap: «if (s < 6) { modo píxel … }»): por debajo, píxel; desde 6 px, celda legible con rótulo */
   var REP = { cubo: '', toro: '', sC: 0, sT: 0, elems: 0, proyectados: 0, px: 0, single: 0, regional: 0, cpu: 0, gpu: null, gpuNota: '', glMs: null, frames: 0, reusadas: 0, scans: 0, refJobs: 0, refHits: 0, bytesElem: 0, bytesC: 0, bytesPX: 0, nsElem: 0, nsMedido: false, scanNs: 0, audN: 0, audMs: 0 };
+ 
   /* Colores: primo = verde del Laboratorio (#22c55e, index.html color('P')); compuesto, certificado, sin clasificación y región: modalidades distintas (nunca verde) */
   var COLS = { pr: [34 / 255, 197 / 255, 94 / 255], co: [225 / 255, 29 / 255, 72 / 255], ce: [250 / 255, 204 / 255, 21 / 255], ot: [148 / 255, 163 / 255, 184 / 255], dim: [51 / 255, 70 / 255, 95 / 255], sq: [120 / 255, 150 / 255, 190 / 255] };
   var RLUT = null; function regionRGB(d) { if (!RLUT) { RLUT = []; for (var i = 0; i <= 256; i++) RLUT.push(hsl2rgb(270, 0.7, 0.2 + 0.5 * i / 256)); } d = d < 0 ? 0 : d > 1 ? 1 : d; return RLUT[Math.round(d * 256)]; }
   function hlRGB(mode) { return hsl2rgb(mode === 'co' ? 45 : mode === 'fam' ? 300 : 20, 0.9, 0.62); }
   function pixCols(mode) { return mode === 'pr' ? [COLS.pr, COLS.co, COLS.ot, COLS.ce] : [hlRGB(mode), COLS.dim, COLS.ot, COLS.ce]; }
   function propName(mode) { return mode === 'pr' ? Lg('primos', 'primes') : mode === 'mult' ? Lg('múltiplos de p', 'multiples of p') : mode === 'fam' ? Lg('familia T-PART', 'T-PART family') : mode === 'co' ? Lg('coprimos con P_j', 'coprime to P_j') : Lg('estructura', 'structure'); }
+ 
   /* ----- Trabajo pesado en un Worker (hilo separado); cancelable; los resultados obsoletos se descartan ----- */
   function scanJob(d) {
     /* d = { L, B, G, p, j, K, kind:'sieve'|'rows' } — recorrido exacto del dominio; devuelve fracciones por celda */
