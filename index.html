@@ -767,7 +767,6 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     "OM337_prime_4096bits_c786f1fdd11f7e44.json",
     "OM337_prime_4200bits_3f31523e3a597c80.json",
     "OM337_prime_5000bits_f5e5debb1f682c7c.json",
-    "OM337_prime_61000bits_5861cfd05ac03ae4.json",
     "OM337_prime_50381bits_5c3a1980b8645775.json",
     "OM337_prime_512bits_9e16da4a0d436020.json",
     "OM337_prime_512bits_b32670a81e9c2d2d.json",
@@ -1092,18 +1091,18 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 
 ┏━━━ T-CAS — RESOURCE ADMISSION ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃                                                              ┃
-┃  BMAX(m) = max { b >= 3 : costeLab(b,m,2).total <= Mlab }    ┃
+┃  BMAX(m) = max { b >= 3 : b^m <= 2^53 - 1 }  (Number route)   ┃
 ┃                                                              ┃
 ┃  AMAX(m) = BMAX(m) - 1                                       ┃
 ┃                                                              ┃
-┃  Mlab denotes the active laboratory memory allowance.         ┃
-┃  Full-view admission also requires safe integer indexing.     ┃
-┃  Windowed counting follows its own resource admission rule.   ┃
+┃  Admission of (a, b, m): M >= Mem(1)  (T-VENT v2, P2),        ┃
+┃  with w from VENT-3 and Mem from VENT-2, decided by core.     ┃
+┃  [a^m, b^m) is traversed by windows of width w (T-VENT).      ┃
 ┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 */
-  /* Cotas de ruta del Laboratorio: las determina T-CAS (TTAC_CAS.limiteLab) con el coste integral de la ruta
-     (spf, lista de primos y representación mínima); 
+  /* Cotas de los controles del Laboratorio: las determina T-CAS (TTAC_CAS.limiteLab) por la frontera de la ruta con Number
+     (b^m ≤ 2^53 − 1); la admisión por memoria es por (a, b, m) en admiteLab (T-VENT versión 2, M ≥ Mem(1)); 
      Sin T-CAS, o con concesión insuficiente o proveedor sin respuesta, la ruta queda no disponible (disponible:false). */
   var LIMITS = {};
   [2, 3, 4, 5, 6, 7, 8, 9, 10].forEach(function (m) {
@@ -1126,7 +1125,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 ┃  Unit expansion:    b = a + 1                                ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 */
-  /* invariante 2 ≤ a < b ≤ BMAX en todo momento; false si no existe intervalo admisible */
+  /* invariante 2 ≤ a < b ≤ BMAX(m) en todo momento, con BMAX(m) = mayor b con b^m ≤ 2^53 − 1 (frontera de la ruta con Number);
+     la admisión por memoria se decide para cada (a, b, m) en admiteLab → core (T-VENT, P2: M ≥ Mem(1)). false si la ruta no está disponible */
   function normalizar() {
     var l = LIMITS[S.m]; if (!l.disponible) return false;
     S.b = Math.min(l.BMAX, Math.max(3, Math.floor(S.b))); S.a = Math.max(2, Math.min(Math.floor(S.a), S.b - 1));
@@ -1591,16 +1591,128 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 ┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 */
-  function cribaLab(hi) {
-    /* spf[n] = menor factor primo de n si n es compuesto; 0 si n es primo (spf(n)=n). q² < hi ≤ 2^53 ⇒ q < 2^27: cabe en Uint32 sin pérdida. */
-    var spf = new Uint32Array(hi);
-    for (var i=2; i*i<hi; i++) {
-      if (spf[i] !== 0) continue;
-      for(var j=i*i; j<hi; j+=i) if(spf[j]===0) spf[j]=i;
-    }
-    return spf;
+  /* ---------- T-VENT versión 2 en la ruta del Laboratorio ----------
+     [lo, hi) = [a^m, b^m) se recorre por ventanas W_t = [s_t, e_t), s_0 = lo, s_{t+1} = s_t + w (T-VENT, punto 1).
+     w lo decide el core (tcas_lab: VENT-1 … VENT-3 con la memoria M concedida) y llega con la admisión; aquí no se fija ningún ancho.
+     Cada ventana guarda w_B bytes por entero (VENT-1): el menor factor primo q < √hi ≤ 2^27 cabe en el Uint32 de la ruta.
+     Primos base: q primo con q² < hi (q ≤ ⌊√(hi − 1)⌋), producidos por una criba de [0, ⌊√(hi − 1)⌋]. */
+  function raizLab(n) { var r = Math.floor(Math.sqrt(n)); while ((r + 1) * (r + 1) <= n) r++; while (r * r > n) r--; return r; }
+  function baseLab(hi) {
+    var r = raizLab(hi - 1), marca = new Uint8Array(r + 1), base = [], i, j;
+    for (i = 2; i <= r; i++) { if (marca[i]) continue; base.push(i); for (j = i * i; j <= r; j += i) marca[j] = 1; }
+    return base;
   }
-
+  /* VENT-2 / VENT-4: criba de la ventana [s, e) con los primos base en orden creciente; la marca solo se escribe si no existe.
+     Convención de la ruta: ventana[n − s] = 0 si n es primo; = q = spf(n) si n es compuesto (T-VENT, punto 2). */
+  /* VENT-1: ancho en bytes ⌈β(x)/8⌉ de un entero x ≥ 0, con β(x) = ⌊log₂ x⌋ + 1 (β(0) = 1). */
+  function anchoLab(x) { var bits = 1; while (x >= 2) { x = Math.floor(x / 2); bits++; } return Math.ceil(bits / 8); }
+  /* Arreglo de n enteros de «bytes» bytes cada uno: el tipo de JS de menor anchura que los representa exactamente
+     (Float64 representa exactamente los enteros ≤ 2^53 − 1, condición de la ruta con Number). */
+  function arregloLab(bytes, n) { return bytes <= Uint8Array.BYTES_PER_ELEMENT ? new Uint8Array(n) : bytes <= Uint16Array.BYTES_PER_ELEMENT ? new Uint16Array(n) : bytes <= Uint32Array.BYTES_PER_ELEMENT ? new Uint32Array(n) : new Float64Array(n); }
+  function cribaVentanaLab(s, e, base) {
+    /* VENT-1: la ventana guarda w_B bytes por entero: el mayor valor guardado es un primo base q ≤ ⌊√(hi − 1)⌋, luego ⌈β(q_max)/8⌉ ≤ w_B. */
+    var n = e - s, v = arregloLab(anchoLab(base.length ? base[base.length - 1] : 0), n), bi, q, j, k;
+    for (bi = 0; bi < base.length; bi++) {
+      q = base[bi];
+      if (q * q >= e) break;
+      j = (q * q <= s) ? (q - (s % q)) % q : q * q - s;   /* VENT-4: j_q = (−s) mod q si q² ≤ s; j_q = q² − s si q² > s */
+      for (k = j; k < n; k += q) if (v[k] === 0) v[k] = q;
+    }
+    return v;
+  }
+  /* Ω de cada entero de la ventana [s, e) (número de factores primos con multiplicidad), en la misma ventana (T-VENT, punto 5: no se consulta nada fuera de ella).
+     Para cada primo base q con q² < e y cada potencia q^k ≤ e − 1, cada múltiplo de q^k en [s, e) suma 1 a Ω y se divide su resto entre q.
+     Al terminar, el resto r(n) = n / ∏ q^{v_q(n)} es 1 o un único primo > √(e − 1) (dos factores mayores que √(e − 1) darían n ≥ e), y suma 1 si r(n) > 1.
+     Anchos (VENT-1): resto ρ = ⌈β(e − 1)/8⌉ bytes; Ω ≤ ⌊log₂(e − 1)⌋ < β(e − 1), luego ⌈β(β(e − 1))/8⌉ bytes. */
+  function omegaVentanaLab(s, e, base) {
+    var n = e - s, bitsE = anchoLab(e - 1) * 8, om = arregloLab(anchoLab(bitsE), n), r = arregloLab(anchoLab(e - 1), n), bi, q, pk, j, k;
+    for (j = 0; j < n; j++) r[j] = s + j;
+    for (bi = 0; bi < base.length; bi++) {
+      q = base[bi];
+      if (q * q >= e) break;
+      for (pk = q; ; pk *= q) {
+        for (k = (pk - (s % pk)) % pk; k < n; k += pk) { om[k]++; r[k] /= q; }
+        if (pk > Math.floor((e - 1) / q)) break;
+      }
+    }
+    for (j = 0; j < n; j++) if (r[j] > 1) om[j]++;
+    return om;
+  }
+  /* spf de un entero z ≥ 2 por los primos base: si z es compuesto, spf(z) ≤ √z; para z < hi, √z < √hi, luego spf(z) está en la base. */
+  function spfBaseLab(z, base) {
+    for (var i = 0; i < base.length; i++) { var q = base[i]; if (q * q > z) break; if (z % q === 0) return q; }
+    return z;
+  }
+  /* Representación de consulta del resultado (hilo principal): no guarda la tabla spf ni la lista de primos.
+     spf(n) para n ∈ [lo, hi) se obtiene recalculando la ventana t(n) = ⌊(n − lo)/w⌋ (VENT-6); se conserva la última ventana consultada.
+     Cocientes por debajo de lo (factorización) se resuelven con los primos base.
+     Los primos se entregan por página: la página se recalcula recorriendo ventanas desde lo (P5: una página reside). */
+  function ligarLab(R) {
+    if (!R || R._ligadoLab) return R;
+    R._ligadoLab = true;
+    var w = R.w, base = R.base, cacheS = -1, cacheV = null;
+    function ventanaDe(n) {
+      var t = Math.floor((n - R.lo) / w), s = R.lo + t * w, e = Math.min(s + w, R.hi);
+      if (s !== cacheS) { cacheV = cribaVentanaLab(s, e, base); cacheS = s; }
+      return cacheV[n - s];
+    }
+    /* Ventana W_t que contiene n ∈ [lo, hi) (VENT-6), con su arreglo: los recorridos de la vista leen el arreglo de la ventana
+       directamente, ventana por ventana, en lugar de consultar entero por entero (misma marca, sin intermediario por entero). */
+    R.ventanaLab = function (n) {
+      var t = Math.floor((n - R.lo) / w), s = R.lo + t * w, e = Math.min(s + w, R.hi);
+      if (s !== cacheS) { cacheV = cribaVentanaLab(s, e, base); cacheS = s; }
+      return { s: s, e: e, v: cacheV };
+    };
+    function marca(n) {   /* 0 si n es primo, q si n es compuesto: misma convención que la tabla original */
+      if (n >= R.lo && n < R.hi) return ventanaDe(n);
+      if (n < 2) return 0;
+      var q = spfBaseLab(n, base);
+      return q === n ? 0 : q;
+    }
+    R.spf = new Proxy(Object.create(null), {
+      get: function (t, p) {
+        if (typeof p !== 'string') return undefined;
+        var n = Number(p);
+        if (!Number.isInteger(n)) return undefined;
+        return marca(n);
+      },
+      has: function () { return true; }
+    });
+    /* P5: los primos se recorren por ventanas hacia adelante; se conserva solo la última página entregada
+       (índices [cI0, cI1), primos y posición final cPos) para continuar desde ella cuando la página siguiente empieza donde terminó la anterior. */
+    var cI0 = -1, cI1 = -1, cList = null, cPos = R.lo;
+    /* La página se recorre por las ventanas W_t = [lo + t·w, mín(lo + (t + 1)·w, hi)) del punto 1 de T-VENT (t(x) = ⌊(x − lo)/w⌋, VENT-6),
+       con la misma ventana en caché que ventanaDe: una ventana reside (punto 5); avanzar de un índice al siguiente no vuelve a cribar. */
+    function primosPagina(i0, i1) {
+      i0 = Math.floor(i0) || 0; i0 = i0 < 0 ? Math.max(0, R.A + i0) : Math.min(i0, R.A);   /* misma normalización de índices que Array.prototype.slice */
+      i1 = i1 === undefined ? R.A : (Math.floor(i1) || 0); i1 = i1 < 0 ? Math.max(0, R.A + i1) : Math.min(i1, R.A);
+      var out = [], idx, x, t, s, e;
+      if (i1 <= i0) return out;
+      if (cList && i0 >= cI0 && i1 <= cI1) return cList.slice(i0 - cI0, i1 - cI0);
+      if (cList && i0 >= cI1) { idx = cI1; x = cPos; } else { idx = 0; x = R.lo; }
+      while (x < R.hi && idx < i1) {
+        t = Math.floor((x - R.lo) / w); s = R.lo + t * w; e = Math.min(s + w, R.hi);
+        if (s !== cacheS) { cacheV = cribaVentanaLab(s, e, base); cacheS = s; }
+        for (; x < e && idx < i1; x++) {
+          if (cacheV[x - s] !== 0) continue;      /* 0 ⇔ x primo (convención de la ruta) */
+          if (idx >= i0) out.push(x);
+          idx++;
+        }
+      }
+      cI0 = i0; cI1 = i0 + out.length; cList = out; cPos = x;
+      return out;
+    }
+    R.primes = new Proxy(Object.create(null), {
+      get: function (t, p) {
+        if (p === 'length') return R.A;
+        if (p === 'slice') return primosPagina;
+        if (typeof p === 'string' && /^[0-9]+$/.test(p)) { var r = primosPagina(+p, +p + 1); return r.length ? r[0] : undefined; }
+        return undefined;
+      },
+      has: function () { return true; }
+    });
+    return R;
+  }
   /*
 ◢▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬◣
 ◢  PART 31 — COMPLETE MATHEMATICAL LABORATORY COMPUTATION
@@ -1637,20 +1749,25 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 ┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 */
-  function compute(a,b,m) {
+  function compute(a,b,m,wAdm) {
     var range=intervaloLab(a,b,m), lo=Number(range.lo), hi=Number(range.hi), i,x;
     if(!Number.isSafeInteger(hi)) throw Error('Use el conteo exacto por ventanas');
-    var K=hi-lo, spf=cribaLab(hi);
-    var direct = {}, ex = {}, primes = [], O = 0, omegaCount = {};
-    for (x = lo; x < hi; x++) {
-      var q0 = spf[x] || x;
-      if (q0 === x) { primes.push(x); }
+    var K=hi-lo, w=Number(wAdm);
+    if(!Number.isSafeInteger(w) || w < 1) throw Error('T-VENT: ventana no concedida por T-CAS');
+    if (w > K) w = K;
+    var base = baseLab(hi);
+    var direct = {}, ex = {}, A = 0, O = 0, omegaCount = {}, ventanas = 0;
+    for (var s = lo; s < hi; s += w) {          /* T-VENT punto 1: ventanas consecutivas, disjuntas, unión [lo, hi); la última se recorta a hi */
+      var e = Math.min(s + w, hi), v = cribaVentanaLab(s, e, base), omv = omegaVentanaLab(s, e, base);
+      ventanas++;
+    for (x = s; x < e; x++) {
+      var q0 = v[x - s] || x;
+      if (q0 === x) { A++; }
       else {
         direct[q0] = (direct[q0] || 0) + 1; O++;
         if (!ex[q0]) ex[q0] = [];
         if (ex[q0].length < 8) ex[q0].push(x);
-        var om=0, y=x;
-        while(y>1){y=y/(spf[y]||y);om++;}
+        var om = omv[x - s];                     /* Ω(x) de la misma ventana (omegaVentanaLab) */
         if (!omegaCount[q0]) omegaCount[q0] = { two: 0, three: 0, more: 0, max: 0 };
         if (om === 2) omegaCount[q0].two++;
         else if (om === 3) omegaCount[q0].three++;
@@ -1658,9 +1775,10 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         if (om > omegaCount[q0].max) omegaCount[q0].max = om;
       }
     }
+      v = null; omv = null;                      /* la ventana se suelta al terminar (T-VENT punto 5: memoria residente acotada) */
+    }
 
-    var pr = [];
-    for (i = 2; i * i < hi; i++) if (!spf[i]) pr.push(i);
+    var pr = base;                               /* primos base q con q² < hi: los mismos que la criba original marcaba como primos */
 
     /*
 ┏━━━ 31.2 T-PART — EXACT FAMILY DOMAIN REDUCTION ━━━━━━━━━━━━━┓
@@ -1813,11 +1931,11 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 */
     var O_tc  = cao.reduce(function (s, r) { return s + r.tc; }, 0);
     var O_mob = cao.reduce(function (s, r) { return s + r.mob; }, 0);
-    var A = primes.length, A_rec = K - O_tc;
+    var A_rec = K - O_tc;
 
     return {
-      a: a, b: b, m: m, lo: lo, hi: hi, K: K,
-      spf: spf, direct: direct, ex: ex, primes: primes,
+      a: a, b: b, m: m, lo: lo, hi: hi, K: K, w: w, ventanas: ventanas, base: base,
+      direct: direct, ex: ex,
       O: O, O_tc: O_tc, O_mob: O_mob, A: A, A_rec: A_rec,
       cao: cao, omegaCount: omegaCount,
       caoOk: allOk && O_tc === O && O_mob === O,
@@ -2268,9 +2386,12 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     try { cp = new Uint32Array(nb * nc); run = new Uint32Array(nc); }
     catch (e) { if (!(e instanceof RangeError)) throw e; R._cpb = null; return null; }   /* asignación rechazada por el entorno: recorrido directo, mismos conteos */
     var m, j = 0, q;
-    for (m = R.lo; m < R.hi; m++) {
-      if (((m - R.lo) % CB) === 0) { cp.set(run, ((m - R.lo) / CB) * nc); }
-      q = spf[m] || m; run[q === m ? nF : look[q]]++;
+    for (m = R.lo; m < R.hi; ) {                 /* recorrido por ventanas W_t (T-VENT punto 1): una ventana reside a la vez */
+      var W = R.ventanaLab(m), v = W.v, s0 = W.s, e0 = W.e;
+      for (; m < e0; m++) {
+        if (((m - R.lo) % CB) === 0) { cp.set(run, ((m - R.lo) / CB) * nc); }
+        q = v[m - s0]; run[q === 0 ? nF : look[q]]++;   /* marca 0 ⇔ primo (clase nF); si no, familia q */
+      }
     }
     cp.set(run, Math.ceil(R.K / CB) * nc);
     return (R._cp = cp);
@@ -2290,20 +2411,27 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 ┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 */ 
+  /* Suma sgn a la clase de cada n ∈ [a, b): recorrido por las ventanas W_t de T-VENT leyendo el arreglo de cada ventana. */
+  function sumarClases(R, a, b, look, nF, out, sgn) {
+    for (var m = a; m < b; ) {
+      var W = R.ventanaLab(m), v = W.v, s0 = W.s, e0 = W.e < b ? W.e : b, q;
+      for (; m < e0; m++) { q = v[m - s0]; out[q === 0 ? nF : look[q]] += sgn; }
+    }
+  }
   var _cnt = null;
   function classCounts(R, a, b) {
     var pal = palette(R), look = pal.look, nF = pal.nF, nc = nF + 1, spf = R.spf, m, q;
     if (!_cnt || _cnt.length !== nc) { _cnt = new Float64Array(nc); _cnt.tmp = new Float64Array(nc); }
     var out = _cnt; out.fill(0);
     var CB = cpbOf(R);
-    if (CB === null || b - a <= 2 * CB) { for (m = a; m < b; m++) { q = spf[m] || m; out[q === m ? nF : look[q]]++; } return out; }
+    if (CB === null || b - a <= 2 * CB) { sumarClases(R, a, b, look, nF, out, 1); return out; }
     var cp = checkpoints(R);
-    if (!cp) { for (m = a; m < b; m++) { q = spf[m] || m; out[q === m ? nF : look[q]]++; } return out; }   /* puntos de control no asignables: recorrido directo */
+    if (!cp) { sumarClases(R, a, b, look, nF, out, 1); return out; }   /* puntos de control no asignables: recorrido directo */
     var tmp = out.tmp, ja = Math.floor((a - R.lo) / CB), jb = Math.floor((b - R.lo) / CB), k;
     /* A(b) − A(a):  puntos de control + restos  (resto de a: [ja·CPB, a) se resta; resto de b: [jb·CPB, b) se suma) */
     for (k = 0; k < nc; k++) out[k] = cp[jb * nc + k] - cp[ja * nc + k];
-    for (m = R.lo + ja * CB; m < a; m++) { q = spf[m] || m; out[q === m ? nF : look[q]]--; }
-    for (m = R.lo + jb * CB; m < b; m++) { q = spf[m] || m; out[q === m ? nF : look[q]]++; }
+    sumarClases(R, R.lo + ja * CB, a, look, nF, out, -1);
+    sumarClases(R, R.lo + jb * CB, b, look, nF, out, 1);
     return out;
   }
   
@@ -2315,7 +2443,10 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var r = 0, gg = 0, b = 0, k, ns = 0, n = end - start, selK = sel === null ? -2 : (sel === 'P' ? nF : look[sel]), spf = R.spf, m, q, cn;
     var CB = cpbOf(R);
     if (CB === null || n <= 2 * CB) {        /* bloque pequeño: recorrido directo (más barato que sumar las nF+1 clases) */
-      for (m = start; m < end; m++) { q = spf[m] || m; k = q === m ? nF : look[q]; if (k === selK) ns++; r += PR[k]; gg += PG[k]; b += PB[k]; }
+      for (m = start; m < end; ) {          /* por ventanas W_t: se lee el arreglo de la ventana */
+        var W = R.ventanaLab(m), v = W.v, s0 = W.s, e0 = W.e < end ? W.e : end;
+        for (; m < e0; m++) { q = v[m - s0]; k = q === 0 ? nF : look[q]; if (k === selK) ns++; r += PR[k]; gg += PG[k]; b += PB[k]; }
+      }
     } else {               /* bloque grande: C_k(a,b) = A_k(b) − A_k(a) con puntos de control */
       cn = classCounts(R, start, end);
       for (k = 0; k <= nF; k++) { r += cn[k] * PR[k]; gg += cn[k] * PG[k]; b += cn[k] * PB[k]; }
@@ -2612,7 +2743,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       var adm=vigente();
       if(!adm.ok){stopLab();S.R=null;$('lab-status').textContent='Ruta no disponible / Route unavailable: '+adm.motivo;return;}
       try {
-        var source=intervaloLab.toString()+'\n'+cribaLab.toString()+'\n'+ipow.toString()+'\n'+compute.toString()+'\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m);self.postMessage({result:r},[r.spf.buffer]);}catch(err){self.postMessage({error:String(err)});}};';
+        var source=[intervaloLab,raizLab,baseLab,anchoLab,arregloLab,cribaVentanaLab,omegaVentanaLab,spfBaseLab,ipow,compute].map(function(f){return f.toString();}).join('\n')+'\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m,d.w);self.postMessage({result:r});}catch(err){self.postMessage({error:String(err)});}};';
         url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
         labWorker=new Worker(url);
         labWorker.onerror=function(e){fail(e.message||'Worker');};
@@ -2621,11 +2752,11 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
           if(epoch!==labEpoch)return;
           if(e.data.error){fail(e.data.error);return;}
           var v2=vigente(); if(!v2.ok){stopLab();S.R=null;$('lab-status').textContent='Recursos revocados / Resources revoked: '+v2.motivo;return;}
-          S.R=e.data.result; stopLab(); $('lab-results').style.display='';
+          S.R=ligarLab(e.data.result); stopLab(); $('lab-results').style.display='';
           try{paint();$('lab-status').textContent='Listo / Ready';}catch(err){$('lab-status').textContent='Error: '+err;}
         };
         labGuard=setInterval(function(){if(epoch!==labEpoch)return;var v=vigente();if(!v.ok){stopLab();S.R=null;$('lab-results').style.display='none';$('lab-status').textContent='Recursos revocados / Resources revoked: '+v.motivo;}},50);
-        labWorker.postMessage({a:S.a,b:S.b,m:S.m,coste:String(adm.coste),concesion:String(adm.concesion)});
+        labWorker.postMessage({a:S.a,b:S.b,m:S.m,w:String(adm.W),coste:String(adm.coste),concesion:String(adm.concesion)});
       }catch(err){fail(String(err));}finally{if(url)URL.revokeObjectURL(url);}
     },80);
   }
@@ -2761,7 +2892,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   window.__labCompute = function (a, b, m) {
     var C = window.TTAC_CAS, v = C && typeof C.admiteLab === 'function' ? C.admiteLab(a, b, m) : { ok: false, motivo: 'T-CAS no presente' };
     if (!v.ok) throw new Error('T-CAS: ' + v.motivo);
-    return compute(a, b, m);
+    return ligarLab(compute(a, b, m, Number(v.W)));
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
