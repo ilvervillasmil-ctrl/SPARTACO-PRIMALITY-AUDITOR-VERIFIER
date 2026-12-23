@@ -3042,23 +3042,40 @@ fn op_tcas_capacidad(c: &BTreeMap<String, String>) -> Result<String, String> {
     Ok(format!(r#"{{"estado":"CAPACIDAD","M":"{}","spf":"{}"{},"max_number":"{}"}}"#, tcas_num(&m), tcas_num(&spf), extra, ruta_number))
 }
 
-/// Coste de la ruta del Laboratorio, mismas cotas que el T-CAS de la interfaz.
-///   hi = b^m, lo = a^m, K = hi − lo, r = ⌈√hi⌉, nF ≤ ⌊r/2⌋ + 1, nc = nF + 1, pr = ⌊K/2⌋ + 1
-fn tcas_coste_lab(b: &Nat, m: u64, a: &Nat) -> (Nat, Nat, Nat, Nat, Nat) {
+/// Plan T-VENT (versión 2) de la ruta del Laboratorio para [lo, hi) = [a^m, b^m) con la memoria M concedida.
+///   Reutiliza plan_v2 (VENT-1 … VENT-3): w = máx { w ≥ 1 : Mem(w) ≤ M }; None ⇔ M < Mem(1) (P2).
+///   ℓ = w (nota de implementación: mientras T-CAS no fije ℓ); retenido = 0.
+fn tcas_plan_lab(hi: &Nat, k: &Nat, m_mem: &Nat) -> Result<Option<PlanV2>, String> {
+    plan_v2(hi, k, m_mem, &Nat::cero(), None).map_err(|e| e.to_string())
+}
+
+/// Coste y ventana de la ruta del Laboratorio por ventanas (T-VENT versión 2).
+///   hi = b^m, lo = a^m, K = hi − lo.
+///   Devuelve (hi, K, plan). plan = None si M < Mem(1): la ruta no se admite (fail-closed, P2).
+///   La ventana usa w_B bytes por entero (VENT-1): w_B·mín(w, K).
+fn tcas_coste_lab(b: &Nat, m: u64, a: &Nat, m_mem: &Nat) -> Result<(Nat, Nat, Option<PlanV2>), String> {
     let hi = tcas_pot(b, m);
     let lo = tcas_pot(a, m);
     let k = hi.sub(&lo).unwrap_or_else(Nat::cero);
-    let mut r = hi.isqrt();
-    if menor(&r.mul(&r), &hi) { r = r.add(&Nat::uno()); }
-    let nf = r.shr1().add(&Nat::uno());
-    let nc = nf.add(&Nat::uno());
-    let pr = k.shr1().add(&Nat::uno());
-    let chico = if menor(&hi, &tcas_u(65536)) { hi.clone() } else { tcas_u(65536) };
-    let exacto = chico.add(&tcas_u(4).mul(&r.add(&Nat::uno()))).add(&tcas_u(3).mul(&nc)).add(&tcas_u(16).mul(&nc)).add(&tcas_u(8).mul(&nc));
-    let spf = tcas_u(4).mul(&hi);
-    let estimado = spf.add(&tcas_u(8).mul(&pr)).add(&tcas_u(8).mul(&r.shr1().add(&Nat::uno()))).add(&tcas_u(8).mul(&pr));
-    let total = exacto.add(&estimado);
-    (hi, k, exacto, estimado, total)
+    if menor(&hi, &Nat(vec![2])) || k.es_cero() { return Err("premisa K = hi − lo ≥ 1, hi ≥ 2 no satisfecha".into()); }
+    let plan = tcas_plan_lab(&hi, &k, m_mem)?;
+    Ok((hi, k, plan))
+}
+
+/// Mayor b ≥ 3 con b^m ≤ 2^53 − 1: frontera de la ruta con Number (condición de ruta, no memoria).
+fn tcas_mayor_b_number(m: u64) -> Nat {
+    let tope = tcas_u(9007199254740991);
+    let cabe = |b: &Nat| !mayor(&tcas_pot(b, m), &tope);
+    let mut lo = Nat(vec![2]);
+    if !cabe(&Nat(vec![3])) { return Nat(vec![2]); }
+    lo = Nat(vec![3]);
+    let mut hi = lo.clone();
+    while cabe(&hi) { lo = hi.clone(); hi = hi.shl1(); }
+    while mayor(&hi.sub(&lo).unwrap(), &Nat::uno()) {
+        let (mid, _) = hi.add(&lo).divmod(&Nat(vec![2]));
+        if cabe(&mid) { lo = mid; } else { hi = mid; }
+    }
+    lo
 }
 
 fn tcas_u64(c: &BTreeMap<String, String>, clave: &str) -> Result<u64, String> {
@@ -3066,35 +3083,64 @@ fn tcas_u64(c: &BTreeMap<String, String>, clave: &str) -> Result<u64, String> {
 }
 
 /// tcas_lab — consulta = coste | admite | limite | ventana | cpb
-///   coste/admite: b, m, a · limite: m · ventana: hi · cpb: K, nc, libre, base
+///   coste/admite: b, m, a · limite: m [, a] · ventana: hi · cpb: K, nc, libre, base
+///   Ruta del Laboratorio por ventanas (T-VENT versión 2): admisión por (a, b, m) ⇔ M ≥ Mem(1) y hi ≤ 2^53 − 1.
 fn op_tcas_lab(c: &BTreeMap<String, String>) -> Result<String, String> {
     let m_mem = tcas_m(c)?;
     let q = c.get("consulta").map(|s| s.as_str()).unwrap_or("coste");
     match q {
         "coste" | "admite" => {
             let b = decimal_nat(c, "b")?; let mm = tcas_u64(c, "m")?; let a = decimal_nat(c, "a")?;
-            let (hi, k, exacto, estimado, total) = tcas_coste_lab(&b, mm, &a);
-            if q == "coste" {
-                return Ok(format!(r#"{{"estado":"LAB","hi":"{}","K":"{}","spf":"{}","exacto":"{}","estimado":"{}","total":"{}"}}"#,
-                    tcas_num(&hi), tcas_num(&k), tcas_num(&tcas_u(4).mul(&hi)), tcas_num(&exacto), tcas_num(&estimado), tcas_num(&total)));
+            let (hi, k, plan) = tcas_coste_lab(&b, mm, &a, &m_mem)?;
+            let seguro = !mayor(&hi, &tcas_u(9007199254740991));
+            match plan {
+                None => {
+                    let mem1 = mem1_v2(&hi, &k, &Nat::cero(), None);
+                    if q == "coste" {
+                        return Ok(format!(r#"{{"estado":"LAB","hi":"{}","K":"{}","W":"0","spf":"0","exacto":"0","estimado":"{}","total":"{}","mem1":"{}","concesion":"{}"}}"#,
+                            tcas_num(&hi), tcas_num(&k), tcas_num(&mem1), tcas_num(&mem1), tcas_num(&mem1), tcas_num(&m_mem)));
+                    }
+                    Ok(format!(r#"{{"estado":"LAB","ok":false,"motivo":"T-VENT (P2): M = {} B < Mem(1) = {} B: suspensión por recursos","concesion":"{}","coste":"{}","W":"0","mem1":"{}"}}"#,
+                        tcas_num(&m_mem), tcas_num(&mem1), tcas_num(&m_mem), tcas_num(&mem1), tcas_num(&mem1)))
+                }
+                Some(p) => {
+                    let w_ef = if menor(&k, &p.w) { k.clone() } else { p.w.clone() };   // la última ventana se recorta a hi (VENT-3)
+                    let ventana = tcas_u(p.w_b).mul(&w_ef);
+                    // Coste del intervalo = Mem(w_ef) de VENT-2 con la ventana efectiva w_ef = mín(w, K) y su lote ℓ = w_ef (ℓ = w en esta ruta):
+                    // L_ef = γ·w_ef. Mem es no decreciente en w (5a), luego Mem(w_ef) ≤ Mem(w) ≤ M. Si w ≤ K, Mem(w_ef) = Mem(w).
+                    let (anchos_ef, d_ef) = anchos_tvent(&hi);
+                    let l_ef = tcas_u(gamma_tvent(&anchos_ef, d_ef, p.c)).mul(&w_ef);
+                    let mem_ef = mem_v2(p.w_b, p.rho, &l_ef, &w_ef);
+                    let e = { let (qq, rr) = k.divmod(&w_ef); if rr.es_cero() { qq } else { qq.add(&Nat::uno()) } };
+                    if q == "coste" {
+                        return Ok(format!(r#"{{"estado":"LAB","hi":"{}","K":"{}","W":"{}","ventanas":"{}","w_b":"{}","niveles":"{}","spf":"{}","exacto":"{}","estimado":"{}","total":"{}","mem1":"{}","concesion":"{}"}}"#,
+                            tcas_num(&hi), tcas_num(&k), tcas_num(&w_ef), tcas_num(&e), p.w_b, p.d, tcas_num(&ventana), tcas_num(&l_ef), tcas_num(&mem_ef.sub(&l_ef).unwrap_or_else(Nat::cero)), tcas_num(&mem_ef), tcas_num(&p.mem1), tcas_num(&m_mem)));
+                    }
+                    let motivo = if !seguro { "Use el conteo exacto por ventanas".to_string() } else { String::new() };
+                    Ok(format!(r#"{{"estado":"LAB","ok":{},"motivo":"{}","concesion":"{}","coste":"{}","W":"{}","ventanas":"{}","mem1":"{}","mem":"{}"}}"#,
+                        seguro, motivo, tcas_num(&m_mem), tcas_num(&mem_ef), tcas_num(&w_ef), tcas_num(&e), tcas_num(&p.mem1), tcas_num(&mem_ef)))
+                }
             }
-            let ok = !mayor(&total, &m_mem) && !mayor(&hi, &tcas_u(9007199254740991));
-            let motivo = if mayor(&total, &m_mem) { format!("coste {} B > concesión {} B", tcas_num(&total), tcas_num(&m_mem)) } else if !ok { "Use el conteo exacto por ventanas".into() } else { String::new() };
-            Ok(format!(r#"{{"estado":"LAB","ok":{},"motivo":"{}","concesion":"{}","coste":"{}"}}"#, ok, motivo, tcas_num(&m_mem), tcas_num(&total)))
         }
         "limite" => {
+            // Cotas de los controles: BMAX(m) = mayor b ≥ 3 con b^m ≤ 2^53 − 1 (frontera de la ruta con Number, no memoria).
+            // disponible ⇔ 3^m ≤ 2^53 − 1 y M ≥ Mem(1) para [2^m, 3^m), el intervalo de menor hi con b = a + 1 (T-VENT, P2).
+            // La admisión por memoria de cada (a, b, m) la decide «admite» (M ≥ Mem(1)).
             let mm = tcas_u64(c, "m")?;
+            let bmax = tcas_mayor_b_number(mm);
+            if menor(&bmax, &Nat(vec![3])) { return Ok(r#"{"estado":"LAB","disponible":false,"AMAX":"0","BMAX":"0","motivo":"3^m > 2^53 − 1: fuera de la ruta con Number"}"#.into()); }
             let dos = Nat(vec![2]);
-            let cabe = |b: &Nat| { let (_, _, _, _, t) = tcas_coste_lab(b, mm, &dos); !mayor(&t, &m_mem) };
-            let mut lo = Nat(vec![3]);
-            if !cabe(&lo) { return Ok(r#"{"estado":"LAB","disponible":false,"AMAX":"0","BMAX":"0","motivo":"T-CAS: memoria insuficiente para la vista completa"}"#.into()); }
-            let mut hi = lo.clone();
-            while cabe(&hi) { lo = hi.clone(); hi = hi.shl1(); }
-            while mayor(&hi.sub(&lo).unwrap(), &Nat::uno()) {
-                let (mid, _) = hi.add(&lo).divmod(&dos);
-                if cabe(&mid) { lo = mid; } else { hi = mid; }
+            let (_, k, plan) = tcas_coste_lab(&Nat(vec![3]), mm, &dos, &m_mem)?;
+            let _ = k;
+            match plan {
+                Some(_) => Ok(format!(r#"{{"estado":"LAB","disponible":true,"AMAX":"{}","BMAX":"{}","base":"{}"}}"#, tcas_num(&bmax.sub(&Nat::uno()).unwrap()), tcas_num(&bmax), tcas_num(&bmax))),
+                None => {
+                    let hi = tcas_pot(&Nat(vec![3]), mm);
+                    let kk = hi.sub(&tcas_pot(&dos, mm)).unwrap_or_else(Nat::cero);
+                    let mem1 = mem1_v2(&hi, &kk, &Nat::cero(), None);
+                    Ok(format!(r#"{{"estado":"LAB","disponible":false,"AMAX":"0","BMAX":"0","motivo":"T-VENT (P2): M = {} B < Mem(1) = {} B para [2^{}, 3^{}): suspensión por recursos"}}"#, tcas_num(&m_mem), tcas_num(&mem1), mm, mm))
+                }
             }
-            Ok(format!(r#"{{"estado":"LAB","disponible":true,"AMAX":"{}","BMAX":"{}","base":"{}"}}"#, tcas_num(&lo.sub(&Nat::uno()).unwrap()), tcas_num(&lo), tcas_num(&lo)))
         }
         "ventana" => {
             let hi = decimal_nat(c, "hi")?;
