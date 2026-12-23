@@ -33,8 +33,12 @@
     if (!(A.capacidades().lab)) return { ok: false, motivo: 'motor del Laboratorio no disponible en esta página' };
     a = Math.max(2, Math.floor(Number(a))); b = Math.floor(Number(b));
     if (!isFinite(a) || !isFinite(b) || b <= a) return { ok: false, motivo: 'intervalo inválido' };
-    if (b > A.limiteLab()) return { ok: false, motivo: 'el motor del Laboratorio criba [0,b) en memoria del hilo principal: b = ' + b + ' supera el presupuesto de memoria de este dispositivo (' + A.limiteLab() + '); no es una condición matemática; para este dominio use primos certificados o generadores' };
-    var R = window.__labCompute(a, b, 1), out = [], i, ps = R && R.primes;
+    /* La ruta del Laboratorio recorre [a, b) por ventanas (T-VENT versión 2): la admisión la decide T-CAS para este (a, b, 1) por M ≥ Mem(1) (P2), no una cota de b. */
+    var C0 = window.TTAC_CAS, ad = C0 && typeof C0.admiteLab === 'function' ? C0.admiteLab(a, b, 1) : { ok: false, motivo: 'T-CAS no presente' };
+    if (!ad.ok) return { ok: false, motivo: 'T-CAS no admite [a, b) = [' + a + ', ' + b + ') en la ruta del Laboratorio: ' + ad.motivo + '; para este dominio use primos certificados o generadores' };
+    var R, out = [], i, ps;
+    try { R = window.__labCompute(a, b, 1); } catch (e) { return { ok: false, motivo: String(e && e.message || e) }; }
+    ps = R && R.primes;
     if (!ps) return { ok: false, motivo: 'el motor del Laboratorio no devolvió la lista de primos' };
     for (i = 0; i < ps.length; i++) out.push(BigInt(ps[i]));
     return { ok: true, primos: out, fuente: 'Lab (window.__labCompute)', intervalo: [a, b] };

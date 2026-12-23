@@ -150,7 +150,7 @@
      VENT-1 … VENT-3; el comentario formal con premisas, enunciado y demostración vive en core, junto a plan_v2).
      Se lee desde el archivo del repo core/administrador_responsabilidades.wasm (servido por http); este bloque solo acopla:
      escribe la demanda JSON en la memoria del módulo, llama a core_call y lee la respuesta (core_free). Si el módulo no está disponible,
-     plan() usa la misma fórmula WIN-9 en JS. */
+     sin core, plan() queda suspendido (no hay fórmula alternativa en JS). */
   var ARCHIVOS_CORE = ['core/administrador_responsabilidades.wasm'];   /* módulo del core, compilado de core/administrador_responsabilidades.rs */
   /* core: el módulo WebAssembly se lee del archivo del repo core/administrador_responsabilidades.wasm (mismo mecanismo de lectura que FILES del auditor) */
   var AARC = (function () {
@@ -210,15 +210,15 @@
     lo = BigInt(lo); hi = BigInt(hi); n = BigInt(n); w = BigInt(w); var t = (n - lo) / w, st = lo + t * w, et = st + w < hi ? st + w : hi; return { t: String(t), s: String(st), e: String(et) };
   }
 
-  /* ---------- T-CAS · capacidad de la ruta del Laboratorio (autoridad única) ----------
-     Intervalo [a^m, b^m): hi = b^m, lo = a^m, K = hi − lo, r = ⌈√hi⌉, nF ≤ ⌊r/2⌋+1 familias (q primo, q² < hi), nPr ≤ ⌊K/2⌋+1 primos.
-     Se presupuestan la tabla de factores, las listas, la criba auxiliar y la vista. */
+  /* ---------- T-CAS · capacidad de la ruta del Laboratorio (autoridad única: core, T-VENT versión 2) ----------
+     Intervalo [a^m, b^m): hi = b^m, lo = a^m, K = hi − lo. core decide w (VENT-3), Mem(w) y Mem(1) (VENT-2) con la memoria M concedida;
+     admite (a, b, m) ⇔ M ≥ Mem(1) (P2) y hi ≤ 2^53 − 1. Este bloque solo transporta la respuesta de core. */
   // Estimación de referencias y magnitudes. JS no expone el tamaño real de sus objetos.
   function capacidadVentanaLab(hi) { var r = AARC ? AARC('tcas_lab', { consulta: 'ventana', hi: String(BigInt(hi)) }) : null; return r && r.ventana !== undefined ? BigInt(r.ventana) : 0n; }
   function costeLab(b, m, a) {
     var r = AARC ? AARC('tcas_lab', { consulta: 'coste', b: String(b), m: String(m), a: String(a) }) : null;
-    if (!r || r.estado !== 'LAB') return { hi: 0n, K: 0n, spf: 0n, exacto: 0n, estimado: 0n, total: 0n };
-    return { hi: BigInt(r.hi), K: BigInt(r.K), spf: BigInt(r.spf), exacto: BigInt(r.exacto), estimado: BigInt(r.estimado), total: BigInt(r.total) };
+    if (!r || r.estado !== 'LAB') return { hi: 0n, K: 0n, spf: 0n, exacto: 0n, estimado: 0n, total: 0n, W: 0n, mem1: 0n };
+    return { hi: BigInt(r.hi), K: BigInt(r.K), spf: BigInt(r.spf), exacto: BigInt(r.exacto), estimado: BigInt(r.estimado), total: BigInt(r.total), W: BigInt(r.W || 0), mem1: BigInt(r.mem1 || 0) };   /* spf = bytes de la ventana w_B·W (T-VENT versión 2, core) */
   }
   function admiteLab(a, b, m) {
     try {
@@ -226,7 +226,7 @@
       recursos();
       var r = AARC ? AARC('tcas_lab', { consulta: 'admite', b: String(b), m: String(m), a: String(a) }) : null;
       if (!r || r.estado !== 'LAB') return { ok: false, motivo: 'core no disponible' };
-      return { ok: r.ok === true, motivo: r.motivo, concesion: BigInt(r.concesion), coste: BigInt(r.coste) };
+      return { ok: r.ok === true, motivo: r.motivo, concesion: BigInt(r.concesion), coste: BigInt(r.coste), W: BigInt(r.W || 0), mem1: BigInt(r.mem1 || 0) };   /* W: ancho de ventana de VENT-3 decidido por core */
     } catch (err) { return { ok: false, motivo: String(err) }; }
   }
   function limiteLab(m, mproc) {
