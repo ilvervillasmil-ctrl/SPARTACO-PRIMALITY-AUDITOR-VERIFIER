@@ -39,8 +39,13 @@
   function primerosBase(k) { var lim = 64; while (basePrimes(lim).length < k) lim *= 2; return BASE; }   /* los k primeros primos, sin cota fija: se amplía hasta tenerlos */
   var AUDN = new Map();   /* n (decimal) → veredicto literal del auditor (verificar_numero_manual) */
   /* La admisión de Number selecciona una ruta; no determina la propiedad matemática. */
-  function classify(n) {   /* clasificación canónica T-TAC de la identidad seleccionada: división exacta por los primos ≤ ⌊√n⌋ de la base del motor (TT.raci.primosHasta),
-       o el resultado conservado del Worker 'ids' (misma división, IDV.pr). Sin resultado canónico: pendiente (no disponible), nunca compuesto ni cero.
+  function classify(n, presu) {   /* clasificación canónica T-TAC de la identidad n (selección, puntero, parámetro p), en este orden:
+       (1) T-TAC-22.3: gcd(n, Q_B) = gcd(L + x, Q_B) sobre la tabla de los Q_B residuos (idvE22), sin Worker ni residencia;
+       (2) T-TAC-22.7: resultado conservado del Worker 'ids' (IDV.pr), sin recalcularlo;
+       (3) el mismo procedimiento canónico del Worker 'ids' (scanJob, ruta aislada: incidencia por residuo en la fila de n, T-PART / T-CRIBA, base por pisos de OM337),
+           dentro del presupuesto presu (por omisión U.frameMs); si no termina, queda pendiente y la resuelve el Worker 'ids' (resolverSeleccion).
+       La familia T-PART (spf) y la cadena n = q·k (T-PART, cursor de la base sin reinicio) se informan cuando la base disponible las cubre dentro del presupuesto.
+       Sin resultado canónico: pendiente (no disponible), nunca compuesto ni cero.
        El auditor externo (verificar_numero_manual) y el registro de certificados UIS solo se informan como tales; no deciden st. */
     M.ncl = (M.ncl || 0) + 1;
     if (n < 2n) return { st: 'ninguna', txt: Lg('ni primo ni compuesto', 'neither prime nor composite'), fac: [] };
@@ -48,23 +53,40 @@
     if (ad0 && ad0.esCertificado && ad0.esCertificado(n)) ext += ' · ' + Lg('certificado UIS registrado (informe externo, no clasifica)', 'UIS certificate registered (external report, does not classify)');
     if (ad0 && ad0.esRechazado && ad0.esRechazado(n)) ext += ' · ' + Lg('evidencia rechazada por el verificador externo', 'evidence rejected by the external verifier');
     if (au) ext += ' · ' + Lg('auditor externo (no clasifica): ', 'external auditor (does not classify): ') + au.txt;
-    var safe = admiteNumber(n), x = safe ? Number(n) : null, fac = [], need = safe ? Math.floor(Math.sqrt(x)) + 1 : null, i, q;
-    if (safe && CAS.baseCabe(need, CAS.proceso())) {
-      var bp = baseMotor(need);
-      for (i = 0; i < bp.length; i++) { q = bp[i]; if (q * q > x) break; if (x % q === 0) { var e = 0; while (x % q === 0) { x /= q; e++; } fac.push([q, e]); } }
-      if (x > 1) fac.push([x, 1]);
-      if (fac.length === 1 && fac[0][1] === 1) return { st: 'primo', txt: Lg('primo', 'prime') + ext, fac: fac };
-      return { st: 'compuesto', txt: Lg('compuesto', 'composite') + ' = ' + fac.map(function (f) { return f[0] + (f[1] > 1 ? '^' + f[1] : ''); }).join(' · ') + ext, fac: fac };
-    }
-    idvSync(); var cI = idvGet(n);
-    if (cI === 0) return { st: 'primo', txt: Lg('primo (T-TAC, Worker de identidades)', 'prime (T-TAC, identity Worker)') + ext, fac: [] };
-    if (cI === 1) return { st: 'compuesto', txt: Lg('compuesto (T-TAC, Worker de identidades)', 'composite (T-TAC, identity Worker)') + ext, fac: [] };
+    idvSync(); var k = idvK(n), q22 = idvE22(k), cI = q22 ? 1 : IDV.pr.get(k), sp = 0, via = q22 ? 'T-TAC-22.3' : cI !== undefined ? Lg('T-TAC-22.7, resultado conservado', 'T-TAC-22.7, conserved result') : '', loc = null, fac = null, t0 = performance.now(),
+      pre = presu === undefined ? Math.max(20, U.frameMs) : presu;
+    if (IDV.selSpf && IDV.selSpf.k === String(k)) sp = IDV.selSpf.q;
+    if (cI === undefined || (cI === 1 && !sp)) { loc = idvLocal(k, pre);
+      if (loc) { if (cI === undefined) { cI = loc.c; via = Lg('procedimiento canónico del Worker \'ids\' en el hilo principal', 'canonical \'ids\' Worker procedure on the main thread'); if (loc.c === 0 || loc.c === 1 || loc.c === 4) { if (IDV.cap && !IDV.vuelo.has(k) && !IDV.qs.has(k) && !IDV.suspS.has(k)) idvConservar(k, loc.c); } } if (loc.sp) sp = loc.sp; } }
+    if (cI === 1 && sp) fac = idvFacTPART(k, sp, Math.max(0, pre - (performance.now() - t0)));
+    var fmt = function (f) { return f[0] + (f[1] > 1 ? '^' + f[1] : ''); }, pr0 = ' · T-TAC (' + via + ')';
+    if (cI === 0) return { st: 'primo', txt: Lg('primo', 'prime') + pr0 + ext, fac: [[typeof k === 'number' ? k : k <= 9007199254740991n ? Number(k) : k, 1]] };
+    if (cI === 1) return { st: 'compuesto', txt: Lg('compuesto', 'composite') + (fac ? ' = ' + fac.map(fmt).join(' · ') : '') + (sp ? ' · ' + Lg('familia T-PART F_', 'T-PART family F_') + sp + ' (spf = ' + sp + ')' : '') + pr0 + ext, fac: fac || [] };
     if (cI === 4) return { st: 'nd', txt: Lg('No disponible: la raíz excede la base admitida por T-CAS (no es compuesto ni cero)', 'Unavailable: the root exceeds the base admitted by T-CAS (neither composite nor zero)') + ext, fac: [] };
     return { st: 'nd', txt: Lg('Identidad matemática establecida. Clasificación T-TAC pendiente.', 'Mathematical identity established. T-TAC classification pending.') + ext, fac: [] };
   }
-  var BMOT = { lim: 0, ps: [] };
-  function baseMotor(need) {   /* primos ≤ need de la base del motor (T.raci.primosHasta, base conservada por el motor), como Number exacto; conservada aquí entre selecciones */
-    if (BMOT.lim >= need) return BMOT.ps; var l = Math.max(need, 2 * BMOT.lim, 1024); BMOT.ps = TT.raci.primosHasta(BigInt(l)).map(Number); BMOT.lim = l; return BMOT.ps;
+  function idvLocal(k, presu) {   /* mismo procedimiento del Worker 'ids' en el hilo principal, ruta aislada (no toca la continuación del Worker); base por pisos conservada en window.__IDVB.
+       Presupuesto presu: si no termina, devuelve null (pendiente) y la base conserva los pisos ya cribados (no se pierde trabajo) */
+    var Lm = M.L, Bm = M.B, num = typeof k === 'number' && Lm >= 0n && Lm <= 9007199254740991n && Bm <= 9007199254740991n, r;
+    try { r = scanJob({ t: 'scan', kind: 'ids', aislado: true, id: 0, num: num, ns: num ? Float64Array.of(k) : [String(k)], L: String(Lm), B: String(Bm), memBytes: CAS ? CAS.proceso() : 0, tMax: presu }); }
+    catch (e) { M.notes.push('T-TAC (hilo principal): ' + String(e && e.message || e)); return null; }
+    IDV.locales++; if (r.excesos && r.excesos.length) { IDV.excesos += r.excesos.length; r.excesos.forEach(function (e) { IDV.excLog.push(e); if (IDV.excLog.length > 32) IDV.excLog.shift(); }); }
+    if (r.opMaxMs > IDV.opMaxMsLocal) IDV.opMaxMsLocal = r.opMaxMs;
+    if (r.hechos < 1) { IDV.localesSusp++; return null; } var f = r.flags[0];
+    return { c: f & 1 ? 0 : f & 2 ? 1 : f & 64 ? 2 : 4, sp: r.spf[0] || 0 };
+  }
+  function idvFacTPART(k, q0, presu) {   /* T-PART: n = q·k con q = spf(n); se repite sobre el cofactor con el cursor de la base avanzando desde q (L-MARK: sin reinicio).
+       Solo con la base del hilo principal (window.__IDVB) y dentro del presupuesto; si no la cubre o no termina: null (la cadena no se informa, la clase sí). */
+    var IB = window.__IDVB; if (!IB || !IB.nq) return null; var big = typeof k !== 'number', m = k, fac = [], i, q, e, lo = 0, hi = IB.nq - 1, t0 = performance.now(), c = 0;
+    while (lo < hi) { var md = (lo + hi) >> 1; if (IB.q[md] < q0) lo = md + 1; else hi = md; } i = lo;
+    for (; i < IB.nq; i++) { q = IB.q[i];
+      if (big && m <= 9007199254740991n) { big = false; m = Number(m); }
+      if (big) { var qb = BigInt(q); if (qb * qb > m) break; if (m % qb === 0n) { e = 0; while (m % qb === 0n) { m /= qb; e++; } fac.push([q, e]); } }
+      else { if (q * q > m) break; if (m % q === 0) { e = 0; while (m % q === 0) { m /= q; e++; } fac.push([q, e]); } }
+      if ((++c & 65535) === 0 && performance.now() - t0 > presu) return null; }
+    if (i >= IB.nq && (big ? BigInt(IB.lim) * BigInt(IB.lim) < m : IB.lim * IB.lim < m)) return null;   /* la base no cubre el cofactor */
+    if (big ? m > 1n : m > 1) fac.push([m, 1]);
+    return fac;
   }
 
   /* ===== Construcción de celdas (microvirtualización): G = B (individual) o G = 24 (agregado, partición exacta ⌊iB/G⌋) ===== */
@@ -110,52 +132,106 @@
     var TM = self.TTAC, RC = TM.raci;
     function primerosM(j) { return TM.primerosN(Number(j)).map(BigInt); }   /* T605 corrección: los j primeros primos los entrega el motor original (T.primerosN), sin recorrido local por división de prueba */
     if (d.kind === 'ids') {   /* identidades visibles (T-RNAVE: n = L + x + B·y + B²·z, fijada en el hilo principal por inversión exacta del píxel; T-TAC-22.6).
-         Solo la propiedad pedida a esta ruta: primalidad individual. n primo ⇔ ningún primo q ≤ ⌊√n⌋ lo divide (T-NNM). La base la entrega el motor
-         (RC.primosHasta: base conservada y extendida sin reinicio, T-RACI / OM337 L-MARK) y se conserva en este Worker entre lotes (T-TAC-22.7).
+         Primalidad individual por el procedimiento canónico de T-TAC (no por división exhaustiva de cada identidad entre la base):
+         (1) T-TAC-22.3: para los primos q | B, n ≡ L + x (mód q): la incidencia depende solo de x; r_q = (−L) mód q se calcula una vez por (L, B) y se conserva (T-TAC-22.7).
+         (2) Incidencia por residuo sobre (x, y, z) (motor: T.residuoFila / T.incidenciaFila): en la fila v = y + B·z, q | n ⇔ x ≡ r_q = (−L − B·v) mód q.
+             Una sola r_q por fila y primo sirve a todas las identidades de esa fila (el lote llega ordenado por n: cada fila es un tramo contiguo);
+             las posiciones x ≡ r_q se recorren con un cursor de paso q (T-CRIBA) cuando son menos que las identidades pendientes de la fila.
+         (3) T-PART / T-CRIBA (OM337 C-1.4): n compuesto ⇔ algún primo q de la base con q² ≤ n incide en n (n = q·k, k ≥ q); el primero en orden ascendente
+             es spf(n) (familia F_q). n primo ⇔ ninguno incide, porque la base contiene todos los primos ≤ ⌊√n⌋.
+         (4) Base: criba por pisos de OM337 (T-CRIBA, C-1.3, L-MARK, T-DESC): el tramo (lim, hi], hi ≤ lim², se marca con los primos ya hallados; el cursor de
+             cada q avanza sin reinicio entre pisos y se conserva en este Worker (self.__IDVB). Semilla: motor original (T.raci.primosHasta, hasta 1000).
          Admisión física (T-CAS, core): la base solo se extiende hasta la cota que core admite en la memoria concedida (baseCabe); un n cuya raíz excede
-         esa cota queda «no disponible» (32): nunca compuesto, nunca cero. Ruta con Number solo si el dominio está admitido por T-CAS-6 (exacta); si no, BigInt.
-         Suspensión (E27): presupuesto temporal d.tMax comprobado por operación; el lote, su cursor y su preparación se conservan en este Worker (self.__IDVC)
-         y la reanudación ({ cont: id }) no retransmite identidades; se devuelven solo las clases nuevas [desde, hechos). */
-      var tI = Date.now(), tMaxI = d.tMax ? Number(d.tMax) : Infinity, CASw = self.TTAC_CAS, iI, tOp, exI = [], opMaxI = 0, prepI = 0,
-        IB = self.__IDVB || (self.__IDVB = { lim: 0n, q: new Float64Array(0), qb: null, mem: -1, adm: {} }), IC = self.__IDVC || null;
+         esa cota queda «no disponible» (32): nunca compuesto, nunca cero.
+         Presupuesto d.tMax: preparación, pisos de la base y filas se suspenden; lote, cursores (identidad, fila, primo) y marcas se conservan en self.__IDVC;
+         la reanudación ({ cont: id }) no retransmite identidades. Se devuelven solo las clases nuevas [desde, hechos) y spf de los compuestos (0 si no). */
+      var tI = Date.now(), tMaxI = d.tMax ? Number(d.tMax) : Infinity, CASw = self.TTAC_CAS, tOp, exI = [], opMaxI = 0, prepI = 0, aisl = !!d.aislado,
+        IB = self.__IDVB || (self.__IDVB = { lim: 0, q: new Float64Array(0), cur: new Float64Array(0), nq: 0, mem: -1, adm: {}, pisos: 0, k22: '', D22: [], R22: [] }),
+        IC = aisl ? null : (self.__IDVC || null), EST = { filas: 0, r22: 0, rFila: 0, cursor: 0, directa: 0, pisos: 0 }, MK24 = 16777215n;
       function fueraI() { return Date.now() - tI > tMaxI; }
       function medirI(op, t0, info) { var ms = Date.now() - t0; if (ms > opMaxI) opMaxI = ms; prepI += ms; if (ms > tMaxI) exI.push({ op: op, ms: ms, tMax: tMaxI, info: info }); }   /* operación indivisible que excede el presupuesto: medida y registrada */
-      if (d.cont !== undefined && d.cont !== null) {   /* reanudación: lote, cursor (identidad y divisor) y preparación conservados aquí; no se retransmite ninguna identidad */
+      function salida(desde, hasta, parcial) { var o = { id: IC.id, desde: desde, hechos: hasta, total: IC.m, flags: IC.f.slice(desde, hasta), spf: IC.sp.slice(desde, hasta), cont: hasta < IC.m,
+          parcialIdentidad: !!parcial, adm: String(IB.lim), ms: Date.now() - tI, prepMs: prepI, opMaxMs: opMaxI, excesos: exI, proc: EST, pisosBase: IB.pisos, limBase: IB.lim };
+        if (hasta >= IC.m && !aisl) self.__IDVC = null; return o; }   /* lote terminado: la continuación se libera */
+      if (d.cont !== undefined && d.cont !== null) {   /* reanudación: lote, cursores y marcas conservados aquí; no se retransmite ninguna identidad */
         if (!IC || IC.id !== d.cont) return { id: d.cont, perdida: true, desde: 0, hechos: 0, total: 0, flags: new Uint8Array(0), cont: false, adm: String(IB.lim), ms: Date.now() - tI, prepMs: 0, opMaxMs: 0, excesos: [] };
-      } else IC = self.__IDVC = { id: d.id, ns: d.ns, num: !!d.num, m: d.ns.length, i: 0, tq: 0, rNec: null, rAdm: null };
-      var nsI = IC.ns, mI = IC.m, numI = IC.num, desdeI = IC.i, fI = new Uint8Array(mI - desdeI), cortI = false;
-      if (IC.rNec === null) {   /* preparación del lote: raíz máxima, una vez por lote (no en cada reanudación) */
-        tOp = Date.now(); var maxI = 0n; for (iI = 0; iI < mI; iI++) { var bI = BigInt(nsI[iI]); if (bI > maxI) maxI = bI; } IC.rNec = maxI >= 4n ? isq(maxI) : 1n; medirI('raiz', tOp, mI); }
-      if (IC.rAdm === null) {   /* admisión T-CAS de la base (core, baseCabe), conservada por memoria concedida */
+      } else { var mN = d.ns.length, numL = !!d.num;
+        IC = { id: d.id, ns: d.ns, num: numL, m: mN, L: numL ? Number(d.L) : BigInt(d.L), B: numL ? Number(d.B) : BigInt(d.B), Bn: Number(d.B), bOk: BigInt(d.B) <= 9007199254740991n,
+          pp: 0, x: new Float64Array(mN), rr: new Float64Array(mN), nh: new Float64Array(mN), nl: new Float64Array(mN), o22: new Uint8Array(mN), bg: null,
+          f: new Uint8Array(mN), sp: new Float64Array(mN), i: 0, tq: 0, rNec: 0, rAdm: -1 };
+        if (!aisl) self.__IDVC = IC; }
+      var I0, nI, sI, xI;
+      if (IC.pp < IC.m) {   /* preparación (por identidad, suspendible): (x, fila) exactas con n = N_fila + x, N_fila = L + B·v; raíz entera ⌊√n⌋ */
+        tOp = Date.now();
+        for (I0 = IC.pp; I0 < IC.m; I0++) {
+          if (IC.num) { nI = IC.ns[I0]; if (nI < 2) { IC.f[I0] = 64; continue; } sI = nI - IC.L;
+            if (sI >= 0) { xI = sI - Math.floor(sI / IC.B) * IC.B; if (xI < 0) xI += IC.B; else if (xI >= IC.B) xI -= IC.B; IC.o22[I0] = 1; } else xI = nI % IC.B;   /* n < L: misma relación con N_fila múltiplo de B */
+            var rq = Math.floor(Math.sqrt(nI)); while (rq * rq > nI) rq--; while ((rq + 1) * (rq + 1) <= nI) rq++;
+            IC.x[I0] = xI; IC.rr[I0] = rq; IC.nh[I0] = 0; IC.nl[I0] = nI - xI; }
+          else { var nb = BigInt(IC.ns[I0]); if (nb < 2n) { IC.f[I0] = 64; continue; } var xb;
+            if (!IC.bOk) xb = 0n; else { var sb = nb - IC.L; if (sb >= 0n) { xb = sb % IC.B; IC.o22[I0] = 1; } else xb = nb % IC.B; }
+            var Nr = nb - xb, nhb = Nr >> 24n; IC.x[I0] = Number(xb); IC.rr[I0] = Number(isq(nb));
+            if (nhb <= 9007199254740991n) { IC.nh[I0] = Number(nhb); IC.nl[I0] = Number(Nr & MK24); } else { IC.nh[I0] = -1; IC.nl[I0] = Number(Nr & MK24); (IC.bg || (IC.bg = {}))[I0] = Nr; } }
+          if (IC.rr[I0] > IC.rNec) IC.rNec = IC.rr[I0];
+          if ((I0 & 255) === 255 && fueraI()) { I0++; break; }
+        }
+        IC.pp = I0; medirI('preparacion', tOp, I0);
+        if (IC.pp < IC.m) return salida(IC.i, IC.i, false);   /* preparación suspendida y conservada */
+      }
+      if (IC.rAdm < 0) {   /* admisión T-CAS de la base (core, baseCabe), conservada por memoria concedida */
         tOp = Date.now(); var rNec = IC.rNec, rAdm = rNec;
         if (IB.mem !== d.memBytes) { IB.mem = d.memBytes; IB.adm = {}; }
-        if (CASw && CASw.baseCabe && rNec > IB.lim && !CASw.baseCabe(rNec, d.memBytes)) {   /* mayor cota que core admite (búsqueda sobre baseCabe; conservada por memoria concedida) */
-          var kA = String(rNec); if (IB.adm[kA] !== undefined) rAdm = BigInt(IB.adm[kA]); else { var aLo = IB.lim > 1n ? IB.lim : 1n, aHi = rNec; while (aHi - aLo > 1n) { var aMd = (aLo + aHi) / 2n; if (CASw.baseCabe(aMd, d.memBytes)) aLo = aMd; else aHi = aMd; } rAdm = aLo; IB.adm[kA] = String(aLo); } }
+        if (CASw && CASw.baseCabe && rNec > IB.lim && !CASw.baseCabe(rNec, d.memBytes)) {
+          var kA = String(rNec); if (IB.adm[kA] !== undefined) rAdm = IB.adm[kA]; else { var aLo = IB.lim > 1 ? IB.lim : 1, aHi = rNec; while (aHi - aLo > 1) { var aMd = Math.floor((aLo + aHi) / 2); if (CASw.baseCabe(aMd, d.memBytes)) aLo = aMd; else aHi = aMd; } rAdm = aLo; IB.adm[kA] = aLo; } }
         IC.rAdm = rAdm; medirI('admision', tOp, String(rNec)); }
-      if (IC.rAdm > IB.lim) {   /* extensión de la base con el motor (RC.primosHasta). Es indivisible sin pérdida (su única interrupción, «cancelado», descarta lo cribado):
-           si la preparación ya agotó el presupuesto, espera a la reanudación; si la propia extensión lo excede, queda medida y registrada (excesos) */
-        if (fueraI()) { IC.i = desdeI; return { id: IC.id, desde: desdeI, hechos: desdeI, total: mI, flags: new Uint8Array(0), cont: true, parcialIdentidad: false, adm: String(IB.lim), ms: Date.now() - tI, prepMs: prepI, opMaxMs: opMaxI, excesos: exI }; }
-        tOp = Date.now(); var bl = RC.primosHasta(IC.rAdm), qn = new Float64Array(bl.length), ib; for (ib = 0; ib < bl.length; ib++) qn[ib] = Number(bl[ib]); IB.q = qn; IB.qb = null; IB.lim = IC.rAdm; medirI('base', tOp, String(IC.rAdm)); }
-      var QN = IB.q, nQ = QN.length, limN = Number(IB.lim);
-      if (!numI && !IB.qb) { tOp = Date.now(); IB.qb = Array.from(QN, function (v) { return BigInt(v); }); medirI('baseBigInt', tOp, nQ); }
-      /* clasificación: el presupuesto se comprueba por operaciones (divisiones e identidades), cada 4096, también dentro de una identidad costosa;
-         si se agota a mitad de una identidad, su cursor de divisor (IC.tq) se conserva y la reanudación sigue desde él. Lo no resuelto no se clasifica. */
-      var opsI = 0, chkI = 4096;
-      for (iI = desdeI; iI < mI; iI++) {
-        var fv = 0, tq0 = IC.tq; IC.tq = 0;
-        if (numI) { var xI = Number(nsI[iI]);
-          if (xI < 2) fv = 64;
-          else { var rI = Math.floor(Math.sqrt(xI)); while (rI * rI > xI) rI--; while ((rI + 1) * (rI + 1) <= xI) rI++;
-            if (rI > limN) fv = 32; else { fv = 1; for (var tq = tq0; tq < nQ; tq++) { var qv = QN[tq]; if (qv > rI) break; if (xI % qv === 0) { fv = 2; break; } if (++opsI >= chkI) { chkI = opsI + 4096; if (fueraI()) { IC.tq = tq + 1; cortI = true; break; } } } } } }
-        else { var nB = BigInt(nsI[iI]);
-          if (nB < 2n) fv = 64;
-          else { var rB = isq(nB); if (rB > IB.lim) fv = 32; else { fv = 1; var QB = IB.qb; for (var tb = tq0; tb < QB.length; tb++) { var qb = QB[tb]; if (qb > rB) break; if (nB % qb === 0n) { fv = 2; break; } if (++opsI >= chkI) { chkI = opsI + 4096; if (fueraI()) { IC.tq = tb + 1; cortI = true; break; } } } } } }
-        if (cortI) break;   /* identidad a medias: sin clase; continúa en la reanudación desde IC.tq */
-        fI[iI - desdeI] = fv;
-        if (++opsI >= chkI) { chkI = opsI + 4096; if (fueraI()) { iI++; break; } }
+      if (IB.nq === 0) {   /* semilla de la base: motor original (T.raci.primosHasta); cursores L-MARK iniciales: menor múltiplo impar q·t ≥ q² posterior a la semilla */
+        tOp = Date.now(); var sm = RC.primosHasta(1000n), ks; IB.q = new Float64Array(sm.length + 64); IB.cur = new Float64Array(sm.length + 64);
+        for (ks = 0; ks < sm.length; ks++) { var qs0 = Number(sm[ks]), tt0 = Math.floor(1000 / qs0) + 1; if (tt0 % 2 === 0) tt0++; IB.q[ks] = qs0; IB.cur[ks] = Math.max(qs0 * qs0, qs0 * tt0); }
+        IB.nq = sm.length; IB.lim = 1000; medirI('semilla', tOp, 1000); }
+      if (IC.rAdm > IB.lim) {   /* extensión de la base por pisos (OM337): suspendible entre pisos, sin pérdida; cada piso se mide */
+        var obj = IC.rAdm, capN = Math.ceil(1.25506 * obj / Math.log(obj)) + 64;   /* π(x) < 1.25506·x/ln x (Rosser–Schoenfeld): una sola reserva por extensión */
+        if (capN > IB.q.length) { var nq2 = new Float64Array(capN), nc2 = new Float64Array(capN); nq2.set(IB.q.subarray(0, IB.nq)); nc2.set(IB.cur.subarray(0, IB.nq)); IB.q = nq2; IB.cur = nc2; }
+        while (IB.lim < obj) {
+          if (fueraI()) return salida(IC.i, IC.i, false);   /* piso pendiente: la base y sus cursores quedan conservados */
+          tOp = Date.now(); var lo = IB.lim, hi = Math.min(obj, lo + 4194304, lo * lo), o0 = lo % 2 === 0 ? lo + 1 : lo + 2, nOdd = hi >= o0 ? Math.floor((hi - o0) / 2) + 1 : 0,
+            mk = new Uint8Array(nOdd), kq, qv, tv, QQ = IB.q, CU = IB.cur;
+          for (kq = 1; kq < IB.nq; kq++) { qv = QQ[kq]; if (qv * qv > hi) break; tv = CU[kq]; for (; tv <= hi; tv += 2 * qv) mk[(tv - o0) / 2] = 1; CU[kq] = tv; }   /* T-CRIBA: marcas q·t, t ≥ q impar; L-MARK: el cursor continúa */
+          for (kq = 0; kq < nOdd; kq++) if (!mk[kq]) { var pn = o0 + 2 * kq; if (IB.nq >= QQ.length) { var g1 = new Float64Array(QQ.length * 2), g2 = new Float64Array(QQ.length * 2); g1.set(QQ); g2.set(CU); IB.q = QQ = g1; IB.cur = CU = g2; } QQ[IB.nq] = pn; CU[IB.nq] = pn * pn; IB.nq++; }   /* no marcados: primos (C-1.4) */
+          IB.lim = hi; IB.pisos++; EST.pisos++; medirI('piso', tOp, String(lo) + '..' + String(hi));
+        }
       }
-      IC.i = iI; if (iI >= mI) self.__IDVC = null;   /* lote terminado: la continuación se libera */
-      return { id: IC.id, desde: desdeI, hechos: iI, total: mI, flags: fI.slice(0, iI - desdeI), cont: iI < mI, parcialIdentidad: cortI, adm: String(IB.lim), ms: Date.now() - tI, prepMs: prepI, opMaxMs: opMaxI, excesos: exI };
+      if (IB.k22 !== String(IC.L) + '|' + String(IC.B)) {   /* T-TAC-22.3: primos q | B y r_q = (−L) mód q, una vez por (L, B); el parámetro B se descompone con la base del motor */
+        IB.k22 = String(IC.L) + '|' + String(IC.B); IB.D22 = []; IB.R22 = [];
+        if (IC.bOk && IC.Bn >= 2) { var bR = IC.Bn, pB = RC.primosHasta(BigInt(Math.floor(Math.sqrt(IC.Bn)) + 1)), ib2, Lb = BigInt(IC.L);
+          for (ib2 = 0; ib2 < pB.length; ib2++) { var pv = Number(pB[ib2]); if (bR % pv === 0) { IB.D22.push(pv); while (bR % pv === 0) bR /= pv; } } if (bR > 1) IB.D22.push(bR);
+          IB.D22.forEach(function (q2) { var qb2 = BigInt(q2); IB.R22.push(Number(((-Lb % qb2) + qb2) % qb2)); }); } }
+      var QA = IB.q, NQ = IB.nq, limB = IB.lim, D22 = IB.D22, R22 = IB.R22, a = IC.i, desdeI = IC.i, ops = 0, chk = 4096, parcial = false, i2, q, r, pend, minR, asc;
+      filas: while (a < IC.m) {
+        var b = a + 1; while (b < IC.m && IC.nl[b] === IC.nl[a] && IC.nh[b] === IC.nh[a] && IC.o22[b] === IC.o22[a] && (IC.nh[a] >= 0 || IC.bg[b] === IC.bg[a])) b++;   /* fila: mismo N_fila */
+        pend = 0; minR = Infinity; asc = true;
+        for (i2 = a; i2 < b; i2++) { if (IC.f[i2] === 0) { if (IC.rr[i2] > limB) IC.f[i2] = 32; else { pend++; if (IC.rr[i2] < minR) minR = IC.rr[i2]; } } if (i2 > a && IC.x[i2] <= IC.x[i2 - 1]) asc = false; }
+        var tq = IC.tq, j22 = 0, x0 = IC.x[a], x1 = IC.x[b - 1]; IC.tq = 0; if (tq === 0) EST.filas++;
+        if (IC.o22[a]) while (j22 < D22.length && tq < NQ && D22[j22] < QA[tq]) j22++;
+        for (; pend > 0 && tq < NQ; tq++) {
+          q = QA[tq];
+          if (q > minR) { minR = Infinity; for (i2 = a; i2 < b; i2++) if (IC.f[i2] === 0) { if (IC.rr[i2] < q) { IC.f[i2] = 1; pend--; } else if (IC.rr[i2] < minR) minR = IC.rr[i2]; } if (pend === 0) break; }   /* q > ⌊√n⌋ sin incidencia: primo (C-1.4) */
+          if (IC.o22[a] && j22 < D22.length && D22[j22] === q) { r = R22[j22]; j22++; EST.r22++; }   /* T-TAC-22.3: q | B, residuo de la fila = residuo de L */
+          else { var nh = IC.nh[a], nm; EST.rFila++;   /* T.residuoFila: r_q = (−N_fila) mód q, aritmética exacta (N_fila = nh·2^24 + nl) */
+            if (nh === 0) nm = IC.nl[a] % q; else if (nh > 0 && q < 536870912) nm = ((nh % q) * (16777216 % q) + IC.nl[a]) % q;
+            else nm = Number((nh >= 0 ? BigInt(nh) * 16777216n + BigInt(IC.nl[a]) : IC.bg[a]) % BigInt(q));
+            r = nm === 0 ? 0 : q - nm; }
+          var tv2 = r; if (tv2 < x0) tv2 += Math.ceil((x0 - tv2) / q) * q;
+          if (asc && (x1 - tv2) / q + 1 < pend) { EST.cursor++;   /* T.incidenciaFila: x = r_q, r_q + q, … dentro del tramo de la fila; la identidad se localiza por búsqueda binaria */
+            for (; tv2 <= x1; tv2 += q) { var lo3 = a, hi3 = b - 1, md = -1; while (lo3 <= hi3) { var m3 = (lo3 + hi3) >> 1, xv = IC.x[m3]; if (xv < tv2) lo3 = m3 + 1; else if (xv > tv2) hi3 = m3 - 1; else { md = m3; break; } }
+              if (md >= 0 && IC.f[md] === 0 && IC.rr[md] >= q) { IC.f[md] = 2; IC.sp[md] = q; pend--; } ops++; } }
+          else { EST.directa++; for (i2 = a; i2 < b; i2++) if (IC.f[i2] === 0 && (IC.x[i2] - r) % q === 0 && IC.rr[i2] >= q) { IC.f[i2] = 2; IC.sp[i2] = q; pend--; } ops += b - a; }   /* incidencia x ≡ r_q (mód q), n ≥ q² (T-PART) */
+          if (++ops >= chk) { chk = ops + 4096; if (fueraI()) { IC.i = a; IC.tq = tq + 1; parcial = true; break filas; } }
+        }
+        if (pend > 0) for (i2 = a; i2 < b; i2++) if (IC.f[i2] === 0) IC.f[i2] = 1;   /* base agotada (contiene todos los primos ≤ ⌊√n⌋) sin incidencia: primo (C-1.4) */
+        a = b; IC.i = a; IC.tq = 0;
+        if (fueraI()) break;
+      }
+      return salida(desdeI, IC.i, parcial);
     }
     if (d.kind === 'box') {   /* refinamiento individual: cada entero de la caja visible se clasifica por identidad y módulo, SOLO en las propiedades pedidas (d.props).
          La primalidad individual de estos enteros no se calcula aquí: la resuelve la ruta de identidades ('ids'), conservada por identidad (T-TAC-22.7; un solo mecanismo). */
@@ -408,7 +484,7 @@
     { var pq = BigInt(praw); if (pq >= 9007199254740992n) { return err(Lg('Los contadores modulares de la representación operan con p en Number (p < 2^53). B, L y el dominio no tienen cota: coordenadas y cotas se calculan en BigInt. El motor aritmético y los experimentos operan con BigInt y no tienen esa condición.', 'The representation\'s modular counters use p as a Number (p < 2^53). B, L and the domain are unbounded: coordinates and bounds are computed in BigInt. The arithmetic engine and the experiments operate with BigInt and do not have that condition.')); } }
     M.L = BigInt(Lraw); M.B = BigInt(Braw); M.p = BigInt(praw); M.K = M.B ** 3n;
     if (M.B < 2n) M.notes.push(Lg('B = 1: la premisa B ≥ 2 de T-TAC-01/03 no se satisface; se muestra el cubo unitario (una posición, n = L).', 'B = 1: the premise B ≥ 2 of T-TAC-01/03 is not satisfied; the unit cube is shown (one position, n = L).'));
-    var pc = classify(M.p);
+    var pc = classify(M.p, Infinity);
     if (pc.st === 'compuesto') M.notes.push(Lg('Clasificación de p: compuesto. Se usa como módulo; los teoremas T-TAC que requieren p primo no aplican a este valor.', 'Classification of p: composite. It is used as a modulus; the T-TAC theorems that require a prime p do not apply to this value.'));
     else if (pc.st !== 'primo') M.notes.push(Lg('Clasificación de p: ', 'Classification of p: ') + pc.txt);
     err('');
@@ -778,6 +854,7 @@
     if (IDV.num) { key = IDV.Lc + Number(REF.x0) + dx + IDV.Bc * (Number(REF.y0) + dy) + IDV.Bc * IDV.Bc * (Number(REF.z0) + dz); if (key < 2) return 2; }
     else { key = TT.dir(M.L, M.B, REF.x0 + BigInt(dx), REF.y0 + BigInt(dy), REF.z0 + BigInt(dz)); if (key < 2n) return 2; }
     key = idvK(key);
+    if (idvE22(key)) { if (pedir) IDV.e22++; return IDV.cert && IDV.cert.has(String(key)) ? idvCertDisc(key, 1) : 1; }   /* T-TAC-22.3 */
     var c = pedir ? IDV.pr.usar(key, idvSello()) : IDV.pr.get(key); if (c !== undefined) { if (pedir && IDV.pr.cambio) IDV.nvis++; return c === 0 && IDV.cert && IDV.cert.has(String(key)) ? 3 : (c === 1 && IDV.cert && IDV.cert.has(String(key)) ? idvCertDisc(key, c) : c); }   /* clase T-TAC; certificado solo sobre primo T-TAC */ if (pedir) idvPedir(key, 2); return -1;
   }
   function refColor() {
@@ -808,8 +885,9 @@
      La escala de densidad queda reservada a U.rep = 'den'. ===== */
   var IDV = { pr: resTabla(), q0: [], q1: [], qR: [], qs: new Set(), busy: false, w: null, wFail: false, cb: null, num: false, dep: '', Lc: 0, Bc: 0, pc: 0, pj: [], pjb: [], rs: new Map(), yc: 0, zc: 0, rgb8: [0, 0, 0], nU: 0, fno: 0, refK: null, refN: null, menP: null, menPb: null, pPrimo: null,
     cRef: null, aLoF: null, aHiF: null, fxT: null, fr: null, xc: 0, max: 0, lote: 0, pedidos: 0, resueltos: 0, nd: 0, jobs: 0, ms: 0, reg: 0, pend: 0, sus: 0, aud: [], audAct: 0, cert: null, t: new Float64Array(12), c3: [0, 0, 0],
-    nvis: 0, fisEventos: 0, audInformes: 0, certDisc: 0, certDiscLog: [], vuelo: new Set(), susp: [], suspS: new Set(), desal: 0, desalCap: 0, desalFis: 0, limFis: 0, excRes: 0, errLotes: 0, rech: { cons: 0, vuelo: 0, susp: 0, pend: 0, lleno: 0 },
-    maxQ: 0, cap: null, capK: '', cont: null, contId: 0, reanud: 0, transp: 0, contPerdidas: 0, susIdent: 0, excesos: 0, excLog: [], opMaxMs: 0, prepMs: 0, adm: 0n };
+    nvis: 0, fisEventos: 0, audInformes: 0, certDisc: 0, certDiscLog: [], vuelo: new Set(), susp: [], suspS: new Set(), desal: 0, desalCap: 0, desalFis: 0, limFis: 0, excRes: 0, errLotes: 0, rech: { cons: 0, vuelo: 0, susp: 0, pend: 0, lleno: 0, residencia: 0 },
+    maxQ: 0, cap: null, capK: '', cont: null, contId: 0, reanud: 0, transp: 0, contPerdidas: 0, susIdent: 0, excesos: 0, excLog: [], opMaxMs: 0, prepMs: 0, adm: 0n,
+    t22: null, e22: 0, desalVig: 0, selSpf: null, locales: 0, localesSusp: 0, opMaxMsLocal: 0, proc: { filas: 0, r22: 0, rFila: 0, cursor: 0, directa: 0, pisos: 0 } };
   /* T-TAC-22.7 / T-RACI — estados separados de la primalidad por identidad (clave canónica idvK):
      (los sellos de uso viven en pr: último fotograma en que se usó cada resultado; −1 = sin uso desde la última pasada del reloj);
      qs    pendientes únicas (q0 cubo, q1 toroide, qR caja refinada) del fotograma actual;
@@ -823,17 +901,31 @@
     if (typeof n === 'string') { var tx = n.trim(); if (!/^-?[0-9]+$/.test(tx)) throw new RangeError('identidad no exacta (texto): ' + n); n = BigInt(tx); }
     else if (typeof n !== 'bigint') throw new TypeError('identidad no exacta: ' + typeof n);
     return n <= 9007199254740991n && n >= -9007199254740991n ? Number(n) : n; }
-  function idvGet(n) { return IDV.pr.get(idvK(n)); }
+  function idvGet(n) { var k = idvK(n); return idvE22(k) ? 1 : IDV.pr.get(k); }   /* T-TAC-22.3 (relación conservada) o T-TAC-22.7 (resultado conservado); el auditor externo no interviene */
+  function idvTabla22(k22) {   /* Corolario T-TAC-22.3: S = {q primo : q | B}, Q = ∏ S ⇒ n ≡ L + x (mód Q) y gcd(n, Q) = gcd(L + x, Q) para toda la extensión n = L + kB³ + x + By + B²z.
+       B³ → B → Q: la configuración modular de S queda en Q residuos. tab[ρ] = menor q ∈ S que divide al residuo ρ (cursor de paso q sobre los Q residuos), una vez por (L, B) (T-TAC-22.7).
+       Q ≤ 2^22: si ∏ S lo excede se toma el prefijo de S que cabe (sigue siendo un conjunto de primos con Q | B); los demás q | B los aplica el Worker 'ids' (r_q = (−L) mód q). */
+    var o = { k: k22, Q: 1, Qb: 1n, tab: null, S: [] }, Bm = M.B; if (Bm < 2n || Bm > 9007199254740991n) return o;
+    var bn = Number(Bm), ps = TT.raci.primosHasta(BigInt(Math.floor(Math.sqrt(bn)) + 1)), i, S = [], Q = 1;
+    for (i = 0; i < ps.length; i++) { var p = Number(ps[i]); if (bn % p === 0) { S.push(p); while (bn % p === 0) bn /= p; } } if (bn > 1) S.push(bn);
+    S.sort(function (a, b) { return a - b; }); for (i = 0; i < S.length && Q * S[i] <= 4194304; i++) Q *= S[i]; S = S.slice(0, i);
+    if (Q < 2) return o; var tab = new Uint32Array(Q); S.forEach(function (q) { for (var t = 0; t < Q; t += q) if (!tab[t]) tab[t] = q; });
+    o.Q = Q; o.Qb = BigInt(Q); o.tab = tab; o.S = S; return o; }
+  function idvE22(k) {   /* compuesto por T-TAC-22.3: devuelve q ∈ S con q | n y n ≥ q² (T-PART: n = q·k, k ≥ q), o 0. ρ = n mód Q = (L + x) mód Q (misma clase de residuos) */
+    var T = IDV.t22, r, q; if (!T || !T.tab) return 0;
+    if (typeof k === 'number') { if (k < 2) return 0; r = k % T.Q; q = T.tab[r]; return q && k >= q * q ? q : 0; }
+    if (typeof k !== 'bigint' || k < 2n) return 0; r = Number(k % T.Qb); q = T.tab[r]; return q && k >= BigInt(q * q) ? q : 0; }
   function idvActivo(mode) { return U.rep !== 'den'; }   /* todas las modalidades (estructura incluida) por identidad; densidad solo si U.rep = 'den' */
   function idvSync() {   /* dependencias por propiedad: (L, B) direccionamiento; p para múltiplos y familia; j para coprimos; la primalidad no depende de ninguna */
     var dep = [M.L, M.B, M.p, M.j].join('|'); if (dep === IDV.dep) return; IDV.dep = dep;
+    var k22 = String(M.L) + '|' + String(M.B); if (!IDV.t22 || IDV.t22.k !== k22) IDV.t22 = idvTabla22(k22);   /* T-TAC-22.3: tabla de residuos por (L, B) */
     IDV.num = admiteNumber(M.L + M.B * M.B * M.B - 1n) && admiteNumber(M.p * M.p) && M.L >= 0n;   /* T-CAS-6: ruta Number exacta; si no, BigInt */
     var pjb = TT.primerosN(M.j); IDV.pjb = pjb; IDV.rs = new Map();   /* residuos (α, β, γ) por módulo, válidos para este (L, B) */
     IDV.menP = null; IDV.menPb = null; IDV.pPrimo = null;
     if (IDV.num) { IDV.Lc = Number(M.L); IDV.Bc = Number(M.B); IDV.pc = Number(M.p); IDV.pj = pjb.map(Number); }
   }
-  function idvMenP() {   /* primos menores que p (motor, T.primosMenores), solo si se pide la familia; p primo ⇔ ninguno ≤ √p lo divide */
-    if (!IDV.menPb) { IDV.menPb = M.p > 2n ? TT.primosMenores(M.p) : []; IDV.pPrimo = M.p >= 2n && IDV.menPb.every(function (q) { return q * q > M.p || M.p % q !== 0n; }); }
+  function idvMenP() {   /* primos menores que p (motor, T.primosMenores), solo si se pide la familia; p primo: classify (procedimiento canónico T-TAC) */
+    if (!IDV.menPb) { IDV.menPb = M.p > 2n ? TT.primosMenores(M.p) : []; IDV.pPrimo = classify(M.p, Infinity).st === 'primo'; }
     return IDV.menPb;   /* BigInt: la reducción modular (idvDiv) es exacta con cualquier p */
   }
   function idvGeo() {   /* fronteras de las regiones como Number (solo geometría de proyección) y fracción toroidal del centro de cada región */
@@ -842,7 +934,7 @@
   }
   function idvFrame(mC, mT, sp) {
     idvSync(); if (C) idvGeo(); IDV.fr = { mC: mC, mT: mT, sp: sp, S: Math.min(W, H) * 0.34 * V.zoom * DIST, ox: W / 2 + V.px, oy: H / 2 + V.py, Bn: Number(M.B) }; IDV.stT = C ? Math.min(2 * Math.PI * 1.55 / C.G, 2 * Math.PI * 0.55 / (C.G * C.G)) : 0;
-    IDV.q0 = []; IDV.q1 = []; IDV.qs = new Set(IDV.qR); IDV.nvis = 0; IDV.reg = 0; IDV.pend = 0; IDV.maxQ = Math.max(1, 4 * refMax()); IDV.lote = Math.max(256, Math.min(16384, refMax() >> 4)); idvCapacidad();   /* representación: pendientes del fotograma y lote; residencia aritmética: T-CAS (idvCapacidad), independiente de la resolución */
+    IDV.q0 = []; IDV.q1 = []; IDV.qs = new Set(IDV.qR); IDV.nvis = 0; IDV.e22 = 0; IDV.reg = 0; IDV.pend = 0; IDV.maxQ = Math.max(1, 4 * refMax()); IDV.lote = Math.max(256, Math.min(16384, refMax() >> 4)); idvCapacidad();   /* representación: pendientes del fotograma y lote; residencia aritmética: T-CAS (idvCapacidad), independiente de la resolución */
     /* el fotograma reinicia solo el recuento visible y las pendientes visibles (q0, q1); conserva vuelo, cont, susp, pr (con sus sellos de uso) y las pendientes de la caja refinada (qR) */
     var ad = AD(), reg = ad && ad.registro ? ad.registro() : []; IDV.cert = null; if (reg.length) { IDV.cert = new Set(); reg.forEach(function (r) { IDV.cert.add(String(r.N)); }); }
   }
@@ -853,10 +945,9 @@
     var cap = 0, n = 0, L = null, H = null, Cc = null, Us = null, mano = 0, otros = new Map(), otrosU = new Map(), ph = 0, pl = 0, MK = 9007199254740991n;
     function partes(k) { if (typeof k === 'number') { if (!(k >= 0)) return false; ph = 0; pl = k; return true; } if (typeof k !== 'bigint' || k < 9007199254740992n) return false; var hb = k >> 53n; if (hb > MK) return false; ph = Number(hb); pl = Number(k & MK); return true; }
     function hash(hi, lo) { var x = (lo >>> 0) ^ Math.imul((lo / 4294967296) >>> 0, 0x85EBCA6B) ^ Math.imul(hi >>> 0, 0xC2B2AE35) ^ Math.imul((hi / 4294967296) >>> 0, 0x27D4EB2F); x = Math.imul(x ^ (x >>> 16), 0x85EBCA6B); x = Math.imul(x ^ (x >>> 13), 0xC2B2AE35); return (x ^ (x >>> 16)) >>> 0; }
-    function pos(hi, lo) { if (!cap) return -1; var m = cap - 1, i = hash(hi, lo) & m; while (Cc[i] !== 0) { if (L[i] === lo && (H ? H[i] : 0) === hi) return i; i = (i + 1) & m; } return -i - 1; }
+    function pos(hi, lo) { var m = cap - 1, i = hash(hi, lo) & m; while (Cc[i] !== 0) { if (L[i] === lo && (H ? H[i] : 0) === hi) return i; i = (i + 1) & m; } return -i - 1; }
     function clave(i) { var hi = H ? H[i] : 0; return hi === 0 ? L[i] : (BigInt(hi) << 53n) | BigInt(L[i]); }
     function alloc(nc, conH) { conH = conH || !!H; var oL = L, oH = H, oC = Cc, oU = Us, oc = cap, i, j, hi;
-      if (nc > T.lim || nc * (conH ? 21 : 13) + T.bytes() > T.presupuesto) throw new RangeError('residencia: pico de reserva no admitido');
       var nL = new Float64Array(nc), nH = conH ? new Float64Array(nc) : null, nC = new Uint8Array(nc), nU = new Int32Array(nc);   /* RangeError: el entorno rechaza la asignación (límite físico real); lo registra el llamador */
       L = nL; H = nH; Cc = nC; Us = nU; cap = nc; mano = 0;
       for (i = 0; i < oc; i++) if (oC[i] !== 0) { hi = oH ? oH[i] : 0; j = -pos(hi, oL[i]) - 1; L[j] = oL[i]; if (H) H[j] = hi; Cc[j] = oC[i]; Us[j] = oU[i]; } }
@@ -865,7 +956,7 @@
         if (i <= j ? (i < k2 && k2 <= j) : (i < k2 || k2 <= j)) continue;
         L[i] = L[j]; if (H) H[i] = H[j]; Cc[i] = Cc[j]; Us[i] = Us[j]; Cc[j] = 0; i = j; } }
     var T = {
-      lim: 0, presupuesto: 0, cambio: false,
+      lim: Infinity, cambio: false,
       get size() { return n + otros.size; },
       get ranuras() { return cap; },
       bytesRanura: function () { return 8 + (H ? 8 : 0) + 1 + 4; },
@@ -875,19 +966,16 @@
       usar: function (k, f) { var i, v; if (!partes(k)) { v = otros.get(k); if (v !== undefined) { T.cambio = otrosU.get(k) !== f; otrosU.set(k, f); } return v; }
         i = pos(ph, pl); if (i < 0) return undefined; T.cambio = Us[i] !== f; Us[i] = f; return Cc[i] - 1; },
       set: function (k, v, f) { if (f === undefined) f = 0; if (!partes(k)) { otros.set(k, v); otrosU.set(k, f); return T; }
-        var hi = ph, lo = pl, i; if (!cap) alloc(2, hi !== 0); if (hi !== 0 && !H) alloc(cap, true);
+        var hi = ph, lo = pl, i; if (hi !== 0 && !H) alloc(cap, true);
         i = pos(hi, lo); if (i >= 0) { Cc[i] = v + 1; Us[i] = f; return T; }
         if ((n + 1) * 2 > cap && cap * 2 <= T.lim) { alloc(cap * 2, false); i = pos(hi, lo); }
-        if ((n + 1) * 2 > cap) throw new RangeError('residencia: ranuras admitidas agotadas');
+        if (n + 1 >= cap) throw new RangeError('residencia: ranuras admitidas agotadas');
         i = -i - 1; L[i] = lo; if (H) H[i] = hi; Cc[i] = v + 1; Us[i] = f; n++; return T; },
       delete: function (k) { if (!partes(k)) { otrosU.delete(k); return otros.delete(k); } var i = pos(ph, pl); if (i < 0) return false; quitarEn(i); return true; },
       keys: function () { var i = 0, it = null, o = { next: function () { while (i < cap) { var j = i++; if (Cc[j] !== 0) return { value: clave(j), done: false }; } if (!it) it = otros.keys(); return it.next(); } }; o[Symbol.iterator] = function () { return o; }; return o; },
-      reservar: function (cantidad, alta) { var nc = cap || 2; while (nc / 2 < cantidad && nc < T.lim) nc *= 2;
-        if (nc / 2 < cantidad || nc > T.lim) return false;
-        try { if (nc !== cap || (alta && !H)) alloc(nc, alta); return true; } catch (e) { if (!(e instanceof RangeError)) throw e; return false; } },
-      reducir: function (nc) { if (!nc && !n) { L = H = Cc = Us = null; cap = mano = 0; } else if (nc < cap && n * 2 <= nc) alloc(nc, false); },
+      reducir: function (nc) { if (nc < cap && n + 1 < nc) alloc(nc, false); },
       contarSello: function (f) { var s = 0, i; for (i = 0; i < cap; i++) if (Cc[i] !== 0 && Us[i] === f) s++; otrosU.forEach(function (u) { if (u === f) s++; }); return s; },
-      desalojar: function (q, f, borrar) {   /* reloj de segunda oportunidad: un resultado usado desde la última pasada pierde la referencia y sigue; uno usado en la imagen vigente (f) no
+      desalojar: function (q, f, borrar, forzar) {   /* reloj de segunda oportunidad: un resultado usado desde la última pasada pierde la referencia y sigue; uno usado en la imagen vigente (f) no
            se desaloja; solo se desaloja el que no se ha usado desde la última pasada. La mano persiste entre llamadas. Devuelve lo que no pudo desalojarse. */
         var vistos = 0, tope = 2 * cap + q + 2, i, s;   /* dos pasadas completas más los borrados (que no avanzan la mano) */
         while (q > 0 && n > 0 && vistos < tope) { i = mano & (cap - 1); vistos++;
@@ -895,9 +983,12 @@
           if (s === f) { mano = i + 1; continue; } if (s >= 0) { Us[i] = -1; mano = i + 1; continue; }
           borrar(clave(i)); q--; }   /* la mano no avanza: el borrado puede desplazar otra entrada a esta ranura */
         if (q > 0) { var lst = []; otros.forEach(function (v, k) { if (lst.length < q && otrosU.get(k) !== f) lst.push(k); }); lst.forEach(function (k) { borrar(k); q--; }); }
+        if (q > 0 && forzar) { T.forzados = 0; vistos = 0; tope = cap + q + 2;   /* la residencia autorizada bajó por debajo de lo usado en la imagen vigente: se desaloja también eso (registrado); no hay exceso */
+          while (q > 0 && n > 0 && vistos < tope) { i = mano & (cap - 1); vistos++; if (Cc[i] === 0) { mano = i + 1; continue; } borrar(clave(i)); q--; T.forzados++; }
+          if (q > 0) { var lst2 = []; otros.forEach(function (v, k) { if (lst2.length < q) lst2.push(k); }); lst2.forEach(function (k) { borrar(k); q--; T.forzados++; }); } }
         return q; }
     };
-    return T;
+    alloc(16, false); return T;
   }
   function idvCapacidad() {   /* T-CAS (core): residencia aritmética de los resultados conservados, separada de la capacidad de representación (T-TAC-22.6 / 22.8).
        M_e = memoria de retención concedida por T-CAS (CAS.recursos().Me; sin reserva declarada, M) − bytes de representación medidos (REP.bytesC) − bytes de la base
@@ -909,25 +1000,30 @@
     if (CAS && CAS.baseBytes && IDV.adm > 1n) { bb = CAS.baseBytes(IDV.adm); if (!Number.isFinite(bb)) bb = 0; }
     ck = [Mv, rp, bb, ret, kb, IDV.limFis].join('|');
     if (ck !== IDV.capK || !IDV.max) { IDV.capK = ck;
-      var bs = Math.max(kb + 5, P.bytesRanura()), Me = Number.isFinite(Mv) ? Math.max(0, Mv - rp - bb - ret) : NaN, ce = Number.isFinite(Me) && CAS.capEstatica ? CAS.capEstatica(Me, bs) : NaN, S = 0;
-      if (Number.isFinite(ce) && ce >= 2) { S = 2; while (S * 2 <= ce && S < 1073741824) S *= 2; }
-      P.presupuesto = Number.isFinite(Me) ? Me : 0;
+      var bs = kb + 1 + 4, Me = Number.isFinite(Mv) ? Math.max(0, Mv - rp - bb - ret) : NaN, ce = Number.isFinite(Me) && CAS.capEstatica ? CAS.capEstatica(Me, bs) : NaN, S = Infinity;
+      if (Number.isFinite(ce)) { S = 16; while (S * 2 <= ce) S *= 2; }
       if (IDV.limFis && IDV.limFis < S) S = IDV.limFis;
-      P.lim = S; IDV.max = S === Infinity ? Infinity : Math.floor(S / 2);
+      P.lim = S; IDV.max = S === Infinity ? Infinity : Math.max(1, Math.floor(S / 2));
       IDV.cap = { M: RS ? RS.M : NaN, MeT: Mv, rep: rp, base: bb, ret: ret, Me: Me, bytesRanura: bs, Ce: ce, ranuras: S, residencia: IDV.max, limFis: IDV.limFis, fuente: Number.isFinite(ce) ? 'T-CAS capEstatica' : 'sin T-CAS: límite físico real' }; }
-    IDV.excRes = P.size > IDV.max ? idvDesalojar(P.size - IDV.max, false) : 0;   /* la concesión T-CAS se redujo: desalojo registrado hasta la nueva residencia */
-    if (P.ranuras > P.lim) { try { P.reducir(P.lim); } catch (e) { if (!(e instanceof RangeError)) throw e; } }
+    IDV.excRes = P.size > IDV.max ? idvDesalojar(P.size - IDV.max, false, true) : 0;   /* la concesión T-CAS se redujo: desalojo registrado hasta la nueva residencia */
+    if (P.ranuras > P.lim) P.reducir(P.lim);
     if (IDV.cap) { IDV.cap.ocupadas = P.size; IDV.cap.ranurasActuales = P.ranuras; IDV.cap.bytesTabla = P.bytes(); }
   }
   function idvSello() { return IDV.fno & 0x3fffffff; }   /* sello de la imagen vigente (no negativo: −1 = sin uso desde la última pasada del reloj) */
-  function idvDesalojar(q, fis) { var I = IDV; return I.pr.desalojar(q, idvSello(), function (k) { I.pr.delete(k); I.desal++; if (fis) I.desalFis++; else I.desalCap++; }); }   /* cada desalojo, registrado: capacidad T-CAS o límite físico */
+  function idvDesalojar(q, fis, forzar) { var I = IDV, rs; I.pr.forzados = 0; rs = I.pr.desalojar(q, idvSello(), function (k) { I.pr.delete(k); I.desal++; if (fis) I.desalFis++; else I.desalCap++; }, forzar); I.desalVig += I.pr.forzados || 0; return rs; }   /* cada desalojo, registrado: capacidad T-CAS o límite físico; desalVig: usados en la imagen vigente */
+  function idvAdmitir(q) {   /* admisión T-CAS de un lote nuevo: plazas = residencia − conservados − en vuelo; si faltan, desalojo registrado de los no usados en la imagen vigente
+       (reloj de segunda oportunidad). Lo que no cabe no se calcula ni desaloja la imagen vigente: queda «sin clasificación» (no disponible), registrado en rech.residencia */
+    if (!(IDV.max < Infinity)) return q; var libre = IDV.max - IDV.pr.size - IDV.vuelo.size; if (libre >= q) return q;
+    var need = q - libre, nd = idvDesalojar(need, false, false), adm = libre + (need - nd); return adm < 0 ? 0 : adm > q ? q : adm; }   /* cada desalojo, registrado: capacidad T-CAS o límite físico */
   function idvConservar(k, c) {   /* T-TAC-22.7: el resultado queda disponible y válido; admisión dentro de la residencia T-CAS */
-    if (!IDV.pr.has(k) && IDV.pr.size >= IDV.max) return false;
-    try { IDV.pr.set(k, c, idvSello()); return true; }
-    catch (e) { if (!(e instanceof RangeError)) throw e; IDV.fisEventos++; return false; }
+    try { IDV.pr.set(k, c, idvSello()); }
+    catch (e) { if (!(e instanceof RangeError)) throw e;   /* el entorno rechazó la asignación de ranuras: límite físico real, registrado */
+      IDV.limFis = IDV.pr.ranuras; IDV.pr.lim = IDV.limFis; IDV.max = Math.max(1, Math.floor(IDV.limFis / 2)); IDV.fisEventos++; IDV.capK = '';
+      idvDesalojar(IDV.pr.size - IDV.max + 1, true); IDV.pr.set(k, c, idvSello()); }
+    if (IDV.max && IDV.pr.size > IDV.max) IDV.excRes = idvDesalojar(IDV.pr.size - IDV.max, false, true);   /* solo con residencia T-CAS ya establecida (idvCapacidad) */
   }
   function idvCertDisc(key, c) { IDV.certDisc++; if (IDV.certDiscLog.length < 16) IDV.certDiscLog.push(String(key)); return c; }   /* certificado registrado sobre una identidad que T-TAC clasifica compuesta: discrepancia registrada; manda T-TAC */
-  function idvSolicitar(key) { var k = idvK(key), I = IDV; if (I.pr.has(k) || I.vuelo.has(k) || I.suspS.has(k)) return; I.suspS.add(k); I.susp.push(k); request(); }   /* solicitud persistente (selección / «Ir a n») al Worker 'ids' */
+  function idvSolicitar(key) { idvSync(); var k = idvK(key), I = IDV; if (idvE22(k)) return; if (I.pr.has(k) || I.vuelo.has(k) || I.suspS.has(k)) return; I.suspS.add(k); I.susp.push(k); request(); }   /* solicitud persistente (selección / «Ir a n») al Worker 'ids' */
   function idvPedir(key, cola) {   /* una identidad entra como pendiente solo si no está conservada, en vuelo, suspendida ni ya pendiente */
     var k = idvK(key), I = IDV;
     if (I.pr.has(k)) { I.rech.cons++; return; } if (I.vuelo.has(k)) { I.rech.vuelo++; return; } if (I.suspS.has(k)) { I.rech.susp++; return; } if (I.qs.has(k)) { I.rech.pend++; return; }
@@ -935,6 +1031,7 @@
     I.qs.add(k); (cola === 0 ? I.q0 : cola === 1 ? I.q1 : I.qR).push(k); }
   function idvPr(key, cola) {   /* 0 primo · 1 compuesto · 2 n < 2 o no disponible · 3 primo certificado (registro del verificador existente) */
     key = idvK(key);
+    if (idvE22(key)) { IDV.e22++; return IDV.cert && IDV.cert.has(String(key)) ? idvCertDisc(key, 1) : 1; }   /* T-TAC-22.3: compuesto por la relación conservada de los Q_B residuos; sin Worker ni residencia */
     var c = IDV.pr.usar(key, idvSello()); if (c !== undefined) { if (IDV.pr.cambio) IDV.nvis++; return c === 0 ? (IDV.cert && IDV.cert.has(String(key)) ? 3 : 0) : c === 4 ? 2 : (c === 1 && IDV.cert && IDV.cert.has(String(key)) ? idvCertDisc(key, c) : c); }   /* clase T-TAC; el certificado solo marca un primo que T-TAC ya clasificó primo */
     IDV.pend++; idvPedir(key, cola); return 2;
   }
@@ -1044,21 +1141,22 @@
     return IDV.w;
   }
   function idvBomba() {   /* un lote en vuelo; orden: continuación retenida, continuaciones perdidas, identidades del cubo, caja refinada, toroide; nada se pide dos veces ni se recalcula lo conservado */
-    if (IDV.busy) return; idvCapacidad(); var lote, base = 0, job, j, memB = CAS ? CAS.proceso() : 0, tMx = Math.max(20, U.frameMs);
+    if (IDV.busy) return; var lote, base = 0, job, j, memB = CAS ? CAS.proceso() : 0, tMx = Math.max(20, U.frameMs);
     if (IDV.cont) {   /* reanudación: el Worker conserva lote, cursor y preparación; solo viaja el identificador */
       lote = IDV.cont.lote; base = IDV.cont.h; job = { t: 'scan', kind: 'ids', cont: IDV.cont.id, memBytes: memB, tMax: tMx }; IDV.reanud++;
     } else {
-      lote = []; var vist = new Set(), cap = Math.min(IDV.lote || 4096, Math.max(0, IDV.max - IDV.pr.size)), colas = [IDV.susp, IDV.q0, IDV.qR, IDV.q1], ci, qi;
-      for (ci = 0; ci < 4 && lote.length < cap; ci++) { var Q = colas[ci]; for (qi = 0; qi < Q.length && lote.length < cap; qi++) { var kq = Q[qi]; if (vist.has(kq) || IDV.pr.has(kq) || IDV.vuelo.has(kq)) continue; vist.add(kq); lote.push(kq); }
+      lote = []; var vist = new Set(), cap = IDV.lote || 4096, colas = [IDV.susp, IDV.q0, IDV.qR, IDV.q1], ci, qi, orig = [];
+      for (ci = 0; ci < 4 && lote.length < cap; ci++) { var Q = colas[ci]; for (qi = 0; qi < Q.length && lote.length < cap; qi++) { var kq = Q[qi]; if (vist.has(kq) || IDV.pr.has(kq) || IDV.vuelo.has(kq) || idvE22(kq)) continue; vist.add(kq); lote.push(kq); orig.push(ci); }
         var tom = Q.splice(0, qi); for (j = 0; j < tom.length; j++) { IDV.qs.delete(tom[j]); IDV.suspS.delete(tom[j]); } }   /* lo tomado deja de ser pendiente o suspendido */
       if (!lote.length) return;
-      if (!IDV.pr.reservar(IDV.pr.size + lote.length, lote.some(function(k) { return typeof k === 'bigint'; }))) {
-        for (j = 0; j < lote.length; j++) if (!IDV.suspS.has(lote[j])) { IDV.suspS.add(lote[j]); IDV.susp.push(lote[j]); }
-        return;
-      }
+      var admL = idvAdmitir(lote.length);   /* admisión T-CAS: lo que no cabe en la residencia autorizada no se calcula (queda «sin clasificación», no disponible) */
+      if (admL < lote.length) { IDV.rech.residencia += lote.length - admL; var dev = lote.splice(admL), dO = orig.splice(admL);
+        for (j = 0; j < dev.length; j++) { if (dO[j] === 0) { IDV.suspS.add(dev[j]); IDV.susp.push(dev[j]); } else if (dO[j] === 2) { IDV.qs.add(dev[j]); IDV.qR.push(dev[j]); } } }   /* selección y caja refinada conservan su solicitud; las del fotograma se vuelven a pedir en el siguiente */
+      if (!lote.length) return;
+      lote.sort(function (a, b) { return a < b ? -1 : a > b ? 1 : 0; });   /* orden por n: cada fila (y, z) es un tramo contiguo y comparte r_q (incidencia por residuo) */
       for (j = 0; j < lote.length; j++) IDV.vuelo.add(lote[j]);   /* en ejecución: no vuelve a entrar como pendiente aunque el fotograma se reinicie */
       var esNum = IDV.num && lote.every(function (k) { return typeof k === 'number'; });   /* claves canónicas: Number solo si |n| ≤ 2^53 − 1 */
-      job = { t: 'scan', kind: 'ids', id: ++IDV.contId, num: esNum, ns: esNum ? Float64Array.from(lote) : lote.map(String), memBytes: memB, tMax: tMx };
+      job = { t: 'scan', kind: 'ids', id: ++IDV.contId, num: esNum && M.L <= 9007199254740991n, ns: esNum && M.L <= 9007199254740991n ? Float64Array.from(lote) : lote.map(String), L: String(M.L), B: String(M.B), memBytes: memB, tMax: tMx };
       IDV.jobs++; IDV.pedidos += lote.length; IDV.transp += lote.length;
     }
     IDV.busy = true; var t0 = performance.now();
@@ -1071,7 +1169,8 @@
         for (i = base; i < lote.length; i++) { kr = lote[i]; IDV.vuelo.delete(kr); if (!IDV.pr.has(kr) && !IDV.suspS.has(kr)) { IDV.suspS.add(kr); IDV.susp.push(kr); } }
         V.dirty = true; request(); return; }
       var fl = r.flags, h = r.hechos, de = r.desde;
-      for (i = de; i < h; i++) { c = fl[i - de] & 1 ? 0 : fl[i - de] & 2 ? 1 : fl[i - de] & 64 ? 2 : 4; IDV.vuelo.delete(lote[i]); if (!idvConservar(lote[i], c)) { IDV.errLotes++; M.notes.push('Residencia: resultado no conservado; admisión insuficiente'); } if (c === 4) { IDV.nd++; idvAuditar(lote[i]); } }
+      var selK = M.sel !== null ? idvK(M.sel) : null; if (r.proc) { IDV.proc.filas += r.proc.filas; IDV.proc.r22 += r.proc.r22; IDV.proc.rFila += r.proc.rFila; IDV.proc.cursor += r.proc.cursor; IDV.proc.directa += r.proc.directa; IDV.proc.pisos += r.proc.pisos; }
+      for (i = de; i < h; i++) { c = fl[i - de] & 1 ? 0 : fl[i - de] & 2 ? 1 : fl[i - de] & 64 ? 2 : 4; IDV.vuelo.delete(lote[i]); idvConservar(lote[i], c); if (c === 4) { IDV.nd++; idvAuditar(lote[i]); } if (selK !== null && lote[i] === selK && r.spf) IDV.selSpf = { k: String(selK), q: r.spf[i - de] }; }
       IDV.resueltos += h - de;
       if (M.sel !== null && M.selCl && (M.selCl.st === 'nd' || M.selCl.st === 'rechazada')) { var kS = idvK(M.sel); if (IDV.pr.has(kS)) { M.selCl = classify(M.sel); selInfo(); } }
       if (h < lote.length) { IDV.sus++; if (r.parcialIdentidad) IDV.susIdent++; IDV.cont = { id: r.id, lote: lote, h: h }; }   /* suspensión: el resto sigue en vuelo, retenido en el Worker con su cursor */
