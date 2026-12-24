@@ -222,7 +222,11 @@
   }
   function admiteLab(a, b, m) {
     try {
-      if (![a, b, m].every(Number.isSafeInteger) || a < 2 || b <= a || m < 1) return { ok: false, motivo: 'Use el conteo exacto por ventanas' };
+      /* T605 corrección: la admisión no depende de la representación Number; se aceptan BigInt y cadenas decimales exactas (dominio matemático ≠ capacidad física). */
+      var exAdm = function (x) { if (typeof x === 'bigint') return x; if (typeof x === 'number') return Number.isSafeInteger(x) ? BigInt(x) : null; if (typeof x === 'string' && /^[0-9]+$/.test(x.trim())) return BigInt(x.trim()); return null; };
+      var aE = exAdm(a), bE = exAdm(b), mE = exAdm(m);
+      if (aE === null || bE === null || mE === null || aE < 2n || bE <= aE || mE < 1n) return { ok: false, motivo: 'Entrada no válida: se requieren enteros exactos con 2 ≤ a < b y m ≥ 1' };
+      a = aE.toString(); b = bE.toString(); m = mE.toString();
       recursos();
       var r = AARC ? AARC('tcas_lab', { consulta: 'admite', b: String(b), m: String(m), a: String(a) }) : null;
       if (!r || r.estado !== 'LAB') return { ok: false, motivo: 'core no disponible' };
