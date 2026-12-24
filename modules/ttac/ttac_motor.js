@@ -71,7 +71,8 @@
   T.orbitas = function (M, q) { var d = gcd(M, q); return { D: d, T: M / d, cierra: mod((M / d) * q, M) === 0n }; };
 
   /* T-TAC-11  Periodicidad factorial:  W_q = ∏_{p<q} p ;  F_q = { q·k : k ≥ q, gcd(k, W_q) = 1 } ;  P_q = q·W_q ;  O_q = φ(W_q). */
-  function primosHasta(n) { var s = [], c = new Uint8Array(Number(n) + 1), i, j, out = []; for (i = 2; i <= Number(n); i++) { if (!c[i]) { out.push(big(i)); for (j = i * i; j <= Number(n); j += i) c[j] = 1; } } return out; }
+  function primosHasta(n) { if (BigInt(n) > 9007199254740991n) return T.raci.primosHasta(n);   /* sobre 2^53−1 la conversión a Number no es exacta: se usa la ruta con origen BigInt */
+    var s = [], c = new Uint8Array(Number(n) + 1), i, j, out = []; for (i = 2; i <= Number(n); i++) { if (!c[i]) { out.push(big(i)); for (j = i * i; j <= Number(n); j += i) c[j] = 1; } } return out; }
   T.primosHasta = primosHasta;
   T.primosMenores = function (q) { return primosHasta(q - 1n); };
   T.W = function (q) { return T.primosMenores(q).reduce(function (a, p) { return a * p; }, 1n); };
@@ -88,17 +89,231 @@
      Estadísticas: visited (nodos), zero (ramas con C=0), terms (términos sumados), podadas (productos > b descartados por cota). */
   var R = T.raci = {};
   R.contadores = { criba: 0 };                          /* instrumentación: nº de ejecuciones del tamiz segmentado (prueba de no reiteración) */
-  R.primosHasta = function (lim, cancelado) {          /* proveedor de primos < ∞ por tamiz segmentado: sin cota artificial; el límite es la memoria física */
-    R.contadores.criba++;
-    if (BigInt(lim) > 9007199254740991n) throw new Error('el dominio supera la representación exacta de índices físicos (2^53−1); la identidad aritmética sigue en BigInt');
-    lim = Number(lim); var out = [], base = [], i, j, seg = 1048576, lo, hi, c, p, st;
-    var r = Math.floor(Math.sqrt(lim)); var cb = new Uint8Array(r + 2);
-    for (i = 2; i <= r; i++) { if (!cb[i]) { base.push(i); for (j = i * i; j <= r; j += i) cb[j] = 1; } }
-    for (lo = 2; lo <= lim; lo += seg) {
+  var BASE = null;   /* un solo estado lógico de cobertura: frontera H y primos hasta H. Sin copias solapadas. */
+  var UMBRAL_COMPACTO = 8000000n;
+  var CHK = 4096;
+  function raizEntera(n) {
+    if (n < 2n) return n;
+    var x = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), s;
+    while ((s = (x + n / x) >> 1n) < x) x = s;
+    return x;
+  }
+  function crearCompacto() {
+    return { compacto: true, gaps: new Uint16Array(1024), n: 0, chkI: [0], chkP: [2], prev: 0, curI: -1, curP: 0 };
+  }
+  function asegurarGap(st, need) {
+    if (need <= st.gaps.length) return;
+    var cap = st.gaps.length;
+    while (cap < need) cap *= 2;
+    var ng = new Uint16Array(cap); ng.set(st.gaps); st.gaps = ng;
+  }
+  function agregarPrimo(st, p) {
+    p = Number(p);
+    if (st.n === 0) {
+      if (p !== 2) return;
+      st.n = 1; st.prev = 2; return;
+    }
+    var gap = p - st.prev;
+    if (gap <= 0 || gap > 65535) throw new Error('salto de primos fuera de la representación compacta p='+p+' prev='+st.prev+' n='+st.n);
+    asegurarGap(st, st.n);
+    st.gaps[st.n - 1] = gap;
+    st.n++;
+    st.prev = p;
+    if ((st.n - 1) % CHK === 0) { st.chkI.push(st.n - 1); st.chkP.push(p); }
+  }
+  function primoEn(st, i) {
+    if (i < 0 || i >= st.n) return undefined;
+    if (i === 0) return 2n;
+    if (st.curI === i) return BigInt(st.curP);
+    if (st.curI >= 0 && i === st.curI + 1) {
+      st.curP += st.gaps[st.curI];
+      st.curI = i;
+      return BigInt(st.curP);
+    }
+    var c = Math.floor(i / CHK);
+    if (c >= st.chkI.length) c = st.chkI.length - 1;
+    var k = st.chkI[c], p = st.chkP[c];
+    while (k < i) { p += st.gaps[k]; k++; }
+    st.curI = i; st.curP = p;
+    return BigInt(p);
+  }
+  function cuentaHasta(st, Lc) {
+    var lim = Number(Lc);
+    if (st.n === 0) return 0;
+    if (primoEn(st, st.n - 1) <= Lc) return st.n;
+    var lo = 0, hi = st.n - 1;
+    while (lo < hi) {
+      var md = (lo + hi + 1) >> 1;
+      if (primoEn(st, md) <= Lc) lo = md; else hi = md - 1;
+    }
+    return primoEn(st, 0) <= Lc ? lo + 1 : 0;
+  }
+  function vista(st, n) {
+    var obj = {
+      length: n,
+      __interna: true,
+      map: function (fn) { var out = new Array(n), i; for (i = 0; i < n; i++) out[i] = fn(primoEn(st, i), i, obj); return out; },
+      filter: function (fn) { var out = [], i, v; for (i = 0; i < n; i++) { v = primoEn(st, i); if (fn(v, i, obj)) out.push(v); } return out; },
+      some: function (fn) { var i; for (i = 0; i < n; i++) if (fn(primoEn(st, i), i, obj)) return true; return false; },
+      slice: function (a, b) {
+        a = a == null ? 0 : a; b = b == null ? n : b;
+        if (a < 0) a = n + a; if (b < 0) b = n + b;
+        var out = [], i; for (i = a; i < b && i < n; i++) out.push(primoEn(st, i)); return out;
+      },
+      forEach: function (fn) { var i; for (i = 0; i < n; i++) fn(primoEn(st, i), i, obj); }
+    };
+    return new Proxy(obj, {
+      get: function (t, prop) {
+        if (typeof prop === 'string' && /^\d+$/.test(prop)) {
+          var i = Number(prop);
+          return i < n ? primoEn(st, i) : undefined;
+        }
+        return t[prop];
+      }
+    });
+  }
+  function desdeLista(ps) {
+    var st = crearCompacto(), i;
+    for (i = 0; i < ps.length; i++) agregarPrimo(st, ps[i]);
+    return st;
+  }
+  function entregar(Lc) {
+    if (!BASE) return [];
+    if (BASE.compacto) return vista(BASE.st, cuentaHasta(BASE.st, Lc));
+    var out = [], i;
+    for (i = 0; i < BASE.ps.length && BASE.ps[i] <= Lc; i++) out.push(BASE.ps[i]);
+    return out;
+  }
+  function marcarCompacto(st, desde, hasta, marcadores, cancelado) {
+    var seg = 1048576n, lo = desde + 1n, hi, n, c, i, p, first, j;
+    if (lo < 2n) lo = 2n;
+    while (lo <= hasta) {
       if (cancelado && cancelado()) throw new Error('RACI: cancelado');
-      hi = Math.min(lim, lo + seg - 1); c = new Uint8Array(hi - lo + 1);
-      for (i = 0; i < base.length; i++) { p = base[i]; if (p * p > hi) break; st = Math.max(p * p, Math.ceil(lo / p) * p); for (j = st; j <= hi; j += p) c[j - lo] = 1; }
-      for (i = 0; i <= hi - lo; i++) if (!c[i]) out.push(BigInt(lo + i));
+      hi = lo + seg - 1n; if (hi > hasta) hi = hasta;
+      n = Number(hi - lo + 1n);
+      c = new Uint8Array(n);
+      for (i = 0; i < marcadores.length; i++) {
+        p = marcadores[i];
+        if (p * p > hi) break;
+        first = ((lo + p - 1n) / p) * p;
+        if (first < p * p) first = p * p;
+        if (first > hi) continue;
+        for (j = Number(first - lo); j < n; j += Number(p)) c[j] = 1;
+      }
+      for (i = 0; i < n; i++) if (!c[i]) agregarPrimo(st, lo + BigInt(i));
+      lo = hi + 1n;
+    }
+  }
+  function marcadoresHasta(r) {
+    if (!BASE) return [];
+    if (!BASE.compacto) {
+      var out = [], i;
+      for (i = 0; i < BASE.ps.length && BASE.ps[i] <= r; i++) out.push(BASE.ps[i]);
+      return out;
+    }
+    var n = cuentaHasta(BASE.st, r), m = new Array(n), i;
+    for (i = 0; i < n; i++) m[i] = primoEn(BASE.st, i);
+    return m;
+  }
+  function convertirSiGrande(Lc) {
+    if (BASE && !BASE.compacto && Lc > UMBRAL_COMPACTO) {
+      BASE = { lim: BASE.lim, compacto: true, st: desdeLista(BASE.ps) };
+    }
+  }
+  R.primosHasta = function (lim, cancelado) {
+    var Lc = BigInt(lim);
+    if (BASE && Lc <= BASE.lim) {
+      R.contadores.reutilizada = (R.contadores.reutilizada || 0) + 1;
+      return entregar(Lc);
+    }
+    if (BASE && BASE.lim < 2n && Lc >= 2n) BASE = null;
+    if (BASE && Lc > BASE.lim) {
+      var r = raizEntera(Lc);
+      if (r > BASE.lim && r < Lc) R.primosHasta(r, cancelado);
+      convertirSiGrande(Lc);
+      if (Lc > UMBRAL_COMPACTO && BASE && !BASE.compacto) convertirSiGrande(Lc);
+      if (BASE.compacto) {
+        marcarCompacto(BASE.st, BASE.lim, Lc, marcadoresHasta(raizEntera(Lc)), cancelado);
+        BASE.lim = Lc;
+        return entregar(Lc);
+      }
+      var extra = marcarDesde(BASE.lim, Lc, marcadoresHasta(raizEntera(Lc)), cancelado);
+      BASE.ps = BASE.ps.concat(extra);
+      BASE.lim = Lc;
+      if (Lc > UMBRAL_COMPACTO) { BASE = { lim: Lc, compacto: true, st: desdeLista(BASE.ps) }; }
+      return entregar(Lc);
+    }
+    if (Lc > UMBRAL_COMPACTO) {
+      var st = crearCompacto();
+      var res0 = primosHastaSeg(raizEntera(Lc) < 2n ? 2n : raizEntera(Lc), cancelado);
+      var i0;
+      for (i0 = 0; i0 < res0.length; i0++) agregarPrimo(st, res0[i0]);
+      BASE = { lim: res0.length ? res0[res0.length - 1] : 1n, compacto: true, st: st };
+      if (BASE.lim < 2n) BASE.lim = 1n;
+      if (Lc > BASE.lim) {
+        marcarCompacto(st, BASE.lim, Lc, marcadoresHasta(raizEntera(Lc)), cancelado);
+        BASE.lim = Lc;
+      }
+      return entregar(Lc);
+    }
+    var res = primosHastaSeg(lim, cancelado);
+    BASE = { lim: Lc, compacto: false, ps: res.slice() };
+    return res;
+  };
+  function marcarDesde(desde, hasta, marcadores, cancelado) {
+    var out = [], seg = 1048576n, lo = desde + 1n, hi, n, c, i, p, first, j;
+    if (lo < 2n) lo = 2n;
+    while (lo <= hasta) {
+      if (cancelado && cancelado()) throw new Error('RACI: cancelado');
+      hi = lo + seg - 1n; if (hi > hasta) hi = hasta;
+      n = Number(hi - lo + 1n);
+      c = new Uint8Array(n);
+      for (i = 0; i < marcadores.length; i++) {
+        p = marcadores[i];
+        if (p * p > hi) break;
+        first = ((lo + p - 1n) / p) * p;
+        if (first < p * p) first = p * p;
+        if (first > hi) continue;
+        for (j = Number(first - lo); j < n; j += Number(p)) c[j] = 1;
+      }
+      for (i = 0; i < n; i++) if (!c[i]) out.push(lo + BigInt(i));
+      lo = hi + 1n;
+    }
+    return out;
+  }
+  function primosHastaSeg(lim, cancelado) {
+    R.contadores.criba++;
+    var Lm = BigInt(lim), out = [], base = [], i, j, seg = 1048576, c, p, st, r, cb;
+    if (Lm < 2n) return out;
+    if (Lm <= 9007199254740991n) {                       /* ruta de índices nativos exactos */
+      lim = Number(Lm); var lo, hi;
+      r = Math.floor(Math.sqrt(lim)); while (r * r > lim) r--; while ((r + 1) * (r + 1) <= lim) r++;   /* ⌊√lim⌋ exacta */
+      cb = new Uint8Array(r + 2);
+      for (i = 2; i <= r; i++) { if (!cb[i]) { base.push(i); for (j = i * i; j <= r; j += i) cb[j] = 1; } }
+      for (lo = 2; lo <= lim; lo += seg) {
+        if (cancelado && cancelado()) throw new Error('RACI: cancelado');
+        hi = Math.min(lim, lo + seg - 1); c = new Uint8Array(hi - lo + 1);
+        for (i = 0; i < base.length; i++) { p = base[i]; if (p * p > hi) break; st = Math.max(p * p, Math.ceil(lo / p) * p); for (j = st; j <= hi; j += p) c[j - lo] = 1; }
+        for (i = 0; i <= hi - lo; i++) if (!c[i]) out.push(BigInt(lo + i));
+      }
+      return out;
+    }
+    /* ruta con origen BigInt (lim > 2^53−1): mismos tramos; los índices dentro del tramo son Number y el origen de cada tramo es BigInt exacto */
+    var rb = (function (n) { var x = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (x + n / x) >> 1n) < x) x = t; return x; })(Lm);
+    if (rb > 9007199254740991n) throw new RangeError('la base de primos hasta ⌊√lim⌋ excede la representación de índices físicos; se requiere segmentar la base');
+    r = Number(rb); cb = new Uint8Array(r + 2);
+    for (i = 2; i <= r; i++) { if (!cb[i]) { base.push(i); for (j = i * i; j <= r; j += i) cb[j] = 1; } }
+    var loB, hiB, n, bp, first, idx;
+    for (loB = 2n; loB <= Lm; loB += BigInt(seg)) {
+      if (cancelado && cancelado()) throw new Error('RACI: cancelado');
+      hiB = loB + BigInt(seg) - 1n; if (hiB > Lm) hiB = Lm; n = Number(hiB - loB + 1n); c = new Uint8Array(n);
+      for (i = 0; i < base.length; i++) {
+        bp = BigInt(base[i]); if (bp * bp > hiB) break;
+        first = ((loB + bp - 1n) / bp) * bp; if (first < bp * bp) first = bp * bp;
+        if (first > hiB) continue; idx = Number(first - loB); p = base[i];
+        for (j = idx; j < n; j += p) c[j] = 1;
+      }
+      for (i = 0; i < n; i++) if (!c[i]) out.push(loB + BigInt(i));
     }
     return out;
   };
@@ -107,11 +322,25 @@
      Implementación por capas hacia delante: estados equivalentes (misma Ψ) se FUSIONAN sumando su coeficiente entero (d₁∼d₂ ⇒ d₁m∼d₂m);
      estado con A = B → anulado (C_d = 0 ⇒ C_dm = 0); coeficiente 0 → cancelación algebraica anticipada; p_i > B (base ascendente) → saturación:
      los factores restantes no pueden dividir y el estado contribuye c·(B−A) de inmediato. Sin recursión (profundidad = nº de capas). */
+  var VALIDADAS = [];
+  function esPrimoElemento(pv) {
+    if (pv < 2n) return false;
+    if (pv === 2n || pv === 3n) return true;
+    if (pv % 2n === 0n) return false;
+    var r = raizEntera(pv), d;
+    for (d = 3n; d <= r; d += 2n) if (pv % d === 0n) return false;
+    return true;
+  }
   function baseValida(ps) {
-    for (var iv = 0; iv < ps.length; iv++) {
-      var pv = ps[iv]; if (typeof pv !== 'bigint' || pv < 2n || (iv > 0 && pv <= ps[iv - 1])) return false;
-      for (var jv = 0; jv < iv && ps[jv] * ps[jv] <= pv; jv++) if (pv % ps[jv] === 0n) return false;
+    var sig = '', iv;
+    for (iv = 0; iv < ps.length; iv++) sig += String(ps[iv]) + ',';
+    if (VALIDADAS.indexOf(sig) >= 0) return true;
+    for (iv = 0; iv < ps.length; iv++) {
+      var pv = ps[iv];
+      if (typeof pv !== 'bigint' || pv < 2n || (iv > 0 && pv <= ps[iv - 1])) return false;
+      if (!esPrimoElemento(pv)) return false;
     }
+    VALIDADAS.push(sig);
     return true;
   }
   R.reim = function (a, b, ps) {
@@ -120,7 +349,7 @@
     if (!baseValida(ps)) return { error: 'BASE_INVALIDA', stats: st };
     if (a > b) return { valor: 0n, stats: st };
     if (b <= 9007199254740991n) {                      /* vía de enteros nativos exactos (todo estado y coeficiente < 2^53): mismos pasos, sin BigInt por estado */
-      var nb = Number(b), na = Number(a - 1n), nps = ps.map(Number), tn = 0n, curN = new Map(), ii, pp, nxN, ent, cc, AA, BB, mapA, xa, key2;
+      var nb = Number(b), na = Number(a - 1n), nps = ps, tn = 0n, curN = new Map(), ii, pp, nxN, ent, cc, AA, BB, mapA, xa, key2;
       var safe = true, acc = 0;                           /* acumulador de contribución: se mantiene en Number mientras |acc| < 2^53 y se vuelca a BigInt antes de salir de rango */
       function ponN(m, A_, B_, c_) {
         if (A_ === B_) { st.anulados++; return; }
@@ -131,7 +360,7 @@
       function suma(c_, w_) { var t_ = c_ * w_; if (!Number.isSafeInteger(t_) || !Number.isSafeInteger(acc + t_)) { vuelca(); tn += BigInt(c_) * BigInt(w_); } else acc += t_; }
       ponN(curN, na, nb, 1);
       for (ii = 0; ii < nps.length && curN.size; ii++) {
-        pp = nps[ii]; nxN = new Map(); st.capas++; var ancho = 0;
+        pp = Number(nps[ii]); nxN = new Map(); st.capas++; var ancho = 0;
         for (var eb of curN) { BB = eb[0]; for (var ea of eb[1]) { AA = ea[0]; cc = ea[1];
           if (cc === 0) { st.cancelados++; continue; }
           if (pp > BB) { suma(cc, BB - AA); st.saturados++; continue; }
