@@ -1,8 +1,8 @@
 /* SPARTACO — VPSI-SPARTACO SECURITY-OMEGA · 2026
- * Autor del teorema: Ilver Villasmil
- * T-CCAC — revisión de referencia, independiente de los motores matemáticos.
- * 00. SEGURIDAD: recursos concedidos externamente; aritmética entera exacta;
- * ninguna autoridad de primalidad; sin límites artificiales del dominio.
+ * Theorem author: Ilver Villasmil
+ * T-CCAC — reference revision, independent of mathematical engines.
+ * 00. SECURITY: externally granted resources; exact integer arithmetic;
+ * no primality authority; no artificial domain limits.
  */
 (function(root){'use strict';
 const SEGURIDAD=Object.freeze({id:'T-CCAC',version:'2.0.0',rol:'OPTIMIZACION',autoridad_matematica:false,recursos:'CONCESION_EXTERNA',estado_enlace:'PENDIENTE'});
