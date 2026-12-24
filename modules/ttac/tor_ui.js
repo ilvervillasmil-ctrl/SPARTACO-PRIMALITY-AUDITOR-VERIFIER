@@ -24,7 +24,7 @@
 
   /* ----- primos base (para generadores del toroide y clasificación hasta BIG.NUMMAX) ----- */
   var BASE = null;
-  var FRZ = null;   /* estado congelado del recorrido por etapas (T-CAS-1): { key, next, acc } */
+  var FRZ = null, RESC = {}, GKEEP = {}, scanActive = false, scanProps = null;   /* T605: resultados regionales válidos por dependencias (L|B|p|j|G) */   /* estado congelado del recorrido por etapas (T-CAS-1): { key, next, acc } */
   var BASEN = 0;
   function basePrimes(minN) {   /* EXTIENDE la lista conservada: los primos ya hallados no se recalculan; el tramo (BASEN, N] se criba con ellos */
     var need = Math.max(2, minN || 0); if (BASE && BASEN >= need) return BASE;
@@ -100,77 +100,230 @@
     /* d = { L, B, G, p, j, K, kind:'sieve'|'rows' } — recorrido exacto del dominio; devuelve fracciones por celda */
     var t0 = Date.now(), B = d.B, G = d.G, N = G * G * G, p = d.p, K = d.K, i, k, x, y, z;
     function isq(n) { if (n < 2n) return n; var r = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (r + n / r) >> 1n) < r) r = t; return r; }
-    if (d.kind === 'box') {   /* v1.2.9 · refinamiento de la región visible: clasificación individual de cada entero de la caja, por filas contiguas (tamiz segmentado exacto LIB.ventana) */
-      var Lq = BigInt(d.L), Bq = BigInt(d.Bs), X0 = BigInt(d.x0), Y0 = BigInt(d.y0), Z0 = BigInt(d.z0), nx = d.nx, ny = d.ny, nz = d.nz, fl = new Uint8Array(nx * ny * nz), pq = BigInt(p), pq2 = pq * pq,
-        prq = LIB.primerosN(d.j), nmq = prq.length, hiq = Lq + X0 + BigInt(nx - 1) + Bq * (Y0 + BigInt(ny - 1)) + Bq * Bq * (Z0 + BigInt(nz - 1)), sq = Number(isq(hiq)), nd = !self.TTAC_CAS || !self.TTAC_CAS.admiteNumber(hiq) || !self.TTAC_CAS.baseCabe(sq, d.memBytes), o = 0, yy, zz, lo, c, m, rp, rs, f, a, co, n0, l2;
-      for (zz = 0; zz < nz; zz++) for (yy = 0; yy < ny; yy++) {
-        lo = Lq + X0 + Bq * (Y0 + BigInt(yy)) + Bq * Bq * (Z0 + BigInt(zz)); c = nd ? null : LIB.ventana(lo, nx); m = LIB.marcaMenores(lo, nx, pq); rp = Number(lo % pq); rs = prq.map(function (q) { return Number(lo % BigInt(q)); });
-        n0 = lo >= pq2 ? 0 : (pq2 - lo > BigInt(nx) ? nx : Number(pq2 - lo)); l2 = lo >= 2n ? 0 : Number(2n - lo);
-        for (i = 0; i < nx; i++, o++) {   /* bits: 1 primo · 2 compuesto · 4 múltiplo de p · 8 familia T-PART · 16 coprimo con P_j · 32 primalidad no disponible · 64 n < 2 */
-          f = 0; if (i < l2) f |= 64; else if (!c) f |= 32; else f |= c[i] ? 2 : 1;
-          if (rp === 0) { f |= 4; if (!m[i] && i >= n0) f |= 8; }
-          co = 1; for (a = 0; a < nmq; a++) { if (rs[a] === 0) co = 0; if (++rs[a] === prq[a]) rs[a] = 0; } if (co) f |= 16;
-          if (++rp === p) rp = 0; fl[o] = f;
-        }
+    /* T605 · proveedores exactos del motor original ttac_motor.js (self.TTAC) */
+    var TM = self.TTAC, RC = TM.raci;
+    function primerosM(j) { return TM.primerosN(Number(j)).map(BigInt); }   /* T605 corrección: los j primeros primos los entrega el motor original (T.primerosN), sin recorrido local por división de prueba */
+    if (d.kind === 'ids') {   /* identidades visibles (T-RNAVE: n = L + x + B·y + B²·z, fijada en el hilo principal por inversión exacta del píxel; T-TAC-22.6).
+         Solo la propiedad pedida a esta ruta: primalidad individual. n primo ⇔ ningún primo q ≤ ⌊√n⌋ lo divide (T-NNM). La base la entrega el motor
+         (RC.primosHasta: base conservada y extendida sin reinicio, T-RACI / OM337 L-MARK) y se conserva en este Worker entre lotes (T-TAC-22.7).
+         Admisión física (T-CAS, core): la base solo se extiende hasta la cota que core admite en la memoria concedida (baseCabe); un n cuya raíz excede
+         esa cota queda «no disponible» (32): nunca compuesto, nunca cero. Ruta con Number solo si el dominio está admitido por T-CAS-6 (exacta); si no, BigInt.
+         Suspensión: presupuesto temporal d.tMax; se devuelve el cursor «hechos» y el hilo principal reanuda desde él sin repetir lo resuelto. */
+      var nsI = d.ns, mI = nsI.length, fI = new Uint8Array(mI), tI = Date.now(), tMaxI = d.tMax ? Number(d.tMax) : Infinity, CASw = self.TTAC_CAS, iI, maxI = 0n, numI = !!d.num;
+      for (iI = 0; iI < mI; iI++) { var bI = BigInt(nsI[iI]); if (bI > maxI) maxI = bI; }
+      var rNec = maxI >= 4n ? isq(maxI) : 1n, IB = self.__IDVB || (self.__IDVB = { lim: 0n, q: new Float64Array(0), qb: null, mem: -1, adm: {} }), rAdm = rNec;
+      if (IB.mem !== d.memBytes) { IB.mem = d.memBytes; IB.adm = {}; }
+      if (CASw && CASw.baseCabe && rNec > IB.lim && !CASw.baseCabe(rNec, d.memBytes)) {   /* mayor cota que core admite (búsqueda sobre baseCabe; conservada por memoria concedida) */
+        var kA = String(rNec); if (IB.adm[kA] !== undefined) rAdm = BigInt(IB.adm[kA]); else { var aLo = IB.lim > 1n ? IB.lim : 1n, aHi = rNec; while (aHi - aLo > 1n) { var aMd = (aLo + aHi) / 2n; if (CASw.baseCabe(aMd, d.memBytes)) aLo = aMd; else aHi = aMd; } rAdm = aLo; IB.adm[kA] = String(aLo); } }
+      if (rAdm > IB.lim) { var bl = RC.primosHasta(rAdm), qn = new Float64Array(bl.length), ib; for (ib = 0; ib < bl.length; ib++) qn[ib] = Number(bl[ib]); IB.q = qn; IB.qb = null; IB.lim = rAdm; }
+      var QN = IB.q, nQ = QN.length, limN = Number(IB.lim);
+      if (!numI && !IB.qb) IB.qb = Array.from(QN, function (v) { return BigInt(v); });
+      for (iI = 0; iI < mI; iI++) {
+        if ((iI & 63) === 0 && iI > 0 && Date.now() - tI > tMaxI) break;
+        var fv = 0;
+        if (numI) { var xI = Number(nsI[iI]);
+          if (xI < 2) fv = 64;
+          else { var rI = Math.floor(Math.sqrt(xI)); while (rI * rI > xI) rI--; while ((rI + 1) * (rI + 1) <= xI) rI++;
+            if (rI > limN) fv = 32; else { fv = 1; for (var tq = 0; tq < nQ; tq++) { var qv = QN[tq]; if (qv > rI) break; if (xI % qv === 0) { fv = 2; break; } } } } }
+        else { var nB = BigInt(nsI[iI]);
+          if (nB < 2n) fv = 64;
+          else { var rB = isq(nB); if (rB > IB.lim) fv = 32; else { fv = 1; var QB = IB.qb; for (var tb = 0; tb < QB.length; tb++) { var qb = QB[tb]; if (qb > rB) break; if (nB % qb === 0n) { fv = 2; break; } } } } }
+        fI[iI] = fv;
       }
-      return { flags: fl, prND: nd, sb: sq, ms: Date.now() - t0 };
+      return { flags: fI, hechos: iI, adm: String(IB.lim), ms: Date.now() - tI };
+    }
+    if (d.kind === 'box') {   /* refinamiento individual: cada entero de la caja visible se clasifica por identidad y módulo, SOLO en las propiedades pedidas (d.props).
+         La primalidad individual de estos enteros no se calcula aquí: la resuelve la ruta de identidades ('ids'), conservada por identidad (T-TAC-22.7; un solo mecanismo). */
+      var Lq = BigInt(d.L), Bq = BigInt(d.Bs), X0 = BigInt(d.x0), Y0 = BigInt(d.y0), Z0 = BigInt(d.z0), nx = d.nx, ny = d.ny, nz = d.nz, fl = new Uint8Array(nx * ny * nz),
+        pq = BigInt(d.ps !== undefined ? d.ps : d.p), pedB = d.props || [], qMb = pedB.indexOf('mult') >= 0, qFb = pedB.indexOf('fam') >= 0, qCb = pedB.indexOf('cop') >= 0,
+        pj = qCb ? primerosM(d.j) : [], menoresP = qFb && pq > 2n ? RC.primosHasta(pq - 1n).map(BigInt) : [], yy, zz, xx, o = 0, n;   /* dependencias preparadas solo para las propiedades pedidas */
+      for (zz = 0; zz < nz; zz++) for (yy = 0; yy < ny; yy++) for (xx = 0; xx < nx; xx++, o++) {   /* bits: 4 múltiplo de p · 8 familia T-PART · 16 coprimo con P_j · 64 n < 2 */
+        n = Lq + X0 + BigInt(xx) + Bq * (Y0 + BigInt(yy)) + Bq * Bq * (Z0 + BigInt(zz));
+        var f = n < 2n ? 64 : 0;
+        if ((qMb || qFb) && n % pq === 0n) { if (qMb) f |= 4;
+          if (qFb && n >= pq * pq) { var kf = n / pq, adm = true; for (var zp = 0; zp < menoresP.length; zp++) if (kf % menoresP[zp] === 0n) { adm = false; break; } if (adm) f |= 8; } }
+        if (qCb) { var co = 1; if (n === 0n) co = pj.length === 0 ? 1 : 0; else for (var zc = 0; zc < pj.length; zc++) if (n % pj[zc] === 0n) { co = 0; break; } if (co) f |= 16; }
+        fl[o] = f;
+      }
+      return { flags: fl, props: pedB.slice(), sb: null, ms: Date.now() - t0 };
     }
     function part(i, B, G) { var q = i * B; if (q <= 9007199254740991) { var r = q % G; return (q - r) / G; } return Number(BigInt(i) * BigInt(B) / BigInt(G)); }   /* a_i = ⌊iB/G⌋ exacta: aritmética entera; BigInt cuando iB excede 2^53−1 */
-    function cellOf(x, B, G) { var i = Math.floor(((x + 1) * G - 1) / B); if (i < 0) i = 0; if (i > G - 1) i = G - 1; while (part(i, B, G) > x) i--; while (part(i + 1, B, G) <= x) i++; return i; }
+    function cellOf(x, B, G) {   /* i(x) = ⌊((x+1)G − 1)/B⌋ en BigInt: sin producto ni cociente en Number */
+      var xb = BigInt(x), Bb = BigInt(B), Gb = BigInt(G), i = Number(((xb + 1n) * Gb - 1n) / Bb);
+      if (i < 0) i = 0; if (i > G - 1) i = G - 1;
+      while (i > 0 && BigInt(i) * Bb / Gb > xb) i--;
+      while (i < G - 1 && BigInt(i + 1) * Bb / Gb <= xb) i++;
+      return i;
+    }
     var Bsafe = d.B !== null && d.B !== undefined, BBg = BigInt(d.Bs !== undefined ? d.Bs : d.B), GBg = BigInt(G), dimB = [], dmaxB = 0n, Kt, Kc, AC, mk;
     function pB(i) { return BigInt(i) * BBg / GBg; }                                  /* a_i = ⌊iB/G⌋ exacta para cualquier B */
     for (i = 0; i < G; i++) { var dd = pB(i + 1) - pB(i); dimB.push(dd); if (dd > dmaxB) dmaxB = dd; }   /* dimensiones exactas por eje: K_{ijk} = d_i·d_j·d_k */
     Kt = d.K !== undefined ? BigInt(d.K) : BBg * BBg * BBg; Kc = dmaxB * dmaxB * dmaxB; if (Kt < Kc) Kc = Kt;   /* cota demostrada del recuento por celda → tipo entero suficiente (T-CCAC) */
     AC = self.TTAC_CAS.acumulador(Kc).tipo; mk = function (n) { return AC === 'f64' ? new Float64Array(n) : AC === 'u64' ? new BigUint64Array(n) : Array.from({ length: n }, function () { return 0n; }); };
-    var fMult = mk(N), fFam = mk(N), fPr = mk(N), fCo = mk(N), cx = Bsafe ? new Uint16Array(B) : null;   /* recuentos enteros exactos */
-    if (cx) for (i = 0; i < B; i++) cx[i] = cellOf(i, B, G);
+    var fMult = mk(N), fFam = mk(N), fPr = mk(N), fCo = mk(N), cx = null;   /* T605: la tabla cx[B] no se usa: cada celda regional se evalúa por sus fronteras exactas */
+    
     function fin(extra) { var o = { nMult: fMult, nFam: fFam, nPr: fPr, nCo: fCo, dimS: dimB.map(String), ms: Date.now() - t0 }, e; for (e in extra) o[e] = extra[e]; return o; }   /* conteos exactos; las fracciones se forman solo en la frontera gráfica */
-    if (d.kind === 'win') {   /* T-CCAC-05: R_{k+1} = R_k ⊕ C_k ; estado congelado = acumuladores enteros + posición s0 ; B, L, K en BigInt (sin cota de Number) ; la celda de cada tramo se obtiene de la partición exacta */
-      var Lb = BigInt(d.L), Kb = BigInt(d.K), Wn = d.wn > 0 ? d.wn : 0, tS = Date.now(), pr2 = LIB.primerosN(d.j), nm2 = pr2.length, sb = Number((function (n) { if (n < 2n) return n; var x = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (x + n / x) >> 1n) < x) x = t; return x; })(Lb + Kb)), prND = !!d.prND, s0 = d.s0 ? BigInt(d.s0) : 0n, w, lo, c, m, X, Y, Z, cX, cY, cZ, run, rp2, rs2, i2, j2, a3, co2, cell2, pb = BigInt(p), ps2 = pb * pb, sus = null, xsN = null, bb, bq;
-      if (Bsafe) { xsN = []; for (i = 0; i <= G; i++) xsN.push(part(i, B, G)); }
-      var cellN = function (v) { var l = 0, h = G - 1, md; while (l < h) { md = (l + h + 1) >> 1; if (xsN[md] <= v) l = md; else h = md - 1; } return l; };
-      var cellB = function (t) { var i3 = Number(((t + 1n) * GBg - 1n) / BBg); if (i3 < 0) i3 = 0; if (i3 > G - 1) i3 = G - 1; while (i3 > 0 && pB(i3) > t) i3--; while (i3 < G - 1 && pB(i3 + 1) <= t) i3++; return i3; };
-      if (d.accMult) { fMult = d.accMult; fFam = d.accFam; fPr = d.accPr; fCo = d.accCo; }   /* estado congelado de la etapa anterior */
-      if (!(Wn >= 1)) throw new Error('T-CAS: capacidad activa nula (la etapa no puede ejecutarse con los recursos concedidos)');
-      var pasoW, vent = [], finW;   /* T-CCAC-04: s_{k+1} = s_k + w_k, w_k = w de WIN-9 (contrato segmentos, perezoso) */
-      while (s0 < Kb) {
-        pasoW = self.TTAC_CCAC.segmentos(s0, Kb, function () { return BigInt(Wn); }).next(); finW = pasoW.value[1];
-        w = Number(finW - s0);
-        try { lo = Lb + s0; c = prND ? null : LIB.ventana(lo, w, d.baseNivel ? w : 0); m = LIB.marcaMenores(lo, w, pb, d.baseNivel ? w : 0); }
-        catch (er) { if (er instanceof RangeError && w > 1) { Wn = Math.ceil(w / 2); continue; } throw er; }   /* recurso físico agotado: la etapa se reduce, el dominio no */
-        if (Bsafe) { bq = BigInt(B); X = Number(s0 % bq); Y = Number((s0 / bq) % bq); Z = Number(s0 / (bq * bq)); cX = cellN(X); cY = cellN(Y); cZ = cellN(Z); } else { X = s0 % BBg; Y = (s0 / BBg) % BBg; Z = s0 / (BBg * BBg); }
-        rp2 = Number(lo % pb); rs2 = pr2.map(function (q) { return Number(lo % BigInt(q)); }); i2 = 0;
-        var xx2 = X, yy2 = Y, zz2 = Z;
-        while (Bsafe && i2 < w) {   /* celda por la tabla cx (misma partición a_i = ⌊iB/G⌋), como v1.2.9 */
-          cell2 = cx[xx2] + G * (cx[yy2] + G * cx[zz2]);
-          if (rp2 === 0) { fMult[cell2]++; if (!m[i2] && lo + BigInt(i2) >= ps2) fFam[cell2]++; }
-          if (c && !c[i2]) fPr[cell2]++;
-          co2 = 1; for (a3 = 0; a3 < nm2; a3++) { if (rs2[a3] === 0) co2 = 0; if (++rs2[a3] === pr2[a3]) rs2[a3] = 0; }
-          if (co2) fCo[cell2]++;
-          if (++rp2 === p) rp2 = 0; i2++; if (++xx2 === B) { xx2 = 0; if (++yy2 === B) { yy2 = 0; zz2++; } }
-        }
-        while (i2 < w) {
-          if (Bsafe) { cX = cellN(X); cY = cellN(Y); cZ = cellN(Z); run = Math.min(w - i2, xsN[cX + 1] - X); }
-          else { cX = cellB(X); cY = cellB(Y); cZ = cellB(Z); bb = pB(cX + 1) - X; run = bb < BigInt(w - i2) ? Number(bb) : w - i2; }
-          cell2 = cX + G * (cY + G * cZ);
-          for (j2 = 0; j2 < run; j2++, i2++) {
-            if (rp2 === 0) { fMult[cell2]++; if (!m[i2] && lo + BigInt(i2) >= ps2) fFam[cell2]++; }
-            if (c && !c[i2]) fPr[cell2]++;
-            co2 = 1; for (a3 = 0; a3 < nm2; a3++) { if (rs2[a3] === 0) co2 = 0; if (++rs2[a3] === pr2[a3]) rs2[a3] = 0; }
-            if (co2) fCo[cell2]++;
-            if (++rp2 === p) rp2 = 0;
-          }
-          if (Bsafe) { X += run; if (X === B) { X = 0; if (++Y === B) { Y = 0; Z++; } } } else { X += BigInt(run); if (X === BBg) { X = 0n; if (++Y === BBg) { Y = 0n; Z++; } } }
-        }
-        vent.push([String(s0), String(finW)]); s0 = finW;   /* ventana consolidada; el tiempo se reporta (ms), no recorta */
+    if (d.kind === 'win') {   /* T605 · ocupación regional por celda con el motor original: T.raci.family (T-PART + T-REIM, núcleo T.raci.reim), T.multiplos, T.raci.reim, T-CCA.
+         Descripción estructural: la celda es la caja [x0,x1)×[y0,y1)×[z0,z1) de n = L + x + B·y + B²·z.
+         Si [x0,x1) = [0,B), las filas consecutivas son contiguas: cada tramo de y de una rebanada z es un intervalo.
+         Si además [y0,y1) = [0,B), las rebanadas z consecutivas son contiguas: la celda es un solo intervalo.
+         En otro caso la región no es contigua: se conserva como lista de intervalos de fila disjuntos (sin materializar enteros), y la ocupación es la suma sobre ellos.
+         Estado de ejecución: acumuladores enteros exactos (BigInt) por celda + índice de la siguiente celda (s0). Etapa = una celda regional. */
+      var Lb = BigInt(d.L), Bb = BigInt(d.Bs !== undefined ? d.Bs : d.B), pb = BigInt(d.ps !== undefined ? d.ps : d.p), tS = Date.now();
+      var GBg2 = BigInt(G), N2 = N, k0 = d.s0 ? Number(d.s0) : 0, ventanas = 0n, kk, ix2, iy2, iz2;
+      var mkB = function () { return Array.from({ length: N2 }, function () { return 0n; }); };
+      var pedidas = d.props || (d.prop ? [d.prop] : ['mult', 'fam', 'cop', 'prim']);   /* propiedades solicitadas, antes de preparar sus dependencias */
+      function pide(q) { return pedidas.indexOf(q) >= 0 || pedidas.indexOf('todas') >= 0; }
+      var quiereMult = pide('mult'), quiereFam = pide('fam'), quiereCop = pide('cop'), quierePrim = pide('prim');
+      fMult = d.accMult ? d.accMult : mkB();
+      fFam = d.accFam ? d.accFam : mkB();
+      fPr = d.accPr ? d.accPr : mkB();
+      fCo = d.accCo ? d.accCo : mkB();
+      if (d.vent0) ventanas = BigInt(d.vent0);
+      var sProp = d.s0Prop || {};
+      function inicioProp(nombre, pedido) {
+        if (!pedido) return N2;
+        if (sProp[nombre] !== undefined && sProp[nombre] !== null) return Number(sProp[nombre]);
+        if (d.s0 && (!d.props || d.props.indexOf(nombre) >= 0) && !d.s0Prop) return Number(d.s0);
+        return 0;
       }
-      if (sus !== null) return { done: false, next: String(sus), accMult: fMult, accFam: fFam, accPr: fPr, accCo: fCo, prND: prND, sb: sb, wn: Wn, ms: Date.now() - tS };
-      return fin({ spf: null, prND: prND, sb: sb, done: true, wn: Wn, ventanas: vent.length, baseNivel: !!d.baseNivel });
+      var desde = { mult: inicioProp('mult', quiereMult), fam: inicioProp('fam', quiereFam), cop: inicioProp('cop', quiereCop), prim: inicioProp('prim', quierePrim) };
+      var lo2 = function (t) { return BigInt(t) * Bb / GBg2; };
+      var baseJ = quiereCop ? primerosM(d.j) : [];
+      var pPrimo = false;
+      if (quiereFam) pPrimo = (function (n) { if (n < 2n) return false; if (n === 2n || n === 3n) return true; if (n % 2n === 0n) return false; var r = isq(n), ps = r >= 2n ? RC.primosHasta(r) : [], iq, qq; for (iq = 0; iq < ps.length; iq++) { qq = BigInt(ps[iq]); if (qq * qq > n) break; if (n % qq === 0n) return false; } return true; })(pb);   /* T605 corrección: p primo ⇔ ningún primo q ≤ √p divide p; solo si se pide la familia */
+      var famPrim = [];
+      var tMax = (d.tMax !== undefined && d.tMax !== null && isFinite(d.tMax)) ? Number(d.tMax) : null;
+      var piezas = function (x0, x1, y0, y1, z0, z1) {
+        var out = [];
+        if (x1 <= x0 || y1 <= y0 || z1 <= z0) return out;
+        if (x0 === 0n && x1 === Bb) {
+          if (y0 === 0n && y1 === Bb) { out.push([Lb + Bb * Bb * z0, Lb + Bb * Bb * z1]); return out; }
+          for (var z = z0; z < z1; z++) out.push([Lb + Bb * y0 + Bb * Bb * z, Lb + Bb * y1 + Bb * Bb * z]);
+          return out;
+        }
+        for (var z2 = z0; z2 < z1; z2++) for (var y2 = y0; y2 < y1; y2++) { var l = Lb + Bb * y2 + Bb * Bb * z2; out.push([l + x0, l + x1]); }
+        return out;
+      };
+      var multPieza = function (lo, hi) { if (hi <= lo) return 0n; return TM.multiplos(pb, lo, hi - 1n); };
+      var famPieza = function (lo, hi, q) { var L = lo < 2n ? 2n : lo; if (hi <= L) return 0n; var fr = RC.family(L, hi, q); if (fr.error) throw new Error('T-RACI family: ' + fr.error); return fr.valor; };
+      var copPieza = function (lo, hi) {   /* coprimos con P_j en [lo, hi): H = T.raci.reim; el 0 es coprimo solo con el producto vacío */
+        if (hi <= lo) return 0n; var c = 0n, a0 = lo;
+        if (a0 <= 0n) { if (hi > 0n && baseJ.length === 0) c += 1n; a0 = 1n; }
+        if (hi - 1n < a0) return c;
+        var rr = RC.reim(a0, hi - 1n, baseJ); if (rr.error) throw new Error('T-REIM: ' + rr.error); return c + rr.valor;
+      };
+      /* Primalidad regional: descubrimiento por criba (OM337_TICA, T-CRIBA «completitud de la criba» y L-MARK «consistencia del marcador»); recuento por celda = T-CCA.
+         La criba segmentada ya existente del laboratorio (LIB.ventana: tamiz exacto, primos base ≤ √(lo+w)) recorre el dominio por ventanas admitidas por T-CAS (LIB.WIN);
+         cada primo se asigna a su celda con i(x) = ⌊((x+1)G − 1)/B⌋ en BigInt. Sin cota fija de dominio: la admisión es la ventana de T-CAS y el tiempo concedido (tMax).
+         La suspensión conserva el cursor lineal primS (marcador L-MARK); ninguna celda se declara lista hasta terminar. Sin ventana T-CAS, T-CCA por celda (famPrim). */
+      var primS = d.primS ? BigInt(d.primS) : 0n, primCribaLista = false;
+      var Kdom = Bb * Bb * Bb;
+      var cribaPrim = quierePrim && desde.prim < N2 && typeof LIB !== 'undefined' && LIB && typeof LIB.ventana === 'function' && LIB.WIN >= 1;
+      if (cribaPrim) {
+        var celdaEje = function (xv) {
+          var ii = Number(((xv + 1n) * GBg2 - 1n) / Bb);
+          if (ii < 0) ii = 0; if (ii > G - 1) ii = G - 1;
+          while (ii > 0 && BigInt(ii) * Bb / GBg2 > xv) ii--;
+          while (ii < G - 1 && BigInt(ii + 1) * Bb / GBg2 <= xv) ii++;
+          return ii;
+        };
+        var WINp = LIB.WIN, sP = primS;
+        while (sP < Kdom) {
+          var wP = Number(Kdom - sP < BigInt(WINp) ? Kdom - sP : BigInt(WINp));
+          var loP = Lb + sP, cP = LIB.ventana(loP, wP), iP, idxP, xP, yP, zP;
+          for (iP = 0; iP < wP; iP++) if (!cP[iP]) {
+            idxP = sP + BigInt(iP);
+            xP = idxP % Bb; yP = (idxP / Bb) % Bb; zP = idxP / (Bb * Bb);
+            fPr[celdaEje(xP) + G * (celdaEje(yP) + G * celdaEje(zP))] += 1n;
+          }
+          sP += BigInt(wP);
+          ventanas++;
+          if (tMax !== null && sP < Kdom && Date.now() - tS >= tMax) {
+            return { done: false, next: String(desde.prim), primS: String(sP), nextProp: { mult: sProp.mult !== undefined ? String(sProp.mult) : '0', fam: sProp.fam !== undefined ? String(sProp.fam) : '0', cop: sProp.cop !== undefined ? String(sProp.cop) : '0', prim: String(desde.prim) }, accMult: d.accMult || null, accFam: d.accFam || null, accPr: fPr, accCo: d.accCo || null, props: pedidas, vent0: String(ventanas), prND: false, sb: null, ms: Date.now() - tS };
+          }
+        }
+        desde.prim = N2;
+        quierePrim = false;
+        primCribaLista = true;
+      }
+      if (quierePrim) { var Umax2 = Lb + Bb * Bb * Bb - 1n, rU = isq(Umax2); famPrim = rU >= 2n ? RC.primosHasta(rU).map(BigInt).filter(function (q) { return q * q <= Umax2; }) : []; }   /* la base de T-CCA solo se genera si la primalidad regional sigue pendiente (no con la ruta de criba) */
+      var kIni = N2;
+      ['mult','fam','cop','prim'].forEach(function (nm) { if (desde[nm] < kIni) kIni = desde[nm]; });
+      if (kIni > N2) kIni = 0;
+      for (kk = kIni; kk < N2; kk++) {
+        ix2 = kk % G; iy2 = Math.floor(kk / G) % G; iz2 = Math.floor(kk / (G * G));
+        var x0r = lo2(ix2), x1r = lo2(ix2 + 1), y0r = lo2(iy2), y1r = lo2(iy2 + 1), z0r = lo2(iz2), z1r = lo2(iz2 + 1);
+        var hazMult = quiereMult && kk >= desde.mult, hazFam = quiereFam && kk >= desde.fam, hazCop = quiereCop && kk >= desde.cop, hazPrim = quierePrim && kk >= desde.prim;
+        if (!hazMult && !hazFam && !hazCop && !hazPrim) continue;
+        var divideB = pb > 1n && (Bb % pb) === 0n;
+        var multDirecta = divideB && hazMult, cmDirecta = 0n;
+        if (hazMult && !multDirecta && pb > 1n && !(x1r <= x0r || y1r <= y0r || z1r <= z0r) && pb * pb < (y1r - y0r) * (z1r - z0r)) {
+          /* T-TAC-22.5 (periodicidad modular conjunta): la condición p | n en una fila depende solo de (y mód p, z mód p); las filas con el mismo par de residuos
+             tienen la misma configuración y el mismo recuento sobre [x0, x1) (conteo por congruencia, como T.multiplos). Recuento de la caja = Σ N_y(r_y)·N_z(r_z)·N_x(r).
+             Se selecciona solo si es la reducción aplicable más corta (E08): p² pares de residuos < (y1 − y0)(z1 − z0) filas; si no, filas con T.multiplos. Sin cota fija de p. */
+          var modp = pb, cntRes = function (lo, hi, r) {
+            if (hi <= lo) return 0n;
+            var first = lo + ((r - lo) % modp + modp) % modp;
+            if (first >= hi) return 0n;
+            return (hi - 1n - first) / modp + 1n;
+          };
+          var target = ((-Lb) % modp + modp) % modp;
+          var Bm = ((Bb % modp) + modp) % modp, B2m = (Bm * Bm) % modp;
+          var cmBox = 0n, ry, rz, need;
+          for (ry = 0n; ry < modp; ry++) for (rz = 0n; rz < modp; rz++) {
+            need = ((target - Bm * ry - B2m * rz) % modp + modp) % modp;
+            cmBox += cntRes(y0r, y1r, ry) * cntRes(z0r, z1r, rz) * cntRes(x0r, x1r, need);
+          }
+          cmDirecta = cmBox;
+          multDirecta = true;
+        }
+        if (divideB && multDirecta) {
+          if (!(x1r <= x0r || y1r <= y0r || z1r <= z0r)) cmDirecta = TM.multiplos(pb, Lb + x0r, Lb + x1r - 1n) * (y1r - y0r) * (z1r - z0r);
+        }
+        var copDirecta = hazCop && baseJ.length > 0 && baseJ.every(function (q) { return Bb % q === 0n; });
+        var ccDirecta = 0n;
+        if (copDirecta && !(x1r <= x0r || y1r <= y0r || z1r <= z0r)) ccDirecta = copPieza(Lb + x0r, Lb + x1r) * (y1r - y0r) * (z1r - z0r);
+        var necesitaPiezas = hazFam || hazPrim || (hazMult && !multDirecta) || (hazCop && !copDirecta);
+        var pz = necesitaPiezas ? piezas(x0r, x1r, y0r, y1r, z0r, z1r) : [];
+        var multUna = multDirecta;
+        var cm = 0n, cf = 0n, cc2 = 0n, cp = 0n, card = 0n, bajos = 0n, ip, jp;
+        for (ip = 0; ip < pz.length; ip++) {
+          var lo = pz[ip][0], hi = pz[ip][1], rep = pz[ip][2] === undefined ? 1n : pz[ip][2];
+          card += (hi - lo) * rep;
+          for (var vb = lo; vb < 2n && vb < hi; vb++) bajos += rep;
+          if (hazMult && !multUna) cm += multPieza(lo, hi) * rep;
+          if (hazFam && pPrimo) cf += famPieza(lo, hi, pb) * rep;
+          if (hazCop && !copDirecta) cc2 += copPieza(lo, hi) * rep;
+        }
+        if (multDirecta) cm = cmDirecta;
+        if (copDirecta) cc2 = ccDirecta;
+        var comp = 0n;
+        if (hazPrim && pz.length) { var mx = 0n;
+          for (ip = 0; ip < pz.length; ip++) if (pz[ip][1] - 1n > mx) mx = pz[ip][1] - 1n;
+          for (jp = 0; jp < famPrim.length; jp++) { var q = famPrim[jp]; if (q * q > mx) break; for (ip = 0; ip < pz.length; ip++) { var rep2 = pz[ip][2] === undefined ? 1n : pz[ip][2]; comp += famPieza(pz[ip][0], pz[ip][1], q) * rep2; } } }
+        cp = card - bajos - comp;   /* T-CCA regional: |D_primos| = |D| − |D ∩ {0,1}| − Σ_q |F_q ∩ D| */
+        if (hazMult) fMult[kk] = cm;
+        if (hazFam) fFam[kk] = cf;
+        if (hazCop) fCo[kk] = cc2;
+        if (hazPrim) fPr[kk] = cp;
+        ventanas++;
+        if (tMax !== null && kk + 1 < N2 && Date.now() - tS >= tMax) {   /* presupuesto temporal concedido agotado: suspensión efectiva con estado conservado */
+          var nextProp = {
+            mult: quiereMult ? String(Math.max(desde.mult, kk + 1)) : (sProp.mult !== undefined ? String(sProp.mult) : '0'),
+            fam: quiereFam ? String(Math.max(desde.fam, kk + 1)) : (sProp.fam !== undefined ? String(sProp.fam) : '0'),
+            cop: quiereCop ? String(Math.max(desde.cop, kk + 1)) : (sProp.cop !== undefined ? String(sProp.cop) : '0'),
+            prim: quierePrim ? String(Math.max(desde.prim, kk + 1)) : (sProp.prim !== undefined ? String(sProp.prim) : '0')
+          };
+          return { done: false, next: String(kk + 1), nextProp: nextProp, accMult: (quiereMult || d.accMult) ? fMult : null, accFam: (quiereFam || d.accFam) ? fFam : null, accPr: (quierePrim || d.accPr) ? fPr : null, accCo: (quiereCop || d.accCo) ? fCo : null, props: pedidas, vent0: String(ventanas), prND: false, sb: null, ms: Date.now() - tS };
+        }
+      }
+      return fin({ spf: null, prND: false, sb: null, done: true, ventanas: ventanas, baseNivel: false, props: pedidas, nextProp: { mult: quiereMult ? String(N2) : (sProp.mult !== undefined ? String(sProp.mult) : '0'), fam: quiereFam ? String(N2) : (sProp.fam !== undefined ? String(sProp.fam) : '0'), cop: quiereCop ? String(N2) : (sProp.cop !== undefined ? String(sProp.cop) : '0'), prim: (quierePrim || primCribaLista) ? String(N2) : (sProp.prim !== undefined ? String(sProp.prim) : '0') }, nMult: (quiereMult || d.accMult) ? fMult : null, nFam: (quiereFam || d.accFam) ? fFam : null, nPr: (quierePrim || primCribaLista || d.accPr) ? fPr : null, nCo: (quiereCop || d.accCo) ? fCo : null });
     }
     if (d.kind === 'rows') {
       if (AC !== 'f64') throw new Error('rows: acumulador no Float64');
       var xs = new Array(G + 1); for (i = 0; i <= G; i++) xs[i] = part(i, B, G);
-      for (z = 0; z < B; z++) { var cz = cx[z]; for (y = 0; y < B; y++) { var cy = cx[y], row = (d.Bp * (y % p) + d.B2p * (z % p) + d.Lp) % p, t = (p - row) % p;
+      for (z = 0; z < B; z++) { var cz = cellOf(z, B, G); for (y = 0; y < B; y++) { var cy = cellOf(y, B, G), row = (d.Bp * (y % p) + d.B2p * (z % p) + d.Lp) % p, t = (p - row) % p;
         for (i = 0; i < G; i++) { var c0 = xs[i], c1 = xs[i + 1]; fMult[i + G * (cy + G * cz)] += Math.floor((c1 - 1 - t) / p) - Math.floor((c0 - 1 - t) / p); } } }
       return fin({ spf: null });
     }
@@ -179,7 +332,7 @@
     for (a = 0; a < bp.length; a++) { q = bp[a]; if (q * q > Ln + K - 1) break; st0 = Math.max(q * q, Math.ceil(Ln / q) * q); for (s = st0; s < Ln + K; s += q) if (!spf[s - Ln]) spf[s - Ln] = q; }
     var pr = bp.slice(0, d.j), nm = pr.length, rs = pr.map(function (q) { return Ln % q; }), rp = Ln % p, xx = 0, yy = 0, zz = 0, cell, n, co, a2;
     for (i = 0; i < K; i++) {
-      n = Ln + i; cell = cx[xx] + G * (cx[yy] + G * cx[zz]);
+      n = Ln + i; cell = cellOf(xx, B, G) + G * (cellOf(yy, B, G) + G * cellOf(zz, B, G));
       if (rp === 0) fMult[cell]++;
       if (spf[i] === 0 && n >= 2) fPr[cell]++;
       if (spf[i] === p && n >= p * p) fFam[cell]++;
@@ -196,7 +349,7 @@
     if (worker || workerFail) return worker;
     try {
       var leerTT = function (n) { var x = new XMLHttpRequest(); x.open('GET', n, false); x.send(null); if (x.status !== 200 && x.status !== 0) throw new Error('No se pudo cargar ' + n + ' (HTTP ' + x.status + ')'); return x.responseText; };   /* mismos archivos del repo que carga la página (modules/ttac) */
-      var src = 'self.TTAC_BASE = ' + JSON.stringify(new URL('.', location.href).href) + ';\n' + leerTT('modules/ttac/ttac_motor.js') + '\n' + leerTT('modules/ttac/ttac_ccac.js') + '\n' + leerTT('modules/ttac/ttca_cas.js') + '\nvar BIG = ' + JSON.stringify(BIG) + ';\nvar LIB = (' + expLib.toString() + ')(self.TTAC, BIG);\nvar scanJob = ' + scanJob.toString() +
+      var src = 'self.TTAC_BASE = ' + JSON.stringify(new URL('.', location.href).href) + ';\n' + leerTT('modules/ttac/ttac_motor.js') + '\n' + leerTT('modules/ttac/ttac_ccac.js') + '\n' + leerTT('modules/ttac/ttca_cas.js') + '\n' + '\nvar BIG = ' + JSON.stringify(BIG) + ';\nvar LIB = (' + expLib.toString() + ')(self.TTAC, BIG);\nvar scanJob = ' + scanJob.toString() +
         ';\nself.onmessage = function (e) { var d = e.data, r, tr = []; try { if (d.t === "exp") r = LIB.EXPS[d.i].run(d.P); else { r = scanJob(d); Object.keys(r).forEach(function (k) { if (r[k] && r[k].buffer instanceof ArrayBuffer && tr.indexOf(r[k].buffer) < 0) tr.push(r[k].buffer); }); } self.postMessage({ id: d.id, r: r }, tr); } catch (x) { self.postMessage({ id: d.id, err: String(x && x.message || x) }); } };';
       workerURL = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); worker = new Worker(workerURL);
       worker.onmessage = function (e) { var d = e.data, cb = jobs[d.id]; if (cb) { delete jobs[d.id]; cb(d); } };
@@ -217,8 +370,8 @@
     var id = ++jobId; msg.id = id; if (!refW) { setTimeout(function () { var d; try { d = { id: id, r: scanJob(msg) }; } catch (x) { d = { id: id, err: String(x.message || x) }; } cb(d); }, 10); return id; }
     refJobs[id] = cb; refW.postMessage(msg); return id;
   }
-  function cancelRef() { refJobs = {}; if (refW) { try { refW.terminate(); } catch (x) {} refW = null; } }
-  function cancelJobs() { cancelRef(); jobs = {}; if (worker) { try { worker.terminate(); } catch (x) {} worker = null; } if (workerURL) { try { URL.revokeObjectURL(workerURL); } catch (x) {} workerURL = null; } }
+  function cancelRef() { refJobs = {}; REF.pend = ''; REF.cache.forEach(function (e) { e.sup = false; }); if (refW) { try { refW.terminate(); } catch (x) {} refW = null; } }
+  function cancelJobs() { scanActive = false; scanProps = null; cancelRef(); jobs = {}; if (worker) { try { worker.terminate(); } catch (x) {} worker = null; } if (workerURL) { try { URL.revokeObjectURL(workerURL); } catch (x) {} workerURL = null; } }
 
   function recompute() {
     if (wired && $('view-tor').classList.contains('hidden')) { pendingRecalc = true; return; }   /* pestaña oculta: no se lanza ningún cálculo; se hará al volver */
@@ -238,8 +391,13 @@
        si no, G³ regiones con partición exacta ⌊iB/G⌋ (cotas BigInt) y refinamiento individual de la región visible al acercar. */
     var B = Number(M.B), CM = repMax(), G, p = Number(M.p), Lp = Number(M.L % M.p), Bp = Number(M.B % M.p), B2p = Number((M.B * M.B) % M.p), Bb = M.B;
     if (M.K <= BigInt(CM)) G = B; else { G = Math.max(1, Math.floor(Math.cbrt(CM))); while (G > 1 && G * G * G > CM) G--; while ((G + 1) * (G + 1) * (G + 1) <= CM && BigInt(G + 1) <= Bb) G++; }
+    /* La medida del coste por fotograma no cambia la partición ya usada para (L, B, p, j) mientras esa partición siga cabiendo en memoria: los resultados conservados siguen siendo de esas celdas. */
+    var gsig = [M.L, M.B, M.p, M.j, U.budgetMB, U.frameMs].join('|');
+    if (M.K > BigInt(CM) && GKEEP[gsig] && GKEEP[gsig] !== B) { var gk = GKEEP[gsig]; if (gk * gk * gk <= cellMax() && BigInt(gk) <= Bb) G = gk; }
+    if (M.K > BigInt(cellMax())) GKEEP[gsig] = G; else delete GKEEP[gsig];
     var N = G * G * G;
-    M.G = G; M.indiv = M.K <= BigInt(CM); M.cells = N; M.sieve = null; M.scan = false; M.multOK = false; REF.on = false; REF.key = ''; REF.cache = []; REF.pend = ''; clearTimeout(REF.timer);
+    M.G = G; M.indiv = M.K <= BigInt(CM); M.cells = N; M.sieve = null; M.scan = false; M.multOK = false;
+    var depKey = [M.L, M.B, M.p, M.j].join('|'); if (depKey !== M.depKey) { REF.on = false; REF.key = ''; REF.cache = []; REF.pend = ''; clearTimeout(REF.timer); } M.depKey = depKey;   /* T605: el refinamiento individual depende de (L, B, p, j); memoria, cámara o resolución no lo invalidan */
     var cx = new Float32Array(N), cy = new Float32Array(N), cz = new Float32Array(N), sz = 2 / G;
     var fMult = new Float32Array(N), fFam = new Float32Array(N), fPr = new Float32Array(N), fCo = new Float32Array(N);
     var bnd = new Uint8Array(N), layLo = new Float32Array(N), layHi = M.indiv ? layLo : new Float32Array(N), ix = new Uint16Array(N), iy = new Uint16Array(N), iz = new Uint16Array(N);
@@ -266,28 +424,64 @@
       var dmx = 0n; for (x = 0; x < G; x++) { var dxx = aHi[x] - aLo[x] + 1n; if (dxx > dmx) dmx = dxx; } var kcb = dmx * dmx * dmx < M.K ? dmx * dmx * dmx : M.K, cap = CAS ? CAS.plan(M.K, M.B, G, N, Umax, undefined, CAS.acumulador(kcb).bytes) : { wn: 0, ret: 0, etapas: null }, key = [M.L, M.K, M.B, G, p, M.j].join('|'), rs0 = FRZ && FRZ.key === key && FRZ.prND === cap.prND ? FRZ : null; M.cap = cap;
       if (cap.wn < 1) { M.scanSkip = true; M.notes.push(Lg('' + (CAS ? '' : 'T-CAS no disponible (ttac_cas.js). ') + 'Capacidad activa nula en este momento: el estado a retener (' + Math.round(cap.ret) + ' B) no deja memoria para una etapa. Es una condición física del dispositivo, no del dominio; libere recursos o reduzca G.', '' + (CAS ? '' : 'T-CAS not available (ttac_cas.js). ') + 'No active capacity at the moment: the state to retain (' + Math.round(cap.ret) + ' B) leaves no memory for a stage. This is a physical condition of the device, not of the domain; free resources or reduce G.')); }
       else {
-        job = { t: 'scan', kind: 'win', L: String(M.L), K: String(M.K), B: Bb <= 9007199254740991n ? B : null, Bs: String(M.B), G: G, p: p, j: M.j, memBytes: cap.mproc, prND: cap.prND, wn: cap.wn, baseNivel: !!cap.baseNivel, tMax: Number.isFinite(cap.Tmax) ? Math.max(0, cap.Tmax * 1000) : null, s0: rs0 ? rs0.next : '0' };
-        if (rs0) { job.accMult = rs0.acc.fMult; job.accFam = rs0.acc.fFam; job.accPr = rs0.acc.fPr; job.accCo = rs0.acc.fCo; }
+        job = { t: 'scan', kind: 'win', L: String(M.L), K: String(M.K), B: Bb <= 9007199254740991n ? B : null, Bs: String(M.B), G: G, p: p, ps: String(M.p), j: M.j, memBytes: cap.mproc, prND: cap.prND, wn: cap.wn, baseNivel: !!cap.baseNivel, tMax: Number.isFinite(cap.Tmax) ? Math.max(0, cap.Tmax * 1000) : null, s0: '0', s0Prop: estadoContinuacion(rs0), props: propsFaltantes(rs0) };
+        if (job.props.length > 1) job.props = [job.props[0]];   /* una propiedad por recorrido: la visible se consolida y se colorea sin esperar a las demás */
+        if (!job.props.length) job = null;
+        else if (rs0) { job.vent0 = rs0.vent0; job.accMult = rs0.acc.fMult; job.accFam = rs0.acc.fFam; job.accPr = rs0.acc.fPr; job.accCo = rs0.acc.fCo; }
         M.notes.push(Lg('Recorrido del dominio por etapas (T-CAS): ' + (rs0 ? 'se reanuda desde el estado congelado (entero ' + rs0.next + ' de ' + M.K + '); ' : '') + 'capacidad activa ≈ ' + fmtB(BigInt(cap.wn)) + ' enteros por etapa, estado retenido ≈ ' + Math.round(cap.ret) + ' B (estimaciones, no disponibilidad garantizada), etapas ≈ ' + fmtB(cap.etapas) + '. Si el presupuesto de proceso (si fue concedido) se agota, el estado se congela y se reanuda al recalcular con los mismos parámetros.', 'Domain traversal by stages (T-CAS): ' + (rs0 ? 'resuming from the frozen state (integer ' + rs0.next + ' of ' + M.K + '); ' : '') + 'active capacity ≈ ' + fmtB(BigInt(cap.wn)) + ' integers per stage, retained state ≈ ' + Math.round(cap.ret) + ' B (estimates, not guaranteed availability), stages ≈ ' + fmtB(cap.etapas) + '. If the processing budget (si fue concedido) runs out, the state is frozen and resumes on recomputing with the same parameters.'));
       }
     }
     C = { cx: cx, cy: cy, cz: cz, sz: sz, fMult: fMult, fFam: fFam, fPr: fPr, fCo: fCo, nPr: null, cnt: null, dim: null, bnd: bnd, lay: layLo, layLo: layLo, layHi: layHi, ix: ix, iy: iy, iz: iz, G: G, N: N, B: B, aLo: aLo, aHi: aHi, vAx: vAx, inA: inA, meet: meet, low: low, refMask: null,
-      dx: null, dy: null, dz: null, vis: null, nvis: 0, rgba: null, wts: null, wPr: null, tx: null, ty: null, tz: null };
-    buildSep(); buildTorusDom(); buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); V.dirty = true; request(); glUpload(); medirBytes(); syncZoomMax();
+      dx: null, dy: null, dz: null, vis: null, listo: 0, nvis: 0, rgba: null, wts: null, wPr: null, tx: null, ty: null, tz: null };
+    buildSep(); buildTorusDom();
+    recuperarConservado(G, N);
+    buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); V.dirty = true; request(); glUpload(); medirBytes(); syncZoomMax();
     function stat(extra) { M.ms = Math.round(performance.now() - t0); $('tt-status').textContent = Lg('Cálculo matemático: ', 'Mathematical computation: ') + M.ms + ' ms · ' + Lg('celdas gráficas: ', 'graphic cells: ') + fmtB(BigInt(N)) + ' ' + Lg('de ', 'of ') + fmtB(M.K) + ' ' + Lg('enteros', 'integers') + (M.indiv ? ' (' + Lg('individual: un elemento por entero en Φ_B(n)', 'individual: one element per integer at Φ_B(n)') + ')' : ' (' + Lg('regional: presupuesto de ', 'regional: budget of ') + (CM < cellMax() ? Lg('proceso ', 'processing ') + U.frameMs + ' ms/' + Lg('fotograma', 'frame') + ' (' + Math.round(REP.nsElem || NS_ELEM0) + ' ns/' + Lg('elemento', 'element') + (REP.nsMedido ? Lg(', medido', ', measured') : Lg(', estimado', ', estimated')) + ', Canvas 2D)' : Lg('memoria ', 'memory ') + Math.round(budgetBytes() / 1048576) + ' MB') + ' → ' + G + '³ ' + Lg('regiones, partición exacta ⌊iB/G⌋; al acercar, la región visible se refina a enteros individuales', 'regions, exact partition ⌊iB/G⌋; zooming in refines the visible region to individual integers') + ')') + (extra || ''); $('tt-notes').innerHTML = M.notes.map(function (s) { return '<div>⚠ ' + esc(s) + '</div>'; }).join(''); }
-    if (!job) { stat(''); certAuto(); return; }
+    var resKey = [M.L, M.B, M.p, M.j, G].join('|'), hitR = RESC[resKey];
+    if (hitR && job) {   /* T605: cada propiedad ya obtenida para (L, B, p, j, G) se reutiliza; solo se piden las que faltan */
+      C.cnt = { mult: hitR.cnt.mult, fam: hitR.cnt.fam, pr: hitR.cnt.pr, co: hitR.cnt.co };
+      C.disp = { mult: !!(hitR.disp && hitR.disp.mult), fam: !!(hitR.disp && hitR.disp.fam), pr: !!(hitR.disp && hitR.disp.pr), co: !!(hitR.disp && hitR.disp.co) };
+      if (!hitR.disp) C.disp = { mult: true, fam: true, pr: true, co: true };
+      C.listoProp = { mult: C.disp.mult ? N : 0, fam: C.disp.fam ? N : 0, pr: C.disp.pr ? N : 0, co: C.disp.co ? N : 0 };
+      C.prND = hitR.prND; C.nPr = hitR.nPr; C.dim = hitR.dim; M.ventanas = hitR.ventanas;
+      M.multOK = C.disp.mult && C.disp.fam && C.disp.pr && C.disp.co;
+      job.props = propsFaltantes(rs0);
+      if (job.props.length > 1) job.props = [job.props[0]];
+      job.s0 = '0';
+      job.s0Prop = estadoContinuacion(rs0);
+      if (rs0) { job.accMult = rs0.acc.fMult; job.accFam = rs0.acc.fFam; job.accPr = rs0.acc.fPr; job.accCo = rs0.acc.fCo; job.vent0 = rs0.vent0; }
+      if (!job.props.length) job = null;
+      frontera(); buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); glUpload(); V.dirty = true; request();
+    }
+    if (!job) { scanActive = false; scanProps = null; stat(''); certAuto(); return; }
+    scanActive = true; scanProps = job.props.slice();
     stat(' · ' + Lg('calculando en segundo plano…', 'computing in the background…'));
     var onScan = function (d) {
       if (my !== tok) return;                       /* resultado obsoleto: descartado */
-      if (d.err) { M.notes.push('Worker: ' + d.err); stat(''); return; }
+      if (d.err) { scanActive = false; scanProps = null; M.notes.push('Worker: ' + d.err); stat(''); return; }
       var R = d.r;
       if (R.done === false) {   /* etapa consolidada con presupuesto concedido agotado: estado conservado y continuación automática desde s0; las regiones no muestran densidad parcial */
-        FRZ = { key: [M.L, M.K, M.B, G, p, M.j].join('|'), next: R.next, prND: R.prND, acc: { fMult: R.accMult, fFam: R.accFam, fPr: R.accPr, fCo: R.accCo } }; M.scanSkip = true;
-        job.s0 = R.next; job.accMult = R.accMult; job.accFam = R.accFam; job.accPr = R.accPr; job.accCo = R.accCo;
+        aplicarResultado(R, false); C.prND = false; frontera(); buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); glUpload(); V.dirty = true; request();   /* T605: las celdas consolidadas muestran su color; las pendientes, indisponibilidad */
+        FRZ = { key: [M.L, M.K, M.B, G, p, M.j].join('|'), next: R.next, nextProp: R.nextProp, prND: R.prND, vent0: R.vent0, props: R.props || job.props, acc: { fMult: R.accMult || (FRZ && FRZ.acc && FRZ.acc.fMult) || null, fFam: R.accFam || (FRZ && FRZ.acc && FRZ.acc.fFam) || null, fPr: R.accPr || (FRZ && FRZ.acc && FRZ.acc.fPr) || null, fCo: R.accCo || (FRZ && FRZ.acc && FRZ.acc.fCo) || null } }; M.scanSkip = true;
+        job.s0 = '0'; job.s0Prop = R.nextProp || job.s0Prop; job.vent0 = R.vent0; job.accMult = FRZ.acc.fMult; job.accFam = FRZ.acc.fFam; job.accPr = FRZ.acc.fPr; job.accCo = FRZ.acc.fCo; job.props = R.props || job.props; if (R.primS !== undefined) job.primS = R.primS;
         stat(' · ' + Lg('etapa consolidada hasta el entero ', 'stage consolidated up to integer ') + R.next + ' / ' + M.K + ' · ' + Lg('continúa', 'continuing')); ttRunJob(job, onScan); return; }
-      FRZ = null; M.multOK = true; C.prND = !!R.prND; REP.scans++; if (Number(M.K) >= 1e6) REP.scanNs = R.ms * 1e6 / Number(M.K); C.nPr = R.nPr; C.cnt = { mult: R.nMult, fam: R.nFam, pr: R.nPr, co: R.nCo }; C.dim = R.dimS.map(BigInt); if (R.prND) M.notes.push(Lg('Primalidad por tamiz no disponible para este dominio: requiere primos base hasta √U = ' + R.sb + ' y su lista excede la memoria asignada. Múltiplos, familia T-PART y residuos coprimos son exactos; la clasificación de primos la aportan los certificados verificados.', 'Sieve-based primality not available for this domain: it requires base primes up to √U = ' + R.sb + ' and their list exceeds the allotted memory. Multiples, T-PART family and coprime residues are exact; prime classification is provided by verified certificates.')); frontera();
+      FRZ = null; aplicarResultado(R, true);
+      var prev = RESC[resKey] || { cnt: { mult: null, fam: null, pr: null, co: null }, disp: { mult: false, fam: false, pr: false, co: false } };
+      ['mult','fam','pr','co'].forEach(function (nm) { if (C.cnt[nm]) { prev.cnt[nm] = C.cnt[nm]; prev.disp[nm] = !!C.disp[nm]; } });
+      prev.nPr = prev.cnt.pr; prev.dim = R.dimS.map(BigInt); prev.prND = !!R.prND; prev.ventanas = R.ventanas;
+      RESC[resKey] = prev;   /* conserva las propiedades ya obtenidas y añade las nuevas */
+      C.prND = !!R.prND; REP.scans++; if (Number(M.K) >= 1e6) REP.scanNs = R.ms * 1e6 / Number(M.K); C.dim = R.dimS.map(BigInt); if (R.prND) M.notes.push(Lg('Primalidad por tamiz no disponible para este dominio: requiere primos base hasta √U = ' + R.sb + ' y su lista excede la memoria asignada. Múltiplos, familia T-PART y residuos coprimos son exactos; la clasificación de primos la aportan los certificados verificados.', 'Sieve-based primality not available for this domain: it requires base primes up to √U = ' + R.sb + ' and their list exceeds the allotted memory. Multiples, T-PART family and coprime residues are exact; prime classification is provided by verified certificates.')); frontera();
       M.ventanas = R.ventanas; M.baseNivel = !!R.baseNivel;   /* v1.2.10: no se retiene ninguna SPF del dominio en el hilo principal */
       buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); glUpload(); V.dirty = true; request(); stat(' · ' + Lg('recorrido del dominio en Worker: ', 'domain scan in Worker: ') + R.ms + ' ms'); certAuto();
+      var faltan = propsFaltantes(null);
+      if (faltan.length && job) {
+        job.props = [faltan[0]]; job.s0 = '0'; job.s0Prop = estadoContinuacion(null);
+        job.accMult = C.cnt && C.cnt.mult; job.accFam = C.cnt && C.cnt.fam; job.accPr = C.cnt && C.cnt.pr; job.accCo = C.cnt && C.cnt.co;
+        scanActive = true; scanProps = job.props.slice();
+        stat(' · ' + Lg('recorrido del dominio en Worker: ', 'domain scan in Worker: ') + R.ms + ' ms · ' + Lg('calculando en segundo plano…', 'computing in the background…'));
+        ttRunJob(job, onScan); return;
+      }
+      scanActive = false; scanProps = null;
     };
     ttRunJob(job, onScan);
   }
@@ -328,20 +522,121 @@
     return an !== null && K <= 9007199254740991n ? an / Number(K) : Number((BigInt(a) << 62n) / K) / 4611686018427387904;
   }
   function frontera() { var n = C.N, k, K; C.fMult = new Float32Array(n); C.fFam = new Float32Array(n); C.fPr = new Float32Array(n); C.fCo = new Float32Array(n);
-    for (k = 0; k < n; k++) { K = kcell(k); C.fMult[k] = fr(C.cnt.mult[k], K); C.fFam[k] = fr(C.cnt.fam[k], K); C.fPr[k] = fr(C.cnt.pr[k], K); C.fCo[k] = fr(C.cnt.co[k], K); } }
+    asegurarCnt();
+    for (k = 0; k < n; k++) { K = kcell(k);
+      if (C.cnt.mult) C.fMult[k] = fr(C.cnt.mult[k], K);
+      if (C.cnt.fam) C.fFam[k] = fr(C.cnt.fam[k], K);
+      if (C.cnt.pr) C.fPr[k] = fr(C.cnt.pr[k], K);
+      if (C.cnt.co) C.fCo[k] = fr(C.cnt.co[k], K);
+    } }
   function metric(k) { var m = U.mode; return m === 'mult' ? C.fMult[k] : m === 'fam' ? C.fFam[k] : m === 'pr' ? C.fPr[k] : m === 'co' ? C.fCo[k] : 0; }
   /* Pesos por elemento (w0, w1, w2, w3) = (propiedad, no propiedad, sin clasificación / n < 2, certificado). Un entero individual aporta un vector
      unitario (suma 1); una región aporta sus fracciones exactas con suma 2. Un píxel con suma < 1,5 contiene UN solo entero y toma su color;
-     en otro caso es regional (varias posiciones) y se representa por densidad, nunca en verde. La clasificación no se recalcula por fotograma. */
+     en otro caso es regional (varias posiciones): con U.rep = 'den' se representa por densidad (nunca en verde); con U.rep = 'ind' cada píxel muestra una identidad (IDV). La clasificación no se recalcula por fotograma. */
+
+
+  function recuperarConservado(G, N) {
+    var key = [M.L, M.B, M.p, M.j, G].join('|'), hit = RESC[key], fr = FRZ && FRZ.key === [M.L, M.K, M.B, G, Number(M.p), M.j].join('|') ? FRZ : null;
+    asegurarCnt();
+    if (hit) {
+      C.cnt = { mult: hit.cnt.mult, fam: hit.cnt.fam, pr: hit.cnt.pr, co: hit.cnt.co };
+      C.disp = { mult: !!(hit.disp && hit.disp.mult), fam: !!(hit.disp && hit.disp.fam), pr: !!(hit.disp && hit.disp.pr), co: !!(hit.disp && hit.disp.co) };
+      if (!hit.disp) C.disp = { mult: !!hit.cnt.mult, fam: !!hit.cnt.fam, pr: !!hit.cnt.pr, co: !!hit.cnt.co };
+      C.listoProp = { mult: C.disp.mult ? N : 0, fam: C.disp.fam ? N : 0, pr: C.disp.pr ? N : 0, co: C.disp.co ? N : 0 };
+      C.nPr = C.cnt.pr; C.dim = hit.dim; C.prND = !!hit.prND;
+    }
+    if (fr && fr.acc) {
+      if (fr.acc.fMult) { C.cnt.mult = fr.acc.fMult; if (fr.nextProp) C.listoProp.mult = Math.max(C.listoProp.mult || 0, Number(fr.nextProp.mult || 0)); }
+      if (fr.acc.fFam) { C.cnt.fam = fr.acc.fFam; if (fr.nextProp) C.listoProp.fam = Math.max(C.listoProp.fam || 0, Number(fr.nextProp.fam || 0)); }
+      if (fr.acc.fPr) { C.cnt.pr = fr.acc.fPr; C.nPr = C.cnt.pr; if (fr.nextProp) C.listoProp.pr = Math.max(C.listoProp.pr || 0, Number(fr.nextProp.prim || 0)); }
+      if (fr.acc.fCo) { C.cnt.co = fr.acc.fCo; if (fr.nextProp) C.listoProp.co = Math.max(C.listoProp.co || 0, Number(fr.nextProp.cop || 0)); }
+      if (!C.dim) C.dim = C.aLo.map(function (v, i) { return C.aHi[i] - v + 1n; });
+    }
+    if ((hit || fr) && C.dim) frontera();
+  }
+
+  function nombreProp(prop) { return prop === 'prim' ? 'pr' : prop === 'cop' ? 'co' : prop; }
+  function propsNecesarias() {
+    var s = [], m = U.mode;
+    if (m === 'mult') s.push('mult');
+    else if (m === 'fam') s.push('fam');
+    else if (m === 'pr') s.push('prim');
+    else if (m === 'co') s.push('cop');
+    if (U.torus && U.torKind === 'dom' && s.indexOf('prim') < 0) s.push('prim');   /* el toroide de dominio conserva su clasificación de primos aunque el cubo pida otra propiedad */
+    if (U.cube && U.conns && U.torus && s.indexOf('mult') < 0) s.push('mult');     /* las conexiones del primo p consumen la multiplicidad */
+    return s;
+  }
+  function estadoContinuacion(rs0) {
+    var hit = RESC[[M.L, M.B, M.p, M.j, M.G].join('|')];
+    var out = { mult: '0', fam: '0', cop: '0', prim: '0' };
+    if (rs0 && rs0.nextProp) { out.mult = String(rs0.nextProp.mult || '0'); out.fam = String(rs0.nextProp.fam || '0'); out.cop = String(rs0.nextProp.cop || '0'); out.prim = String(rs0.nextProp.prim || '0'); }
+    if (hit && hit.disp) {
+      if (hit.disp.mult) out.mult = String(M.G * M.G * M.G);
+      if (hit.disp.fam) out.fam = String(M.G * M.G * M.G);
+      if (hit.disp.co) out.cop = String(M.G * M.G * M.G);
+      if (hit.disp.pr) out.prim = String(M.G * M.G * M.G);
+    }
+    return out;
+  }
+  function propsFaltantes(rs0) {
+    var nec = propsNecesarias(), out = [], hit = RESC[[M.L, M.B, M.p, M.j, M.G].join('|')], i, q;
+    for (i = 0; i < nec.length; i++) {
+      q = nec[i];
+      if (hit && hit.disp && hit.disp[nombreProp(q)]) continue;
+      if (rs0 && rs0.props && rs0.props.indexOf(q) >= 0) { out.push(q); continue; }
+      out.push(q);
+    }
+    if (rs0 && rs0.props) rs0.props.forEach(function (q) { if (out.indexOf(q) < 0 && !(hit && hit.disp && hit.disp[nombreProp(q)])) out.push(q); });
+    return out;
+  }
+  function asegurarCnt() {
+    if (!C.cnt) C.cnt = { mult: null, fam: null, pr: null, co: null };
+    if (!C.disp) C.disp = { mult: false, fam: false, pr: false, co: false };
+    if (!C.listoProp) C.listoProp = { mult: 0, fam: 0, pr: 0, co: 0 };
+  }
+  function tomarProp(nombre, valor, completo, hasta) {
+    asegurarCnt();
+    if (valor) C.cnt[nombre] = valor;
+    if (completo) { C.disp[nombre] = true; C.listoProp[nombre] = C.N; }
+    else if (hasta !== undefined) C.listoProp[nombre] = hasta;
+    if (nombre === 'pr') C.nPr = C.cnt.pr;
+  }
+  function aplicarResultado(R, completo) {
+    asegurarCnt();
+    var np = R.nextProp || {};
+    function hecho(nombreScan, nombreCnt, valor) {
+      if (!valor) return;
+      var pedido = !R.props || R.props.indexOf(nombreScan) >= 0 || R.props.indexOf('todas') >= 0;
+      if (!pedido && !completo) { tomarProp(nombreCnt, valor, false, undefined); return; }
+      if (!pedido && completo) { if (!C.cnt[nombreCnt]) C.cnt[nombreCnt] = valor; return; }
+      var hasta = completo ? C.N : Number(np[nombreScan] !== undefined ? np[nombreScan] : R.next);
+      tomarProp(nombreCnt, valor, completo && hasta >= C.N, hasta);
+    }
+    hecho('mult', 'mult', R.nMult || R.accMult);
+    hecho('fam', 'fam', R.nFam || R.accFam);
+    hecho('prim', 'pr', R.nPr || R.accPr);
+    hecho('cop', 'co', R.nCo || R.accCo);
+    if (!C.dim && R.dimS) C.dim = R.dimS.map(BigInt);
+    if (!C.dim) C.dim = C.aLo.map(function (v, i) { return C.aHi[i] - v + 1n; });
+    M.multOK = !!(C.disp.mult && C.disp.fam && C.disp.pr && C.disp.co);
+  }
+
+  function celdaLista(k, mode) {   /* disponibilidad por propiedad y por región: pendiente no es cardinalidad cero */
+    var m = mode || U.mode, nombre = m === 'pr' ? 'pr' : m === 'co' ? 'co' : m === 'fam' ? 'fam' : m === 'mult' ? 'mult' : null;
+    if (!nombre) return true;
+    if (!C || !C.disp) return false;
+    if (C.disp[nombre]) return true;
+    return !!(C.listoProp && k < (C.listoProp[nombre] || 0));
+  }
   function weightsCell(k, mode, out, o, cert) {
     var a = 0, b = 0, c = 0, d = 0;
     if (mode === 'st') { var cc = hsl2rgb(200 + 120 * (C.iz[k] / Math.max(1, C.G - 1)), 0.7, (45 + 25 * C.ix[k] / Math.max(1, C.G - 1)) / 100), sc = M.indiv ? 1 : 2; out[o] = cc[0] * sc; out[o + 1] = cc[1] * sc; out[o + 2] = cc[2] * sc; out[o + 3] = sc; return; }
     if (M.indiv) {
-      if (!M.multOK || (mode === 'pr' && (C.low[k] || C.prND))) c = 1;
+      if (!celdaLista(k, mode) || (mode === 'pr' && (C.low[k] || C.prND))) c = 1;
       else if (mode === 'pr') { if (cert[k]) d = 1; else if (C.fPr[k] > 0) a = 1; else b = 1; }
       else if (metric(k) > 0) a = 1; else b = 1;
     } else {
-      if (!M.multOK || (mode === 'pr' && C.prND)) c = 2;
+      if (!celdaLista(k, mode) || (mode === 'pr' && C.prND)) c = -2;   /* región pendiente: canal de indisponibilidad negativo, distinto de densidad cero (b = 2, c = 0) */
       else if (mode === 'pr') { var Kc = kcell(k), np = C.nPr ? BigInt(C.nPr[k]) : 0n, nc = BigInt(cert[k] || 0), nl = BigInt(C.low[k] || 0); a = 2 * fr(np - nc, Kc); d = 2 * fr(nc, Kc); c = 2 * fr(nl, Kc); b = 2 - a - c - d; }   /* conteos exactos → fracción en la frontera */
       else { a = 2 * metric(k); b = 2 - a; }
     }
@@ -352,6 +647,7 @@
     var t = w[o] + w[o + 1] + w[o + 2] + w[o + 3], c, al, j, dd;
     if (mode === 'st') { c = [w[o] / w[o + 3], w[o + 1] / w[o + 3], w[o + 2] / w[o + 3]]; al = base; }
     else if (t < 1.5 && U.rep !== 'den') { j = w[o] > 0.5 ? 0 : w[o + 3] > 0.5 ? 3 : w[o + 1] > 0.5 ? 1 : 2; c = j === 1 && mode !== 'pr' ? COLS.sq : pixCols(mode)[j]; al = j === 0 || j === 3 ? 1 : j === 1 ? (mode === 'pr' ? Math.max(0.35, base * 0.8) : base * 0.22) : base * 0.3; }
+    else if (w[o + 2] < 0 && w[o] === 0 && w[o + 1] === 0 && w[o + 3] === 0) { c = COLS.ot; al = base * 0.3; }   /* indisponibilidad regional: color original de sin clasificación, no la escala de densidad */
     else { dd = t > 0 ? (w[o] + w[o + 3]) / t : 0; c = regionRGB(dd); al = Math.min(1, 0.3 + 0.7 * dd) * Math.max(base, 0.5); }
     rg[o] = c[0]; rg[o + 1] = c[1]; rg[o + 2] = c[2]; rg[o + 3] = al;
   }
@@ -362,10 +658,9 @@
   }
   function colorize() {
     var N = C.N, k, base = U.alpha, mode = U.mode, rg = new Float32Array(N * 4), w = new Float32Array(N * 4), wp = mode === 'pr' ? w : new Float32Array(N * 4), cert = certCells();
-    if (!M.multOK && mode !== 'st') { var cv = M.indiv ? 1 : 2, t4 = new Float32Array(4), c4 = new Float32Array(4); t4[2] = cv; sqColor(t4, 0, mode, c4, base);
-      for (k = 0; k < N; k++) { var o4 = 4 * k; w[o4 + 2] = cv; rg[o4] = c4[0]; rg[o4 + 1] = c4[1]; rg[o4 + 2] = c4[2]; rg[o4 + 3] = c4[3]; } if (wp !== w) wp.set(w); }
-    else for (k = 0; k < N; k++) { weightsCell(k, mode, w, 4 * k, cert); if (wp !== w) weightsCell(k, 'pr', wp, 4 * k, cert); sqColor(w, 4 * k, mode, rg, base); }
-    C.rgba = rg; C.wts = w; C.wPr = wp; C.cert = cert; GL.pixDirty = true; if (REF.on) refColor(); if (GL.on) glUpload();
+    /* T605: sin sustitución global de colores; cada celda usa su resultado si está consolidado y el color de indisponibilidad solo si no lo está (weightsCell → celdaLista). */
+    for (k = 0; k < N; k++) { weightsCell(k, mode, w, 4 * k, cert); if (wp !== w) weightsCell(k, 'pr', wp, 4 * k, cert); sqColor(w, 4 * k, mode, rg, base); }
+    C.rgba = rg; C.wts = w; C.wPr = wp; C.cert = cert; GL.pixDirty = true; if (REF.on) { refSuplir(REF.e, refProps()); refColor(); } if (GL.on) glUpload();
   }
   function colStr(rg, o) { return 'rgba(' + Math.round(rg[o] * 255) + ',' + Math.round(rg[o + 1] * 255) + ',' + Math.round(rg[o + 2] * 255) + ',' + rg[o + 3] + ')'; }
   function hsl2rgb(h, s, l) { h = ((h % 360) + 360) % 360 / 360; var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q; function f(t) { if (t < 0) t += 1; if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; } return [f(h + 1 / 3), f(h), f(h - 1 / 3)]; }
@@ -375,7 +670,7 @@
   }
 
   /* ===== Refinamiento adaptativo de la región visible (vista regional): los enteros de la caja visible se clasifican UNA vez (Worker propio,
-     tamiz segmentado exacto) y sustituyen a sus regiones; las cajas se conservan en caché y se reutilizan al girar, desplazar o acercar. ===== */
+     solo las propiedades pedidas; la primalidad, conservada por identidad en IDV) y sustituyen a sus regiones; las cajas se conservan en caché y se reutilizan al girar, desplazar o acercar. ===== */
   var REF = { on: false, key: '', pend: '', cache: [], n: 0, nx: 0, ny: 0, nz: 0, x0: 0n, y0: 0n, z0: 0n, c: null, flags: null, prND: false, axes: null, org: [0, 0, 0], orgT: [0, 0, 0], tx: null, ty: null, tz: null, wts: null, wPr: null, rgba: null, vis: null, nvis: 0, timer: 0, ms: 0 };
   function refRequest(c) {   /* c = [ix0, ix1, iy0, iy1, iz0, iz1] índices gráficos visibles (inclusive) */
     var key = c.join(','); if (REF.on && REF.key === key) { REP.refHits++; return; } if (REF.pend === key) return;
@@ -384,33 +679,27 @@
     if (nx * ny * nz > BigInt(refMax())) return false;                                                /* más enteros que píxeles: la región sigue siendo regional */
     return refRequestBox(key, c, C.aLo[c[0]], C.aLo[c[2]], C.aLo[c[4]], nx, ny, nz);
   }
+  function refProps() { var m = U.mode; return m === 'mult' ? ['mult'] : m === 'fam' ? ['fam'] : m === 'co' ? ['cop'] : []; }   /* solo la propiedad de la modalidad activa; la primalidad de estos enteros va por identidades (IDV) */
   function refRequestBox(key, c, X0, Y0, Z0, nx, ny, nz) {
-    if (REF.on && REF.key === key) { REP.refHits++; return true; } if (REF.pend === key) return true;
-    var hit = null; REF.cache.forEach(function (e) { if (e.key === key) hit = e; }); if (hit) { REP.refHits++; refApply(hit); return true; }
-    clearTimeout(REF.timer); REF.pend = key; var my = tok, job = { t: 'scan', kind: 'box', L: String(M.L), Bs: String(M.B), p: Number(M.p), j: M.j, x0: String(X0), y0: String(Y0), z0: String(Z0), nx: Number(nx), ny: Number(ny), nz: Number(nz), memBytes: CAS ? CAS.proceso() : 0 };   /* parámetros fijados en la petición */
-    REF.timer = setTimeout(function () { if (my !== tok) return; REP.refJobs++;
-      ttRunRef(job, function (d) {
-        if (my !== tok || REF.pend !== key) return; REF.pend = ''; if (d.err) { M.notes.push('Worker (refinamiento): ' + d.err); return; }
-        var e = { key: key, c: c.slice(), x0: X0, y0: Y0, z0: Z0, nx: Number(nx), ny: Number(ny), nz: Number(nz), flags: d.r.flags, prND: d.r.prND, ms: d.r.ms };
-        REF.cache.unshift(e); if (REF.cache.length > 4) REF.cache.pop(); refApply(e); refAudit(e, my); }); }, 140);
+    var need = refProps();
+    if (REF.on && REF.key === key) { REP.refHits++; refSuplir(REF.e, need); return true; } if (REF.pend === key) return true;
+    var hit = null; REF.cache.forEach(function (e) { if (e.key === key) hit = e; }); if (hit) { REP.refHits++; refApply(hit); refSuplir(hit, need); return true; }
+    clearTimeout(REF.timer); REF.pend = key; var dk = M.depKey, job = { t: 'scan', kind: 'box', L: String(M.L), Bs: String(M.B), p: Number(M.p), ps: String(M.p), j: M.j, x0: String(X0), y0: String(Y0), z0: String(Z0), nx: Number(nx), ny: Number(ny), nz: Number(nz), props: need, memBytes: CAS ? CAS.proceso() : 0 };   /* parámetros y propiedades fijados en la petición */
+    REF.timer = setTimeout(function () { if (dk !== M.depKey) { REF.pend = ''; return; } REP.refJobs++;
+      ttRunRef(job, function (d) {   /* validez por dependencias (L, B, p, j), no por el contador de recálculos: un cambio de modalidad no descarta la caja */
+        if (dk !== M.depKey || REF.pend !== key) return; REF.pend = ''; if (d.err) { M.notes.push('Worker (refinamiento): ' + d.err); return; }
+        var e = { key: key, c: c.slice(), x0: X0, y0: Y0, z0: Z0, nx: Number(nx), ny: Number(ny), nz: Number(nz), flags: d.r.flags, props: d.r.props || [], ms: d.r.ms };
+        REF.cache.unshift(e); if (REF.cache.length > 4) REF.cache.pop(); refApply(e); refSuplir(e, refProps()); }); }, 140);
     return true;
   }
-  /* clase individual de los enteros refinados que exceden la criba (n no admitido por T-CAS-6): motor existente del auditor, entero a entero, vía el adaptador */
-  function refAudit(e, my) {
-    var ad = AD(); if (!e.prND || !ad || !ad.verificarNumero || !ad.capacidades().numero) return;
-    var n = e.nx * e.ny * e.nz, i = 0, act = 0, t0 = performance.now(), done = 0;
-    function nOf(k) { return TT.dir(M.L, M.B, e.x0 + BigInt(k % e.nx), e.y0 + BigInt(Math.floor(k / e.nx) % e.ny), e.z0 + BigInt(Math.floor(k / (e.nx * e.ny)))); }
-    function aplica(k, r) { var f = e.flags[k], es = r && r.estado, tx = r ? (isEn() ? r.veredicto_en : r.veredicto_es) || es : '';
-      if (es === 'PRIMO_DETERMINISTA') e.flags[k] = (f & ~32) | 1; else if (es === 'COMPUESTO_VERIFICADO' || es === 'NO_PRIMO') e.flags[k] = (f & ~32) | (es === 'NO_PRIMO' ? 64 : 2);
-      AUDN.set(String(nOf(k)), { st: es === 'PRIMO_DETERMINISTA' ? 'primo' : es === 'COMPUESTO_VERIFICADO' ? 'compuesto' : 'nd', txt: tx }); }
-    function sig() {
-      if (my !== tok) return; if (i >= n && act === 0) { REP.audN += done; REP.audMs += performance.now() - t0; if (M.sel !== null && AUDN.has(String(M.sel))) M.selCl = classify(M.sel); if (REF.key === e.key) { refColor(); GL.pixDirty = true; V.dirty = true; request(); selInfo(); } return; }
-      while (act < 8 && i < n) { var k = i++, nk = nOf(k), c = AUDN.get(String(nk));
-        if (c || !(e.flags[k] & 32)) { if (c) aplica(k, { estado: c.st === 'primo' ? 'PRIMO_DETERMINISTA' : c.st === 'compuesto' ? 'COMPUESTO_VERIFICADO' : 'EVIDENCIA_INSUFICIENTE', veredicto_es: c.txt, veredicto_en: c.txt }); continue; }
-        act++; (function (k, nk) { ad.verificarNumero(nk).then(function (r) { act--; done++; aplica(k, r); if (done % 256 === 0 && REF.key === e.key) { refColor(); V.dirty = true; request(); } sig(); }, function () { act--; sig(); }); })(k, nk); }
-      if (i >= n && act === 0) sig();
-    }
-    sig();
+  /* Conservación por propiedad (T-RACI, T-TAC-22.7): una caja ya clasificada solo calcula las propiedades que le faltan; los bits de las demás se conservan. */
+  function refSuplir(e, need) {
+    if (!e || e.sup) return; var falta = need.filter(function (q) { return e.props.indexOf(q) < 0; }); if (!falta.length) return;
+    var dk = M.depKey, mask = (falta.indexOf('mult') >= 0 ? 4 : 0) | (falta.indexOf('fam') >= 0 ? 8 : 0) | (falta.indexOf('cop') >= 0 ? 16 : 0); e.sup = true; REP.refJobs++;
+    ttRunRef({ t: 'scan', kind: 'box', L: String(M.L), Bs: String(M.B), p: Number(M.p), ps: String(M.p), j: M.j, x0: String(e.x0), y0: String(e.y0), z0: String(e.z0), nx: e.nx, ny: e.ny, nz: e.nz, props: falta, memBytes: CAS ? CAS.proceso() : 0 }, function (d) {
+      e.sup = false; if (dk !== M.depKey) return; if (d.err) { M.notes.push('Worker (refinamiento): ' + d.err); return; }
+      var fl = d.r.flags, i; for (i = 0; i < fl.length; i++) e.flags[i] = (e.flags[i] & ~mask) | (fl[i] & mask); e.props = e.props.concat(falta);
+      if (REF.e === e) { REF.props = e.props; refVis(); refColor(); GL.pixDirty = true; V.dirty = true; request(); } });
   }
   function refAnchor(mC) {   /* caja de enteros bajo el centro de la pantalla: lado = enteros visibles por lado; espesor = capa frontal */
     var Bn = Number(M.B), D = DIST, S = Math.min(W, H) * 0.34 * V.zoom * D, ox = W / 2 + V.px, oy = H / 2 + V.py, m = mC, a, b, w0 = [0, 0, 0], dr = [0, 0, 0], i, zin = -Infinity, zout = Infinity, t1, t2, ax;
@@ -443,7 +732,7 @@
         tx[o] = dw * cth + w0 * dcx; ty[o] = dy; tz[o] = dw * sth + w0 * dsx; } }
     var msk = new Uint8Array(C.N), G = C.G, c = e.c, a, b, k2;
     for (z = c[4]; z <= c[5]; z++) for (b = c[2]; b <= c[3]; b++) for (a = c[0]; a <= c[1]; a++) msk[a + G * (b + G * z)] = 1;
-    C.refMask = msk; REF.on = true; REF.key = e.key; REF.c = c; REF.x0 = e.x0; REF.y0 = e.y0; REF.z0 = e.z0; REF.nx = nx; REF.ny = ny; REF.nz = nz; REF.n = n; REF.flags = e.flags; REF.prND = e.prND; REF.ms = e.ms;
+    C.refMask = msk; REF.on = true; REF.key = e.key; REF.c = c; REF.x0 = e.x0; REF.y0 = e.y0; REF.z0 = e.z0; REF.nx = nx; REF.ny = ny; REF.nz = nz; REF.n = n; REF.flags = e.flags; REF.e = e; REF.props = e.props; REF.ms = e.ms;
     REF.axes = { nx: nx, ny: ny, ax: ax, ay: ay, az: az }; REF.org = [bx, by, bz]; REF.orgT = [T0[0][0], T0[1][0], T0[2][0]]; REF.tx = tx; REF.ty = ty; REF.tz = tz;
     buildVis(); refColor(); GL.pixDirty = true; V.dirty = true; request(); selInfo();
   }
@@ -455,21 +744,190 @@
       if (U.view === 'frontera') ok = !!(X.b[x] | Y.b[y] | Z.b[z]); else if (U.view === 'interior') ok = !!(X.i[x] & Y.i[y] & Z.i[z]);
       if (ok && U.sec !== 'none') ok = U.sec === 'x' ? X.t[x] === sk : U.sec === 'y' ? Y.t[y] === sk : U.sec === 'z' ? Z.t[z] === sk : U.sec === 'xy' ? X.t[x] === Y.t[y] : U.sec === 'xz' ? X.t[x] === Z.t[z] : Y.t[y] === Z.t[z];
       if (ok && U.layer >= 0) ok = Math.round(Math.max(X.d[x], Y.d[y], Z.d[z])) === U.layer;
-      if (ok && U.onlyInc) { f = REF.flags[o]; mt = U.mode === 'mult' ? f & 4 : U.mode === 'fam' ? f & 8 : U.mode === 'pr' ? f & 1 : U.mode === 'co' ? f & 16 : 0; ok = !!mt; }
+      if (ok && U.onlyInc) { f = REF.flags[o]; mt = U.mode === 'mult' ? f & 4 : U.mode === 'fam' ? f & 8 : U.mode === 'pr' ? (refPrCl(o, false) === 0 ? 1 : 0) : U.mode === 'co' ? f & 16 : 0; ok = !!mt; }
       if (ok) vis[n++] = o; }
     REF.vis = vis; REF.nvis = n; GL.pixDirty = true;
   }
+  function refPrCl(k, pedir) {   /* primalidad individual del entero k de la caja refinada: resultado conservado por identidad (IDV); −1 = aún no disponible */
+    idvSync(); var dx = k % REF.nx, dy = Math.floor(k / REF.nx) % REF.ny, dz = Math.floor(k / (REF.nx * REF.ny)), key;
+    if (IDV.num) { key = IDV.Lc + Number(REF.x0) + dx + IDV.Bc * (Number(REF.y0) + dy) + IDV.Bc * IDV.Bc * (Number(REF.z0) + dz); if (key < 2) return 2; }
+    else { key = TT.dir(M.L, M.B, REF.x0 + BigInt(dx), REF.y0 + BigInt(dy), REF.z0 + BigInt(dz)); if (key < 2n) return 2; }
+    if (IDV.cert && IDV.cert.has(String(key))) return 3;
+    var c = IDV.pr.get(key); if (c !== undefined) return c; if (pedir) idvPedir(key, 2); return -1;
+  }
   function refColor() {
-    var n = REF.n, w = new Float32Array(4 * n), wp = new Float32Array(4 * n), rg = new Float32Array(4 * n), mode = U.mode, i, f, o, cs = refCertSet(), base = U.alpha, Bn = Number(M.B);
+    var n = REF.n, w = new Float32Array(4 * n), wp = new Float32Array(4 * n), rg = new Float32Array(4 * n), mode = U.mode, i, f, o, cs = refCertSet(), base = U.alpha, Bn = Number(M.B), props = REF.props || [], quierePr = mode === 'pr' || (U.torus && !isPts()), cl;
+    IDV.qR = []; if (!IDV.max) IDV.max = Math.max(1, 4 * refMax());
     function put(arr, m, k) { var a = 0, b = 0, c = 0, d = 0; f = REF.flags[k]; o = 4 * k;
       if (m === 'st') { var zz = Math.floor(k / (REF.nx * REF.ny)), xx = k % REF.nx, cc = hsl2rgb(200 + 120 * Math.min(1, (Number(REF.z0) + zz) / Math.max(1, Bn - 1)), 0.7, (45 + 25 * Math.min(1, (Number(REF.x0) + xx) / Math.max(1, Bn - 1))) / 100); arr[o] = cc[0]; arr[o + 1] = cc[1]; arr[o + 2] = cc[2]; arr[o + 3] = 1; return; }
-      if (m === 'pr') { if (f & (64 | 32)) c = 1; else if (cs[k]) d = 1; else if (f & 1) a = 1; else b = 1; }
-      else { if ((m === 'mult' ? f & 4 : m === 'fam' ? f & 8 : f & 16)) a = 1; else b = 1; }
+      if (m === 'pr') { if (f & 64) c = 1; else if (cs[k] || cl === 3) d = 1; else if (cl === 0) a = 1; else if (cl === 1) b = 1; else c = 1; }   /* sin resultado individual: sin clasificación (nunca compuesto ni cero) */
+      else { var nm = m === 'mult' ? 'mult' : m === 'fam' ? 'fam' : 'cop', bit = m === 'mult' ? 4 : m === 'fam' ? 8 : 16; if (props.indexOf(nm) < 0) c = 1; else if (f & bit) a = 1; else b = 1; }   /* propiedad aún no calculada en esta caja: indisponible */
       arr[o] = a; arr[o + 1] = b; arr[o + 2] = c; arr[o + 3] = d; }
-    for (i = 0; i < n; i++) { put(w, mode, i); put(wp, 'pr', i); sqColor(w, 4 * i, mode, rg, base); }
+    for (i = 0; i < n; i++) { cl = quierePr ? refPrCl(i, true) : -1; put(w, mode, i); put(wp, 'pr', i); sqColor(w, 4 * i, mode, rg, base); }
     REF.wts = w; REF.wPr = wp; REF.rgba = rg; GL.pixDirty = true;
   }
   function refCertSet() { var out = {}, ad = AD(), reg = ad && ad.registro ? ad.registro() : [], i, c, dx, dy, dz; for (i = 0; i < reg.length; i++) { if (!TT.enDominio(M.L, M.B, reg[i].N)) continue; c = TT.inv(M.L, M.B, reg[i].N); dx = c.x - REF.x0; dy = c.y - REF.y0; dz = c.z - REF.z0; if (dx >= 0n && dy >= 0n && dz >= 0n && dx < BigInt(REF.nx) && dy < BigInt(REF.ny) && dz < BigInt(REF.nz)) out[Number(dx) + REF.nx * (Number(dy) + REF.ny * Number(dz))] = 1; } return out; }
+  /* ===== Identidades visibles — representación individual (U.rep = 'ind') =====
+     T-TAC-22.6: con M posiciones lógicas y P píxeles (M > P) no hay asignación inyectiva; la representación exige un estado lógico independiente de la
+     proyección y la resolución explícita de las oclusiones (PRRA, T-SRNE). Aquí cada píxel muestra UNA identidad aritmética n, determinada por
+     direccionamiento reversible (T-RNAVE; T.dir / T.inv): si el elemento frontal es individual (G = B o refinamiento), es esa identidad; si es una región,
+     el rayo del píxel se corta con la caja exacta de la región ([a_lo, a_hi]³, cubo) o se invierte (θ, φ) del toroide de dominio (u = x, v = y + B·z, T-TAC-09).
+     Colisión de proyección: capa frontal por profundidad; dentro del píxel, la identidad de la muestra física (su centro): x = ⌊B·u⌋ sobre la caja exacta
+     de la región (teorema de invariancia geométrica y escalamiento aritmético reversible, T-TAC-22.9, partes III–V y §5): soporte normalizado constante, escala 1/B, sin materializar el dominio.
+     Clase de n, solo la de la modalidad pedida. Múltiplos, coprimos y familia se obtienen de la relación modular r_m = (α + x + β·y + γ·z) mód m con α = L mód m,
+     β = B mód m, γ = β² mód m (T-TAC-22.9 §6 sobre T-TAC-22.3; si m | B, β = γ = 0 y r_m depende solo de x): múltiplo ⇔ r_p = 0; coprimo con P_j ⇔ r_q ≠ 0 ∀ q ∈ P_j;
+     familia T-PART ⇔ p primo, r_p = 0, n ≥ p² y r_q ≠ 0 ∀ primo q < p. Esas clases no se guardan por entero: al girar, la misma relación colorea las muestras nuevas.
+     Primalidad: Worker 'ids', resultado conservado por identidad (T-TAC-22.7); su coste no es independiente de B y no se afirma que lo sea.
+     No se recorre el dominio: solo las identidades visibles (T-TAC-22.8).
+     Una identidad sin clase disponible toma el color original de «sin clasificación» (nunca densidad, nunca cero, nunca una clase).
+     La escala de densidad queda reservada a U.rep = 'den'. ===== */
+  var IDV = { pr: new Map(), q0: [], q1: [], qR: [], qs: new Set(), busy: false, w: null, wFail: false, cb: null, num: false, dep: '', Lc: 0, Bc: 0, pc: 0, pj: [], pjb: [], rs: new Map(), yc: 0, zc: 0, rgb8: [0, 0, 0], menP: null, menPb: null, pPrimo: null,
+    cRef: null, aLoF: null, aHiF: null, fxT: null, fr: null, xc: 0, max: 0, lote: 0, pedidos: 0, resueltos: 0, nd: 0, jobs: 0, ms: 0, reg: 0, pend: 0, sus: 0, aud: [], audAct: 0, cert: null, t: new Float64Array(12), c3: [0, 0, 0] };
+  function idvActivo(mode) { return U.rep !== 'den'; }   /* todas las modalidades (estructura incluida) por identidad; densidad solo si U.rep = 'den' */
+  function idvSync() {   /* dependencias por propiedad: (L, B) direccionamiento; p para múltiplos y familia; j para coprimos; la primalidad no depende de ninguna */
+    var dep = [M.L, M.B, M.p, M.j].join('|'); if (dep === IDV.dep) return; IDV.dep = dep;
+    IDV.num = admiteNumber(M.L + M.B * M.B * M.B - 1n) && admiteNumber(M.p * M.p) && M.L >= 0n;   /* T-CAS-6: ruta Number exacta; si no, BigInt */
+    var pjb = TT.primerosN(M.j); IDV.pjb = pjb; IDV.rs = new Map();   /* residuos (α, β, γ) por módulo, válidos para este (L, B) */
+    IDV.menP = null; IDV.menPb = null; IDV.pPrimo = null;
+    if (IDV.num) { IDV.Lc = Number(M.L); IDV.Bc = Number(M.B); IDV.pc = Number(M.p); IDV.pj = pjb.map(Number); }
+  }
+  function idvMenP() {   /* primos menores que p (motor, T.primosMenores), solo si se pide la familia; p primo ⇔ ninguno ≤ √p lo divide */
+    if (!IDV.menPb) { IDV.menPb = M.p > 2n ? TT.primosMenores(M.p) : []; IDV.menP = IDV.menPb.map(Number); IDV.pPrimo = M.p >= 2n && IDV.menPb.every(function (q) { return q * q > M.p || M.p % q !== 0n; }); }
+    return IDV.num ? IDV.menP : IDV.menPb;
+  }
+  function idvGeo() {   /* fronteras de las regiones como Number (solo geometría de proyección) y fracción toroidal del centro de cada región */
+    if (IDV.cRef === C) return; var G = C.G, i, Bn = Number(M.B); IDV.cRef = C; IDV.aLoF = new Float64Array(G); IDV.aHiF = new Float64Array(G); IDV.fxT = new Float64Array(G);
+    for (i = 0; i < G; i++) { IDV.aLoF[i] = Number(C.aLo[i]); IDV.aHiF[i] = Number(C.aHi[i]) + 1; IDV.fxT[i] = M.indiv ? (i + 0.5) / Bn : (fracB(C.aLo[i], M.B) + fracB(C.aHi[i], M.B)) / 2; }
+  }
+  function idvFrame(mC, mT, sp) {
+    idvSync(); if (C) idvGeo(); IDV.fr = { mC: mC, mT: mT, sp: sp, S: Math.min(W, H) * 0.34 * V.zoom * DIST, ox: W / 2 + V.px, oy: H / 2 + V.py, Bn: Number(M.B) }; IDV.stT = C ? Math.min(2 * Math.PI * 1.55 / C.G, 2 * Math.PI * 0.55 / (C.G * C.G)) : 0;
+    IDV.q0 = []; IDV.q1 = []; IDV.qs = new Set(); IDV.reg = 0; IDV.pend = 0; IDV.max = Math.max(1, 4 * refMax()); IDV.lote = Math.max(256, Math.min(16384, refMax() >> 4));   /* T-CAS: residencia y lote acotados por el presupuesto de representación */
+    var ad = AD(), reg = ad && ad.registro ? ad.registro() : []; IDV.cert = null; if (reg.length) { IDV.cert = new Set(); reg.forEach(function (r) { IDV.cert.add(String(r.N)); }); }
+  }
+  function idvPedir(key, cola) { if (IDV.qs.has(key)) return; if (IDV.q0.length + IDV.q1.length + IDV.qR.length >= (IDV.max || 1)) return; IDV.qs.add(key); (cola === 0 ? IDV.q0 : cola === 1 ? IDV.q1 : IDV.qR).push(key); }
+  function idvPr(key, cola) {   /* 0 primo · 1 compuesto · 2 n < 2 o no disponible · 3 primo certificado (registro del verificador existente) */
+    if (IDV.cert && IDV.cert.has(String(key))) return 3;
+    var c = IDV.pr.get(key); if (c !== undefined) return c === 4 ? 2 : c;
+    if (AUDN.size) { var au = AUDN.get(String(key)); if (au && (au.st === 'primo' || au.st === 'compuesto')) return au.st === 'primo' ? 0 : 1; }
+    IDV.pend++; idvPedir(key, cola); return 2;
+  }
+  function idvRes(m) {   /* T-TAC-22.9 §6 sobre T-TAC-22.3: α = L mod m, β = B mod m, γ = β² mod m; una sola vez por (L, B, m) */
+    var k = String(m), r = IDV.rs.get(k); if (r) return r; var mb = BigInt(m), a = M.L % mb, b = M.B % mb; if (a < 0n) a += mb;
+    r = [Number(a), Number(b), Number(b * b % mb), Number(m)]; IDV.rs.set(k, r); return r; }
+  function idvRm(m, x, y, z) {   /* r_m = (α + x + β·y + γ·z) mod m sobre las coordenadas recuperadas; si m | B, β = γ = 0 y r_m depende solo de x. No se almacena nada por entero. */
+    var r = idvRes(m), q = r[3];
+    if (typeof x === 'number' && q < 94906265) return (r[0] + x % q + r[1] * (y % q) + r[2] * (z % q)) % q;   /* q² < 2⁵³: exacto en Number */
+    var mb = BigInt(q); return Number((BigInt(r[0]) + BigInt(x) % mb + BigInt(r[1]) * (BigInt(y) % mb) + BigInt(r[2]) * (BigInt(z) % mb)) % mb); }
+  function idvClase(n, x, y, z, mode, cola) {   /* índice de color de pixCols(mode): 0 propiedad / primo · 1 sin propiedad / compuesto · 2 sin clasificación · 3 primo certificado.
+                                                  Múltiplos, coprimos y familia son relaciones modulares: el color sale de r_m sobre (x, y, z), sin guardar clasificaciones individuales.
+                                                  Solo la primalidad necesita el clasificador por identidad (resultados conservados, T-TAC-22.7). */
+    var I = IDV, i;
+    if (mode === 'pr') return idvPr(n, cola);
+    if (mode === 'mult') { if (M.p <= 0n) return 1; if (M.p > 9007199254740991n) return BigInt(n) % M.p === 0n ? 0 : 1; return idvRm(M.p, x, y, z) === 0 ? 0 : 1; }
+    if (mode === 'co') { for (i = 0; i < I.pjb.length; i++) if (idvRm(I.pjb[i], x, y, z) === 0) return 1; return 0; }
+    if (mode === 'fam') { idvMenP(); if (!I.pPrimo) return 1;
+      if (M.p > 9007199254740991n) { var nb = BigInt(n); if (nb % M.p !== 0n || nb < M.p * M.p) return 1; for (i = 0; i < I.menPb.length; i++) if (nb % I.menPb[i] === 0n) return 1; return 0; }
+      if (idvRm(M.p, x, y, z) !== 0) return 1; if (typeof n === 'number' ? n < I.pc * I.pc : BigInt(n) < M.p * M.p) return 1;   /* n = p·k con k ≥ p */
+      for (i = 0; i < I.menPb.length; i++) if (idvRm(I.menPb[i], x, y, z) === 0) return 1; return 0; }   /* k sin factor primo < p ⇔ n sin factor primo < p */
+    return 2;
+  }
+  function idvCubo(k, sx, sy) {   /* identidad visible del píxel (sx, sy) dentro de la región k del cubo: rayo ∩ caja exacta de la región (con la separación de caras aplicada) */
+    var F = IDV.fr, m = F.mC, Bn = F.Bn, T = IDV.t, a = (sx + 0.5 - F.ox) / F.S, b = -(sy + 0.5 - F.oy) / F.S, i, zin = -Infinity, zout = Infinity, ent = -1, t1, t2, w0, dr, lo, hi, ia = [C.ix[k], C.iy[k], C.iz[k]], off = [C.dx[k] * F.sp, C.dy[k] * F.sp, C.dz[k] * F.sp];
+    for (i = 0; i < 3; i++) { T[i] = (m[i] * a + m[3 + i] * b) * DIST; T[3 + i] = m[i] * a + m[3 + i] * b + m[6 + i]; T[6 + i] = 2 * IDV.aLoF[ia[i]] / Bn - 1 + off[i]; T[9 + i] = 2 * IDV.aHiF[ia[i]] / Bn - 1 + off[i]; }   /* w(Z) = mᵀ(a(D+Z), b(D+Z), Z) */
+    for (i = 0; i < 3; i++) { w0 = T[i]; dr = T[3 + i]; lo = T[6 + i]; hi = T[9 + i];
+      if (Math.abs(dr) < 1e-15) { if (w0 < lo || w0 > hi) { zin = Infinity; break; } continue; }
+      t1 = (lo - w0) / dr; t2 = (hi - w0) / dr; if (t1 > t2) { var tt = t1; t1 = t2; t2 = tt; } if (t1 > zin) { zin = t1; ent = i; } if (t2 < zout) zout = t2; }
+    var Z; if (zin <= zout && isFinite(zin)) Z = zin; else { var nu = 0, de = 0; for (i = 0; i < 3; i++) { nu += ((T[6 + i] + T[9 + i]) / 2 - T[i]) * T[3 + i]; de += T[3 + i] * T[3 + i]; } Z = de > 0 ? nu / de : 0; ent = -1; }   /* sin corte: punto del rayo más próximo al centro, acotado a la caja */
+    var sec = U.sec, sk = Math.max(0, Math.floor(U.secK)), u, o2, cv, j2;
+    if (IDV.num) { var c3 = IDV.c3; if (sk > Bn - 1) sk = Bn - 1;
+      for (i = 0; i < 3; i++) { j2 = ia[i]; var L0 = IDV.aLoF[j2], dim = IDV.aHiF[j2] - L0; u = (T[i] + Z * T[3 + i] - T[6 + i]) / (T[9 + i] - T[6 + i]); if (!(u > 0)) u = 0; o2 = Math.floor(u * dim); if (o2 > dim - 1) o2 = dim - 1; cv = L0 + o2;
+        c3[i] = cv; }   /* x = a_lo + ⌊u·(a_hi − a_lo + 1)⌋: identidad de la muestra (centro del píxel) en la caja exacta de la región, T-TAC-22.9 III */
+      if (sec === 'x' || sec === 'y' || sec === 'z') { var ax = sec === 'x' ? 0 : sec === 'y' ? 1 : 2; if (sk >= IDV.aLoF[ia[ax]] && sk < IDV.aHiF[ia[ax]]) c3[ax] = sk; }
+      else if (sec === 'xy' || sec === 'xz' || sec === 'yz') { var p0 = sec === 'yz' ? 1 : 0, p1 = sec === 'xy' ? 1 : 2; c3[p1] = Math.max(IDV.aLoF[ia[p1]], Math.min(IDV.aHiF[ia[p1]] - 1, c3[p0])); }
+      IDV.xc = c3[0]; IDV.yc = c3[1]; IDV.zc = c3[2]; return IDV.Lc + c3[0] + IDV.Bc * c3[1] + IDV.Bc * IDV.Bc * c3[2]; }
+    var cb = [0n, 0n, 0n], skb = BigInt(sk); if (skb > M.B - 1n) skb = M.B - 1n;
+    for (i = 0; i < 3; i++) { j2 = ia[i]; var Lo = C.aLo[j2], dimB = C.aHi[j2] - Lo + 1n; u = (T[i] + Z * T[3 + i] - T[6 + i]) / (T[9 + i] - T[6 + i]); if (!(u > 0)) u = 0; if (u >= 1) u = 1 - 1e-16;
+      var ob = BigInt(Math.floor(u * Number(dimB))); if (ob > dimB - 1n) ob = dimB - 1n; if (ob < 0n) ob = 0n; cb[i] = Lo + ob; }
+    if (sec === 'x' || sec === 'y' || sec === 'z') { var axb = sec === 'x' ? 0 : sec === 'y' ? 1 : 2; if (skb >= C.aLo[ia[axb]] && skb <= C.aHi[ia[axb]]) cb[axb] = skb; }
+    else if (sec === 'xy' || sec === 'xz' || sec === 'yz') { var q0 = sec === 'yz' ? 1 : 0, q1 = sec === 'xy' ? 1 : 2, vq = cb[q0]; if (vq < C.aLo[ia[q1]]) vq = C.aLo[ia[q1]]; if (vq > C.aHi[ia[q1]]) vq = C.aHi[ia[q1]]; cb[q1] = vq; }
+    IDV.xc = cb[0]; IDV.yc = cb[1]; IDV.zc = cb[2]; return M.L + cb[0] + M.B * cb[1] + M.B * M.B * cb[2];
+  }
+  function idvToro(k, sx, sy) {   /* identidad visible del píxel en la región k del toroide de dominio: inversión de (θ, φ) por Newton desde el centro de la región, u = ⌊B·θ/2π⌋, v = ⌊B²·φ/2π⌋ */
+    var F = IDV.fr, ix = C.ix[k], iy = C.iy[k], iz = C.iz[k];
+    if (IDV.stT * F.S / DIST < 2) {   /* elemento de menos de 2 px: el punto dibujado es la posición de la región; su identidad es la del entero central de la región (T-RNAVE: posición ↔ identidad), estable al girar */
+      if (IDV.num) { var xm = Math.floor((IDV.aLoF[ix] + IDV.aHiF[ix] - 1) / 2), ym = Math.floor((IDV.aLoF[iy] + IDV.aHiF[iy] - 1) / 2), zm = Math.floor((IDV.aLoF[iz] + IDV.aHiF[iz] - 1) / 2); IDV.xc = xm; IDV.yc = ym; IDV.zc = zm; return IDV.Lc + xm + IDV.Bc * ym + IDV.Bc * IDV.Bc * zm; }
+      var xb = (C.aLo[ix] + C.aHi[ix]) / 2n, yb0 = (C.aLo[iy] + C.aHi[iy]) / 2n, zb0 = (C.aLo[iz] + C.aHi[iz]) / 2n; IDV.xc = xb; IDV.yc = yb0; IDV.zc = zb0; return M.L + xb + M.B * yb0 + M.B * M.B * zb0; }
+    var m = F.mT, Bn = F.Bn, TWO = 2 * Math.PI, th = TWO * IDV.fxT[C.ix[k]], ph = TWO * (IDV.fxT[C.iy[k]] / Bn + IDV.fxT[C.iz[k]] - 0.5 / Bn), tx = sx + 0.5, ty = sy + 0.5, it, j00 = 1, j01 = 0, j10 = 0, j11 = 1, det = 1;
+    for (it = 0; it < 4; it++) {
+      var ct = Math.cos(th), st = Math.sin(th), cp = Math.cos(ph), sp = Math.sin(ph), w = 2.1 + 0.55 * cp, P0 = w * ct, P1 = 0.55 * sp, P2 = w * st, A0 = -w * st, A2 = w * ct, B0 = -0.55 * sp * ct, B1 = 0.55 * cp, B2 = -0.55 * sp * st;
+      var X = m[0] * P0 + m[1] * P1 + m[2] * P2, Y = m[3] * P0 + m[4] * P1 + m[5] * P2, Zr = m[6] * P0 + m[7] * P1 + m[8] * P2, dz = DIST + Zr + 0.0001, f = F.S / dz, g = f / dz;
+      var XA = m[0] * A0 + m[2] * A2, YA = m[3] * A0 + m[5] * A2, ZA = m[6] * A0 + m[8] * A2, XB = m[0] * B0 + m[1] * B1 + m[2] * B2, YB = m[3] * B0 + m[4] * B1 + m[5] * B2, ZB = m[6] * B0 + m[7] * B1 + m[8] * B2;
+      j00 = XA * f - X * g * ZA; j01 = XB * f - X * g * ZB; j10 = -(YA * f - Y * g * ZA); j11 = -(YB * f - Y * g * ZB); det = j00 * j11 - j01 * j10; if (Math.abs(det) < 1e-12) break;
+      var ex = tx - (F.ox + X * f), ey = ty - (F.oy - Y * f); if (Math.abs(ex) + Math.abs(ey) < 0.02) break;
+      var dth = (j11 * ex - j01 * ey) / det, dph = (-j10 * ex + j00 * ey) / det; if (Math.abs(dth) > 0.2) dth = 0.2 * Math.sign(dth); if (Math.abs(dph) > 0.2) dph = 0.2 * Math.sign(dph);   /* paso acotado: permanece en la hoja frontal del elemento */
+      th += dth; ph += dph; }
+    var fu = th / TWO, fv = ph / TWO; fu -= Math.floor(fu); fv -= Math.floor(fv);
+    var sec = U.sec, sk = Math.max(0, Math.floor(U.secK));
+    if (IDV.num) { var Bc = IDV.Bc, B2 = Bc * Bc, u = Math.floor(fu * Bc), v = Math.floor(fv * B2); if (u > Bc - 1) u = Bc - 1; if (v > B2 - 1) v = B2 - 1; if (sk > Bc - 1) sk = Bc - 1;
+      var y = v % Bc, z = (v - y) / Bc, cl = function (t, i) { return Math.max(IDV.aLoF[i], Math.min(IDV.aHiF[i] - 1, t)); };   /* la identidad pertenece a la región representada por el elemento frontal */
+      u = cl(u, ix); y = cl(y, iy); z = cl(z, iz);
+      if (sec === 'x') u = cl(sk, ix); else if (sec === 'y') y = cl(sk, iy); else if (sec === 'z') z = cl(sk, iz); else if (sec === 'xy') y = cl(u, iy); else if (sec === 'xz') z = cl(u, iz); else if (sec === 'yz') z = cl(y, iz);
+      IDV.xc = u; IDV.yc = y; IDV.zc = z; return IDV.Lc + u + Bc * y + B2 * z; }
+    var E52 = 4503599627370496, Bb = M.B, ub = (BigInt(Math.floor(fu * E52)) * Bb) >> 52n, vb = (BigInt(Math.floor(fv * E52)) * Bb * Bb) >> 52n, skb = BigInt(sk);
+    var yb = vb % Bb, zb = vb / Bb, clb = function (t, i) { return t < C.aLo[i] ? C.aLo[i] : t > C.aHi[i] ? C.aHi[i] : t; };
+    ub = clb(ub, ix); yb = clb(yb, iy); zb = clb(zb, iz);
+    if (sec === 'x') ub = clb(skb, ix); else if (sec === 'y') yb = clb(skb, iy); else if (sec === 'z') zb = clb(skb, iz); else if (sec === 'xy') yb = clb(ub, iy); else if (sec === 'xz') zb = clb(ub, iz); else if (sec === 'yz') zb = clb(yb, iz);
+    IDV.xc = ub; IDV.yc = yb; IDV.zc = zb; return M.L + ub + Bb * yb + Bb * Bb * zb;
+  }
+  function idvIndice(g, sx, sy, mode) {   /* clase (índice de pixCols) de la identidad visible del píxel cuyo elemento frontal es g; −1 = no se muestra (solo incidencias) */
+    var kd = gKind(g), k = gBase(g), ci;
+    if (kd === 'rc' || kd === 'rt') { var wa = kd === 'rc' ? REF.wts : REF.wPr, o = 4 * k; if (mode === 'st') return idvRgb(wa[o] / wa[o + 3], wa[o + 1] / wa[o + 3], wa[o + 2] / wa[o + 3]); return wa[o] > 0.5 ? 0 : wa[o + 3] > 0.5 ? 3 : wa[o + 1] > 0.5 ? 1 : 2; }   /* entero refinado: su clase */
+    if (M.indiv) { var wc = kd === 'c' ? C.wts : C.wPr, oc = 4 * k; if (mode === 'st') return idvRgb(wc[oc] / wc[oc + 3], wc[oc + 1] / wc[oc + 3], wc[oc + 2] / wc[oc + 3]); ci = wc[oc] > 0.5 ? 0 : wc[oc + 3] > 0.5 ? 3 : wc[oc + 1] > 0.5 ? 1 : 2;
+      if (ci === 2 && !(C.low && C.low[k])) {   /* entero individual cuyo resultado regional aún no está: su clase individual por identidad */
+        var xi = C.ix[k], ni = IDV.num ? IDV.Lc + xi + IDV.Bc * C.iy[k] + IDV.Bc * IDV.Bc * C.iz[k] : M.L + BigInt(xi) + M.B * BigInt(C.iy[k]) + M.B * M.B * BigInt(C.iz[k]); ci = idvClase(ni, IDV.num ? xi : BigInt(xi), IDV.num ? C.iy[k] : BigInt(C.iy[k]), IDV.num ? C.iz[k] : BigInt(C.iz[k]), mode, kd === 'c' ? 0 : 1); }
+      return ci; }
+    var n = kd === 'c' ? idvCubo(k, sx, sy) : idvToro(k, sx, sy); IDV.reg++;
+    if (mode === 'st') return idvSt();
+    ci = idvClase(n, IDV.xc, IDV.yc, IDV.zc, mode, kd === 'c' ? 0 : 1);
+    return U.onlyInc && ci !== 0 && ci !== 3 ? -1 : ci;
+  }
+  function idvRgb(r, g, b) { var q = IDV.rgb8; q[0] = Math.round(r * 255); q[1] = Math.round(g * 255); q[2] = Math.round(b * 255); return -2; }
+  function idvSt() {   /* estructura de la identidad recuperada (x, z): la misma fórmula original del refinamiento, matiz por z y luminosidad por x, con (x, z) exactos */
+    var Bm = Math.max(1, Number(M.B) - 1), cc = hsl2rgb(200 + 120 * Math.min(1, Number(IDV.zc) / Bm), 0.7, (45 + 25 * Math.min(1, Number(IDV.xc) / Bm)) / 100); return idvRgb(cc[0], cc[1], cc[2]); }
+  function idvWorker() {   /* tercera instancia del mismo Worker (misma fuente Blob y motor): la primalidad por identidad no espera ni interrumpe el recorrido regional */
+    if (IDV.w || IDV.wFail) return IDV.w;
+    try { ttGetWorker(); if (!workerURL) throw new Error('sin Worker'); IDV.w = new Worker(workerURL);
+      IDV.w.onmessage = function (e) { var cb = IDV.cb; IDV.cb = null; if (cb) cb(e.data); };
+      IDV.w.onerror = function (ev) { IDV.wFail = true; try { IDV.w.terminate(); } catch (x) {} IDV.w = null; var cb = IDV.cb; IDV.cb = null; if (cb) cb({ err: 'Worker: ' + String(ev && ev.message || 'error') }); };
+    } catch (x) { IDV.wFail = true; IDV.w = null; }
+    return IDV.w;
+  }
+  function idvBomba() {   /* un lote en vuelo; orden: identidades del cubo, caja refinada, toroide de dominio; nada se pide dos veces ni se recalcula lo conservado */
+    if (IDV.busy) return; var lote = [], vist = new Set(), cap = IDV.lote || 4096, colas = [IDV.q0, IDV.qR, IDV.q1], ci, qi;
+    for (ci = 0; ci < 3 && lote.length < cap; ci++) { var Q = colas[ci]; for (qi = 0; qi < Q.length && lote.length < cap; qi++) { var kq = Q[qi]; if (vist.has(kq) || IDV.pr.has(kq)) continue; vist.add(kq); lote.push(kq); } Q.splice(0, qi); }
+    if (!lote.length) return;
+    IDV.busy = true; IDV.jobs++; IDV.pedidos += lote.length; var t0 = performance.now();
+    var job = { t: 'scan', kind: 'ids', num: IDV.num, ns: IDV.num ? Float64Array.from(lote) : lote.map(String), memBytes: CAS ? CAS.proceso() : 0, tMax: Math.max(20, U.frameMs) };
+    var fin = function (d) { IDV.busy = false; IDV.ms += performance.now() - t0;
+      if (!d || d.err) { M.notes.push('Worker (identidades): ' + (d ? d.err : '?')); return; }
+      var r = d.r, fl = r.flags, h = r.hechos, i, c;
+      for (i = 0; i < h; i++) { c = fl[i] & 1 ? 0 : fl[i] & 2 ? 1 : fl[i] & 64 ? 2 : 4; IDV.pr.set(lote[i], c); if (c === 4) { IDV.nd++; idvAuditar(lote[i]); } }
+      IDV.resueltos += h; if (h < lote.length) { IDV.sus++; IDV.q0 = lote.slice(h).concat(IDV.q0); }   /* suspensión: el resto vuelve al frente; lo resuelto queda conservado */
+      if (IDV.pr.size > IDV.max) { var itr = IDV.pr.keys(), quitar = IDV.pr.size - Math.floor(IDV.max * 0.75); while (quitar-- > 0) IDV.pr.delete(itr.next().value); }   /* T-CAS: residencia acotada (los más antiguos) */
+      if (REF.on) refColor(); GL.pixDirty = true; V.dirty = true; request(); };
+    var w = idvWorker();
+    if (w) { IDV.cb = fin; w.postMessage(job); }
+    else setTimeout(function () { var d; try { d = { r: scanJob(job) }; } catch (x) { d = { err: String(x.message || x) }; } fin(d); }, 0);
+  }
+  function idvAuditar(key) {   /* identidad cuya raíz excede la base admitida: verificador existente del auditor (adaptador), si esta página lo ofrece */
+    var ad = AD(); if (!ad || !ad.verificarNumero || !ad.capacidades().numero) return; IDV.aud.push(key); idvAudSig(); }
+  function idvAudSig() {
+    var ad = AD(); while (IDV.audAct < 8 && IDV.aud.length) { var key = IDV.aud.shift(); IDV.audAct++;
+      (function (key) { ad.verificarNumero(String(key)).then(function (r) { IDV.audAct--; var es = r && r.estado, tx = r ? (isEn() ? r.veredicto_en : r.veredicto_es) || es : '';
+        if (es === 'PRIMO_DETERMINISTA') IDV.pr.set(key, 0); else if (es === 'COMPUESTO_VERIFICADO') IDV.pr.set(key, 1); else if (es === 'NO_PRIMO') IDV.pr.set(key, 2);
+        AUDN.set(String(key), { st: es === 'PRIMO_DETERMINISTA' ? 'primo' : es === 'COMPUESTO_VERIFICADO' ? 'compuesto' : 'nd', txt: tx });
+        if (M.sel !== null && String(M.sel) === String(key)) { M.selCl = classify(M.sel); selInfo(); } if (REF.on) refColor(); V.dirty = true; request(); idvAudSig(); }, function () { IDV.audAct--; idvAudSig(); }); })(key); }
+  }
   /* ===== Identidad de cada elemento dibujado (gid): [0,N) región/entero del cubo · [N,2N) su imagen en el toroide · [2N, 2N+R) entero refinado · [2N+R, 2N+2R) su imagen toroidal ===== */
   function gKind(g) { var N = C.N; return g < N ? 'c' : g < 2 * N ? 't' : g < 2 * N + REF.n ? 'rc' : 'rt'; }
   function gBase(g) { var N = C.N; return g < N ? g : g < 2 * N ? g - N : g < 2 * N + REF.n ? g - 2 * N : g - 2 * N - REF.n; }
@@ -478,9 +936,10 @@
     if (kd === 'c' || kd === 't') {
       if (!M.indiv) { var X0 = C.aLo[C.ix[k]], Y0 = C.aLo[C.iy[k]], Z0 = C.aLo[C.iz[k]]; return { region: true, k: k, x0: X0, x1: C.aHi[C.ix[k]] + 1n, y0: Y0, y1: C.aHi[C.iy[k]] + 1n, z0: Z0, z1: C.aHi[C.iz[k]] + 1n, n: TT.dir(M.L, M.B, X0, Y0, Z0) }; }
       x = BigInt(C.ix[k]); y = BigInt(C.iy[k]); z = BigInt(C.iz[k]); w = C.wPr; f = 4 * k;
-      cl = !M.multOK ? 'pend' : (C.low[k] ? 'ninguna' : C.prND ? 'nd' : C.fPr[k] > 0 ? 'primo' : 'compuesto');
-    } else { x = REF.x0 + BigInt(k % REF.nx); y = REF.y0 + BigInt(Math.floor(k / REF.nx) % REF.ny); z = REF.z0 + BigInt(Math.floor(k / (REF.nx * REF.ny))); f = REF.flags[k]; cl = f & 64 ? 'ninguna' : f & 32 ? 'nd' : f & 1 ? 'primo' : 'compuesto'; }
+      cl = !celdaLista(k, 'pr') ? 'pend' : (C.low[k] ? 'ninguna' : C.prND ? 'nd' : C.fPr[k] > 0 ? 'primo' : 'compuesto');
+    } else { x = REF.x0 + BigInt(k % REF.nx); y = REF.y0 + BigInt(Math.floor(k / REF.nx) % REF.ny); z = REF.z0 + BigInt(Math.floor(k / (REF.nx * REF.ny))); f = REF.flags[k]; var cR = refPrCl(k, false); cl = f & 64 ? 'ninguna' : cR === 0 ? 'primo' : cR === 1 ? 'compuesto' : cR === 4 ? 'nd' : 'pend'; }
     var n = TT.dir(M.L, M.B, x, y, z), au = AUDN.get(String(n));
+    if (cl === 'pend' || cl === 'nd') { idvSync(); var cI = IDV.pr.get(IDV.num ? Number(n) : n); if (cI === 0) cl = 'primo'; else if (cI === 1) cl = 'compuesto'; }   /* resultado individual conservado (IDV) */
     if (primeKnown(n)) cl = 'primo';
     else if (au && au.st === 'compuesto') cl = 'compuesto';
     return { region: false, k: k, x: x, y: y, z: z, n: n, cl: cl, u: x, v: y + M.B * z };
@@ -588,7 +1047,7 @@
     if (V.hov >= 0 && V.hov < 2 * C.N + 2 * REF.n) { var eh = elemInfo(V.hov); h.push('<div class="tt-hv">' + Lg('Puntero: ', 'Pointer: ') + (eh.region ? 'n₀ = ' + esc(fmtB(eh.n)) + ' · ' + Lg('región', 'region') : 'n = ' + esc(fmtB(eh.n)) + ' · (' + eh.x + ', ' + eh.y + ', ' + eh.z + ')' + (eh.cl === 'primo' ? ' · ' + Lg('primo', 'prime') : eh.cl === 'compuesto' ? ' · ' + Lg('compuesto', 'composite') : '')) + '</div>'); }
     var lg = U.mode === 'pr' || U.mode === 'st' ? '<span class="pr">●</span> ' + Lg('primo', 'prime') + ' · <span style="color:#e11d48">●</span> ' + Lg('compuesto', 'composite') + ' · <span style="color:#facc15">●</span> ' + Lg('certificado', 'certified')
       : '<span style="color:' + colStr(hlRGB(U.mode).concat([1]), 0) + '">■</span> ' + esc(propName(U.mode)) + ' · ' + Lg('toroide: ', 'torus: ') + '<span class="pr">●</span> ' + Lg('primo', 'prime') + ' <span style="color:#e11d48">●</span> ' + Lg('compuesto', 'composite');
-    if (REP.regional > 0 || U.rep === 'den' || !M.indiv) lg += ' · <span style="color:#a78bfa">■</span> ' + Lg('región (varias posiciones por píxel): densidad de ', 'region (several positions per pixel): density of ') + esc(propName(U.mode === 'st' ? 'pr' : U.mode)) + ' 0→1';
+    if (REP.regional > 0 || U.rep === 'den') lg += ' · <span style="color:#a78bfa">■</span> ' + Lg('región (varias posiciones por píxel): densidad de ', 'region (several positions per pixel): density of ') + esc(propName(U.mode === 'st' ? 'pr' : U.mode)) + ' 0→1';
     h.push('<div class="tt-hl">' + lg + ' · ' + Lg('2 dedos: desplazar', '2 fingers: pan') + '</div>');
     el.innerHTML = h.join('');
   }
@@ -609,7 +1068,7 @@
     } else h.push('<span class="tt-warn">' + Lg('Fuera del dominio visible actual: la identidad se conserva, pero n no pertenece a [L, L+B³−1].', 'Outside the current visible domain: the identity is kept, but n is not in [L, L+B³−1].') + '</span>');
     if (M.selRegion) { var R0 = M.selRegion, R = { x0: BigInt(R0.x0), x1: BigInt(R0.x1), y0: BigInt(R0.y0), y1: BigInt(R0.y1), z0: BigInt(R0.z0), z1: BigInt(R0.z1) }, card = (R.x1 - R.x0) * (R.y1 - R.y0) * (R.z1 - R.z0),
         mm = M.B < TWO53 ? multiplosCaja({ x0: Number(R.x0), x1: Number(R.x1), y0: Number(R.y0), y1: Number(R.y1), z0: Number(R.z0), z1: Number(R.z1) }, Number(M.p), Number(M.L % M.p), Number(M.B % M.p), Number(M.B * M.B % M.p), 4000000) : null,
-        npR = (M.multOK && !C.prND && C.nPr && R0.k !== undefined && !M.indiv) ? C.nPr[R0.k] : null;
+        npR = ((R0.k !== undefined && celdaLista(R0.k, 'pr')) && !C.prND && C.nPr && R0.k !== undefined && !M.indiv) ? C.nPr[R0.k] : null;
       h.push('<span class="tt-warn">' + Lg('Región: x∈[', 'Region: x∈[') + R.x0 + ',' + (R.x1 - 1n) + '] y∈[' + R.y0 + ',' + (R.y1 - 1n) + '] z∈[' + R.z0 + ',' + (R.z1 - 1n) + '] · ' + Lg('enteros', 'integers') + ' |R| = ' + fmtB(card) + ' · ' + Lg('primos en R = ', 'primes in R = ') + (npR === null ? '—' : fmtB(BigInt(Math.round(npR)))) + ' · ' + Lg('densidad = ', 'density = ') + (npR === null ? '—' : (npR / Number(card)).toFixed(4)) + ' · ' + Lg('múltiplos de p en R = ', 'multiples of p in R = ') + (mm === null ? Lg('no calculado (región demasiado grande para el hilo principal)', 'not computed (region too large for the main thread)') : mm) + '</span>');
       h.push(Lg('Una región no es un entero: su color es la densidad (escala violeta), nunca el verde de primo. El entero mostrado es el primero de la región (n₀ = esquina mínima). Al acercar, la región visible se refina a enteros individuales; «Ir a n» elige un entero concreto.', 'A region is not an integer: its colour is the density (violet scale), never the prime green. The integer shown is the first of the region (n₀ = minimum corner). Zooming in refines the visible region to individual integers; “Go to n” picks a concrete integer.')); }
     h.push(Lg('Clasificación: ', 'Classification: ') + (cl.st === 'nd' || cl.st === 'rechazada' ? '<span class="tt-warn">' : '<span>') + esc(cl.txt) + '</span>');
@@ -644,7 +1103,8 @@
     el.textContent = Lg('Representación: ', 'Representation: ') + (REP.cubo ? Lg('cubo ', 'cube ') + (REP.cubo === 'pixel' ? Lg('píxel', 'pixel') : Lg('celda', 'cell')) + ' (' + f(REP.sC) + ' px/' + (M.indiv ? Lg('entero', 'integer') : Lg('región', 'region')) + ')' : '') + (REP.toro ? ' · ' + Lg('toroide ', 'torus ') + (REP.toro === 'pixel' ? Lg('píxel', 'pixel') : Lg('celda', 'cell')) + ' (' + f(REP.sT) + ' px)' : '') +
       ' · ' + Lg('elementos ', 'elements ') + fmtB(BigInt(REP.elems)) + ' · ' + Lg('píxeles usados ', 'pixels used ') + fmtB(BigInt(REP.px)) + ' (' + Lg('individuales ', 'individual ') + fmtB(BigInt(REP.single)) + ' · ' + Lg('regionales ', 'regional ') + fmtB(BigInt(REP.regional)) + ')' +
       ' · CPU ' + f(REP.cpu) + ' ms' + (GL.on ? ' · GPU ' + (REP.gpu !== null ? f(REP.gpu) + ' ms' : Lg('no medible aquí', 'not measurable here')) : '') + ' · ' + Lg('memoria de representación ', 'representation memory ') + f((REP.bytesC + REP.bytesPX) / 1048576) + ' MB (' + f(REP.bytesElem) + ' B/' + Lg('elemento', 'element') + ')' +
-      (REF.on ? ' · ' + Lg('refinamiento: ', 'refinement: ') + fmtB(BigInt(REF.n)) + Lg(' enteros individuales en x∈[', ' individual integers in x∈[') + REF.x0 + ',' + (REF.x0 + BigInt(REF.nx) - 1n) + ']' : '') + ' · ' + Lg('presupuestos: memoria ', 'budgets: memory ') + fmtB(BigInt(cellMax())) + Lg(' elementos · proceso ', ' elements · processing ') + (procMax() === Infinity ? Lg('sin cota por fotograma en CPU (WebGL2)', 'no per-frame CPU bound (WebGL2)') : fmtB(BigInt(procMax())) + Lg(' enteros/fotograma (', ' integers/frame (') + f(REP.nsElem || NS_ELEM0) + ' ns/' + Lg('elemento', 'element') + (REP.nsMedido ? Lg(' medido)', ' measured)') : Lg(' estimado)', ' estimated)'))) + ' · ' + Lg('clasificaciones reutilizadas ', 'classifications reused ') + fmtB(BigInt(REP.reusadas)) + ' · ' + Lg('recorridos del dominio ', 'domain scans ') + REP.scans;
+      (REF.on ? ' · ' + Lg('refinamiento: ', 'refinement: ') + fmtB(BigInt(REF.n)) + Lg(' enteros individuales en x∈[', ' individual integers in x∈[') + REF.x0 + ',' + (REF.x0 + BigInt(REF.nx) - 1n) + ']' : '') + ' · ' + Lg('presupuestos: memoria ', 'budgets: memory ') + fmtB(BigInt(cellMax())) + Lg(' elementos · proceso ', ' elements · processing ') + (procMax() === Infinity ? Lg('sin cota por fotograma en CPU (WebGL2)', 'no per-frame CPU bound (WebGL2)') : fmtB(BigInt(procMax())) + Lg(' enteros/fotograma (', ' integers/frame (') + f(REP.nsElem || NS_ELEM0) + ' ns/' + Lg('elemento', 'element') + (REP.nsMedido ? Lg(' medido)', ' measured)') : Lg(' estimado)', ' estimated)'))) + ' · ' + Lg('clasificaciones reutilizadas ', 'classifications reused ') + fmtB(BigInt(REP.reusadas)) + ' · ' + Lg('recorridos del dominio ', 'domain scans ') + REP.scans +
+      (REP.idv ? ' · ' + Lg('identidades visibles por direccionamiento reversible: ', 'visible identities by reversible addressing: ') + fmtB(BigInt(REP.idv.regionales)) + Lg(' píxeles · primalidad pendiente en ', ' pixels · primality pending in ') + fmtB(BigInt(REP.idv.pendientes)) + Lg(' · resultados conservados ', ' · kept results ') + fmtB(BigInt(REP.idv.conservadas)) : '');
   }
 
 
@@ -669,7 +1129,7 @@
     return GL.ok;
   }
   function glUpload() { /* los datos por celda no cambian con la cámara; solo se reordenan al dibujar */ }
-  function glRelease() { if (!GL.gl) return; var g = GL.gl; try { Object.keys(GP.buf).forEach(function (k) { g.deleteBuffer(GP.buf[k].buf); g.deleteVertexArray(GP.buf[k].vao); }); if (GP.fbo) { g.deleteFramebuffer(GP.fbo); g.deleteTexture(GP.tex); g.deleteTexture(GP.dtex); g.deleteFramebuffer(GP.idf); g.deleteTexture(GP.idTex); g.deleteTexture(GP.idDep); } Object.keys(GP.buf).forEach(function (k) { if (GP.buf[k].ibuf) { g.deleteBuffer(GP.buf[k].ibuf); g.deleteVertexArray(GP.buf[k].vaoI); } }); if (GP.idProg) g.deleteProgram(GP.idProg); } catch (e) {} GP.ok = null; GP.idf = null; GP.ids = null; GP.buf = {}; GP.fbo = null; GP.W = 0; try { g.deleteBuffer(GL.ibuf); g.deleteBuffer(GL.qbuf); g.deleteVertexArray(GL.vao); g.deleteProgram(GL.prog); } catch (e) {} GL.ok = null; GL.gl = null; GL.data = null; GL.cap = 0; }
+  function glRelease() { if (!GL.gl) return; var g = GL.gl; try { Object.keys(GP.buf).forEach(function (k) { g.deleteBuffer(GP.buf[k].buf); g.deleteVertexArray(GP.buf[k].vao); }); if (GP.fbo) { g.deleteFramebuffer(GP.fbo); g.deleteTexture(GP.tex); g.deleteTexture(GP.dtex); g.deleteFramebuffer(GP.idf); g.deleteTexture(GP.idTex); g.deleteTexture(GP.idDep); } Object.keys(GP.buf).forEach(function (k) { if (GP.buf[k].ibuf) { g.deleteBuffer(GP.buf[k].ibuf); g.deleteVertexArray(GP.buf[k].vaoI); } }); if (GP.idProg) g.deleteProgram(GP.idProg); if (GP.blit) { g.deleteProgram(GP.blit); g.deleteTexture(GP.btex); g.deleteVertexArray(GP.blitVao); } } catch (e) {} GP.blit = null; GP.btex = null; GP.blitVao = null; GP.ok = null; GP.idf = null; GP.ids = null; GP.buf = {}; GP.fbo = null; GP.W = 0; try { g.deleteBuffer(GL.ibuf); g.deleteBuffer(GL.qbuf); g.deleteVertexArray(GL.vao); g.deleteProgram(GL.prog); } catch (e) {} GL.ok = null; GL.gl = null; GL.data = null; GL.cap = 0; }
   function glDrawItems(items, mC, half) {   /* celdas ≥ 6 px (translúcidas, ordenadas por profundidad); la capa de píxeles ya está en el lienzo */
     var g = GL.gl, dpr = Math.min(2, window.devicePixelRatio || 1), bw = Math.round(W * dpr), bh = Math.round(H * dpr), n = items.length;
     if (GL.cv.width !== bw || GL.cv.height !== bh) { GL.cv.width = bw; GL.cv.height = bh; }
@@ -705,7 +1165,7 @@
       var rfs = '#version 300 es\nprecision highp float; uniform highp sampler2D uT; uniform highp sampler2D uD; uniform float uDpr, uSt, uDen; uniform vec3 uC0, uC1, uC2, uC3; out vec4 o;\n' +
         'vec3 hsl(float h, float s, float l){ vec3 k = mod(vec3(0.0, 8.0, 4.0) + h * 12.0, 12.0); float a = s * min(l, 1.0 - l); return l - a * max(vec3(-1.0), min(min(k - 3.0, 9.0 - k), vec3(1.0))); }\n' +
         'void main(){ ivec2 p = ivec2(floor(gl_FragCoord.xy / uDpr)); vec4 w = texelFetch(uT, p, 0); float t = w.x + w.y + w.z + w.w; vec3 c;\n' +
-        ' if (uSt > 0.5) { if (w.w <= 0.0) discard; c = w.xyz / w.w; } else { if (t <= 0.0) discard; if (t < 1.5 && uDen < 0.5) c = w.x > 0.5 ? uC0 : (w.w > 0.5 ? uC3 : (w.y > 0.5 ? uC1 : uC2)); else c = hsl(270.0 / 360.0, 0.7, 0.2 + 0.5 * clamp((w.x + w.w) / t, 0.0, 1.0)); }\n' +
+        ' if (uSt > 0.5) { if (w.w <= 0.0) discard; c = w.xyz / w.w; } else { if (t <= 0.0 && !(w.z < 0.0 && w.x == 0.0 && w.y == 0.0 && w.w == 0.0)) discard; if (w.z < 0.0 && w.x == 0.0 && w.y == 0.0 && w.w == 0.0) c = uC2; else if (t < 1.5 && uDen < 0.5) c = w.x > 0.5 ? uC0 : (w.w > 0.5 ? uC3 : (w.y > 0.5 ? uC1 : uC2)); else if (w.z < 0.0 && w.x == 0.0 && w.y == 0.0 && w.w == 0.0) c = uC2; else c = hsl(270.0 / 360.0, 0.7, 0.2 + 0.5 * clamp((w.x + w.w) / t, 0.0, 1.0)); }\n' +
         ' gl_FragDepth = texelFetch(uD, p, 0).r; o = vec4(c, 1.0); }';
       GP.res = link(rvs, rfs); ['uT', 'uD', 'uDpr', 'uSt', 'uDen', 'uC0', 'uC1', 'uC2', 'uC3'].forEach(function (n) { GP.ur[n] = g.getUniformLocation(GP.res, n); });
       GP.vaoR = g.createVertexArray(); GP.ok = true;
@@ -774,6 +1234,21 @@
     for (y = 0; y < h; y++) for (x = 0; x < w; x++) out[(h - 1 - y) * w + x] = raw[4 * (y * w + x)];
     GP.ids = out; GP.idRead = GP.idFrame; return out;
   }
+  function glBlitPX() {   /* WebGL2: la imagen de identidades individuales (PX.img, calculada una sola vez por fotograma) se dibuja como textura: misma semántica cromática que Canvas 2D */
+    var g = GL.gl, dpr = Math.min(2, window.devicePixelRatio || 1), bw = Math.round(W * dpr), bh = Math.round(H * dpr);
+    if (!GP.blit) {
+      var sh = function (t, src) { var o = g.createShader(t); g.shaderSource(o, src); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(o)); return o; };
+      var pr = g.createProgram(); g.attachShader(pr, sh(g.VERTEX_SHADER, '#version 300 es\nvoid main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }'));
+      g.attachShader(pr, sh(g.FRAGMENT_SHADER, '#version 300 es\nprecision highp float; uniform highp sampler2D uI; uniform float uDpr; uniform vec2 uWH; out vec4 o;\nvoid main(){ ivec2 p = ivec2(floor(gl_FragCoord.xy / uDpr)); p.y = int(uWH.y) - 1 - p.y; if (p.x < 0 || p.y < 0 || p.x >= int(uWH.x) || p.y >= int(uWH.y)) discard; vec4 c = texelFetch(uI, p, 0); if (c.a < 0.5) discard; o = vec4(c.rgb, 1.0); }'));
+      g.linkProgram(pr); if (!g.getProgramParameter(pr, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(pr));
+      GP.blit = pr; GP.blitVao = g.createVertexArray(); GP.btex = g.createTexture(); g.bindTexture(g.TEXTURE_2D, GP.btex); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+      GP.bu = { uI: g.getUniformLocation(pr, 'uI'), uDpr: g.getUniformLocation(pr, 'uDpr'), uWH: g.getUniformLocation(pr, 'uWH') }; }
+    if (GL.cv.width !== bw || GL.cv.height !== bh) { GL.cv.width = bw; GL.cv.height = bh; }
+    g.bindFramebuffer(g.FRAMEBUFFER, null); g.viewport(0, 0, bw, bh); g.useProgram(GP.blit); g.disable(g.DEPTH_TEST); g.disable(g.BLEND);
+    g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, GP.btex); g.pixelStorei(g.UNPACK_ALIGNMENT, 1); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, W, H, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(PX.img.data.buffer, PX.img.data.byteOffset, PX.img.data.byteLength));
+    g.uniform1i(GP.bu.uI, 0); g.uniform1f(GP.bu.uDpr, W > 0 ? bw / W : 1); g.uniform2f(GP.bu.uWH, W, H);
+    g.bindVertexArray(GP.blitVao); g.drawArrays(g.TRIANGLES, 0, 3); g.bindVertexArray(null); REP.glInd = true;
+  }
   function setRenderer(kind) {
     var want = kind === 'gl' && glInit();
     if (kind === 'gl' && !want) { $('tt-rend').value = 'canvas'; $('tt-rendmsg').textContent = Lg('WebGL2 no disponible: se mantiene Canvas 2D.', 'WebGL2 unavailable: keeping Canvas 2D.') + (GL.err ? ' ' + GL.err : ''); }
@@ -819,17 +1294,26 @@
   }
   function pxLayer(groups, mode, tag) {   /* una capa con la misma semántica de color; se compone con la anterior por profundidad */
     var tot = 0, j = 0; groups.forEach(function (q) { tot += q.n; }); pxCap(tot); groups.forEach(function (q) { j = pxProject(q, j); }); REP.proyectados += j;
-    var z = PX.z, acc = PX.acc, id = PX.id, Wd = W, Hd = H, e, qq, x0, y0, x1, y1, xx, yy, p, d, lim, wa, wo, a0, a1, a2, a3, gg;
-    z.fill(Infinity); acc.fill(0); id.fill(-1);
+    var z = PX.z, acc = PX.acc, id = PX.id, Wd = W, Hd = H, e, qq, x0, y0, x1, y1, xx, yy, p, d, lim, wa, wo, a0, a1, a2, a3, gg, ind = idvActivo(mode);
+    z.fill(Infinity); id.fill(-1); if (!ind) acc.fill(0);   /* en la representación individual no se acumulan pesos (no se calcula lo no solicitado) */
     for (e = 0; e < j; e++) { qq = PX.sq[e]; x0 = Math.floor(PX.sx[e] - qq / 2 + 0.5); y0 = Math.floor(PX.sy[e] - qq / 2 + 0.5); x1 = Math.min(Wd, x0 + qq); y1 = Math.min(Hd, y0 + qq); if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; d = PX.sd[e]; gg = PX.gid[e];
       for (yy = y0; yy < y1; yy++) { p = yy * Wd + x0; for (xx = x0; xx < x1; xx++, p++) if (d < z[p]) { z[p] = d; id[p] = gg; } } }
+    if (!ind) {
     for (e = 0; e < j; e++) { qq = PX.sq[e]; x0 = Math.floor(PX.sx[e] - qq / 2 + 0.5); y0 = Math.floor(PX.sy[e] - qq / 2 + 0.5); x1 = Math.min(Wd, x0 + qq); y1 = Math.min(Hd, y0 + qq); if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
       lim = PX.sd[e] - PX.ge[e]; gg = PX.gid[e]; wa = wArr(gg, tag); wo = 4 * gBase(gg); a0 = wa[wo]; a1 = wa[wo + 1]; a2 = wa[wo + 2]; a3 = wa[wo + 3];
       for (yy = y0; yy < y1; yy++) { p = yy * Wd + x0; for (xx = x0; xx < x1; xx++, p++) if (lim <= z[p]) { acc[4 * p] += a0; acc[4 * p + 1] += a1; acc[4 * p + 2] += a2; acc[4 * p + 3] += a3; } } }
+    }
     var im = PX.img.data, st = mode === 'st', den = U.rep === 'den', pc = pixCols(mode), A = Wd * Hd, t, c, o, zc = PX.zc;
-    for (p = 0; p < A; p++) { o = 4 * p; a0 = acc[o]; a1 = acc[o + 1]; a2 = acc[o + 2]; a3 = acc[o + 3]; t = a0 + a1 + a2 + a3; if (t <= 0 || z[p] >= zc[p]) continue;
+    if (ind) {   /* representación individual (T-TAC-22.6): cada píxel toma la clase de UNA identidad, la frontal (colisión de proyección resuelta por profundidad);
+                    si el elemento frontal es una región, su identidad visible se obtiene por direccionamiento reversible (idvIndice). Sin suma de pesos, sin densidad. */
+      var p255 = pc.map(function (cc) { return [Math.round(cc[0] * 255), Math.round(cc[1] * 255), Math.round(cc[2] * 255)]; }), ci, cq;
+      for (p = 0; p < A; p++) { gg = id[p]; if (gg < 0 || z[p] >= zc[p]) continue; ci = idvIndice(gg, p % Wd, (p / Wd) | 0, mode); if (ci === -2) cq = IDV.rgb8; else if (ci < 0) continue; else cq = p255[ci];   /* −2: color de estructura de la identidad recuperada */ o = 4 * p;
+        im[o] = cq[0]; im[o + 1] = cq[1]; im[o + 2] = cq[2]; im[o + 3] = 255; zc[p] = z[p]; PX.vid[p] = gg; PX.kind[p] = 1; }
+      return; }
+    for (p = 0; p < A; p++) { o = 4 * p; a0 = acc[o]; a1 = acc[o + 1]; a2 = acc[o + 2]; a3 = acc[o + 3]; t = a0 + a1 + a2 + a3; if ((t <= 0 && !(a2 < 0 && a0 === 0 && a1 === 0 && a3 === 0)) || z[p] >= zc[p]) continue;
       if (st) { c = [a0 / a3, a1 / a3, a2 / a3]; PX.kind[p] = 1; }
       else if (t < 1.5 && !den) { c = a0 > 0.5 ? pc[0] : a3 > 0.5 ? pc[3] : a1 > 0.5 ? pc[1] : pc[2]; PX.kind[p] = 1; }       /* un solo entero en el píxel: color de su clase */
+      else if (a2 < 0 && a0 === 0 && a1 === 0 && a3 === 0) { c = COLS.ot; PX.kind[p] = 1; }                                      /* región pendiente: indisponibilidad, no densidad cero */
       else { c = regionRGB((a0 + a3) / t); PX.kind[p] = 2; }                                                                    /* varias posiciones: representación regional */
       im[o] = Math.round(c[0] * 255); im[o + 1] = Math.round(c[1] * 255); im[o + 2] = Math.round(c[2] * 255); im[o + 3] = 255; zc[p] = z[p]; PX.vid[p] = id[p]; }
   }
@@ -850,17 +1334,18 @@
     if (V.follow) followSel();
     ctx.clearRect(0, 0, W, H); if (GL.on) { GL.gl.bindFramebuffer(GL.gl.FRAMEBUFFER, null); GL.gl.clearColor(0, 0, 0, 0); GL.gl.clearDepth(1); GL.gl.depthMask(true); GL.gl.clear(GL.gl.COLOR_BUFFER_BIT | GL.gl.DEPTH_BUFFER_BIT); }
     var mC = rotMat(V.auto), mT = rotMat(V.sync ? V.auto : V.tauto), k, i, n = C.nvis, sep = U.sep * 1.2, sp = sep * 0.5, sz = C.sz, f0 = Math.min(W, H) * 0.34 * V.zoom, Bn = Number(M.B), dom = U.torus && !isPts();
-    proj = { ids: [], x: [], y: [], r: [] };
+    proj = { ids: [], x: [], y: [], r: [] }; idvFrame(mC, mT, sp);
     var stT = Math.min(2 * Math.PI * 1.55 / C.G, 2 * Math.PI * 0.55 / (C.G * C.G)), stR = Math.min(2 * Math.PI * 1.55 / Bn, 2 * Math.PI * 0.55 / (Bn * Bn)), Z0 = [0, 0, 0];
     var gc = [], gt = [];
     if (U.cube) { gc.push({ key: 'c', n: C.nvis, list: C.vis, px: C.cx, py: C.cy, pz: C.cz, dx: C.dx, dy: C.dy, dz: C.dz, sep: sp, m: mC, size: sz, eps: sz * 0.5, gid: 0, org: Z0, w: C.wts });
       if (REF.on) gc.push({ key: 'rc', n: REF.nvis, list: REF.vis, axes: REF.axes, dx: null, sep: 0, m: mC, size: 2 / Bn, eps: 1 / Bn, gid: 2 * C.N, org: REF.org, base: REF.org, w: REF.wts }); }
     if (dom) { gt.push({ key: 't', n: C.nvis, list: C.vis, px: C.tx, py: C.ty, pz: C.tz, dx: null, sep: 0, m: mT, size: stT, eps: stT * 0.5, gid: C.N, org: Z0, w: C.wPr });
       if (REF.on) gt.push({ key: 'rt', n: REF.nvis, list: REF.vis, px: REF.tx, py: REF.ty, pz: REF.tz, dx: null, sep: 0, m: mT, size: stR, eps: stR * 0.5, gid: 2 * C.N + REF.n, org: REF.orgT, base: REF.orgT, w: REF.wPr }); }
-    if (!M.multOK && !M.scanSkip && (gc.length + gt.length) && C.nvis * (gc.length && gt.length ? 2 : 1) > repMax()) { gc = []; gt = []; ctx.fillStyle = '#ffd24a'; ctx.font = 'bold 12px ui-monospace,monospace'; ctx.fillText(Lg('clasificando el dominio en segundo plano (Worker)…', 'classifying the domain in the background (Worker)…'), 10, H - 12); }
+    /* T605: el cubo y el toroide no se suprimen mientras el resultado regional está pendiente; la disponibilidad se muestra por el color de cada resultado. */
     var cap = W * H / (LABPX * LABPX), sqC = [], sqT = [], pixC = [], pixT = [];
-    gc.forEach(function (q) { var r = q.size * f0 >= LABPX ? sqCollect(q, cap - sqC.length, []) : null; if (r) sqC = sqC.concat(r); else pixC.push(q); });
-    gt.forEach(function (q) { var r = q.size * f0 >= LABPX ? sqCollect(q, cap - sqT.length, []) : null; if (r) sqT = sqT.concat(r); else pixT.push(q); });
+    var regInd = !M.indiv && idvActivo(U.mode), regIndT = !M.indiv && idvActivo('pr');   /* en la representación individual una región no se dibuja como celda de densidad; sus píxeles muestran identidades */
+    gc.forEach(function (q) { var r = q.size * f0 >= LABPX && !(regInd && q.key === 'c') ? sqCollect(q, cap - sqC.length, []) : null; if (r) sqC = sqC.concat(r); else pixC.push(q); });
+    gt.forEach(function (q) { var r = q.size * f0 >= LABPX && !(regIndT && q.key === 't') ? sqCollect(q, cap - sqT.length, []) : null; if (r) sqT = sqT.concat(r); else pixT.push(q); });
     LAST = { pixC: pixC, pixT: pixT, sqC: sqC, sqT: sqT };
     REP.cubo = U.cube ? (pixC.length ? 'pixel' : 'celda') : ''; REP.toro = dom ? (pixT.length ? 'pixel' : 'celda') : ''; REP.sC = sz * f0; REP.sT = stT * f0; REP.elems = (U.cube ? C.nvis + (REF.on ? REF.nvis : 0) : 0) + (dom ? C.nvis + (REF.on ? REF.nvis : 0) : 0);
     /* —— toroide de generadores (sin cambios) —— */
@@ -875,8 +1360,11 @@
     /* —— capa de píxeles (cubo y toroide de dominio) —— */
     var needIds = U.lbl && (pixC.some(function (q) { return q.size * f0 >= LABPX; }) || pixT.some(function (q) { return q.size * f0 >= LABPX; }));
     if (pixC.length || pixT.length) {
+      var indCPU = (pixC.length && idvActivo(U.mode)) || (pixT.length && idvActivo('pr'));   /* identidades individuales → una sola imagen, la misma en Canvas 2D y en WebGL */
+      if (GL.on && indCPU && glInit()) { pxBegin(); if (pixT.length) pxLayer(pixT, 'pr'); if (pixC.length) pxLayer(pixC, U.mode); try { glBlitPX(); GP.blitErr = ''; } catch (e) { GP.blitErr = String(e.message || e); pxPaint(); } pxStats(); GL.pixDirty = false; }
+      else {
       if (GL.on && glPixInit()) { try { glPixDraw(pixT, pixC); } catch (e) { GP.ok = false; GP.err = String(e.message || e); } if (needIds) { pxBegin(); if (pixT.length) pxLayer(pixT, 'pr'); if (pixC.length) pxLayer(pixC, U.mode); pxStats(); } }
-      if (!GL.on || !GP.ok) { pxBegin(); if (pixT.length) pxLayer(pixT, 'pr'); if (pixC.length) pxLayer(pixC, U.mode); pxPaint(); pxStats(); GL.pixDirty = GL.on ? GL.pixDirty : false; }
+      if (!GL.on || !GP.ok) { pxBegin(); if (pixT.length) pxLayer(pixT, 'pr'); if (pixC.length) pxLayer(pixC, U.mode); pxPaint(); pxStats(); GL.pixDirty = GL.on ? GL.pixDirty : false; } }
     } else { REP.px = 0; REP.single = 0; REP.regional = 0; }
     /* —— cubo en modo celda (≥ 6 px; translúcido, ordenado por profundidad, como en v1.2.8) —— */
     if (sqC.length) { sqC.sort(function (a, b) { return b.s[2] - a.s[2]; });
@@ -894,8 +1382,8 @@
     /* conexiones con significado aritmético: (a) entero seleccionado → sus factores primos en el toroide; (b) primo seleccionado → celdas incidentes (máx. 250) */
     if (U.cube && U.conns && U.torus) {
       if (M.sel !== null && cSel && isPts()) { var fs = selFactors(); torPts.forEach(function (t) { if (t.g && fs[t.g.q]) { ctx.strokeStyle = 'rgba(255,107,213,0.9)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(cSel[0], cSel[1]); ctx.lineTo(t.s[0], t.s[1]); ctx.stroke(); } }); }
-      else if (isPts() && !M.multOK) { ctx.fillStyle = '#ffd24a'; ctx.font = '11px ui-monospace,monospace'; ctx.fillText(Lg('conexiones del primo p: incidencia exacta aún no disponible', 'prime-p connections: exact incidence not yet available'), 10, 34); }
-      else if (isPts() && M.multOK) { var tp = torPts.filter(function (t) { return t.g && t.g.q === Number(M.p); })[0]; if (tp) { var drawn = 0; ctx.strokeStyle = 'rgba(255,210,74,0.16)'; ctx.lineWidth = 0.7; for (i = 0; i < n && drawn < 250; i++) { k = C.vis[n - 1 - i]; if (C.fMult[k] > 0) { var s3 = P3(mC, C.cx[k] + C.dx[k] * sp, C.cy[k] + C.dy[k] * sp, C.cz[k] + C.dz[k] * sp); ctx.beginPath(); ctx.moveTo(tp.s[0], tp.s[1]); ctx.lineTo(s3[0], s3[1]); ctx.stroke(); drawn++; } } } }
+      else if (isPts() && !(C && C.disp && C.disp.mult)) { ctx.fillStyle = '#ffd24a'; ctx.font = '11px ui-monospace,monospace'; ctx.fillText(Lg('conexiones del primo p: incidencia exacta aún no disponible', 'prime-p connections: exact incidence not yet available'), 10, 34); }
+      else if (isPts() && C && C.disp && C.disp.mult) { var tp = torPts.filter(function (t) { return t.g && t.g.q === Number(M.p); })[0]; if (tp) { var drawn = 0; ctx.strokeStyle = 'rgba(255,210,74,0.16)'; ctx.lineWidth = 0.7; for (i = 0; i < n && drawn < 250; i++) { k = C.vis[n - 1 - i]; if (C.fMult[k] > 0) { var s3 = P3(mC, C.cx[k] + C.dx[k] * sp, C.cy[k] + C.dy[k] * sp, C.cz[k] + C.dz[k] * sp); ctx.beginPath(); ctx.moveTo(tp.s[0], tp.s[1]); ctx.lineTo(s3[0], s3[1]); ctx.stroke(); drawn++; } } } }
     }
     if (U.torus) { torPts.forEach(function (t) { if (GL.on || !U.cube || t.s[2] <= 0) { ctx.fillStyle = t.c; ctx.beginPath(); ctx.arc(t.s[0], t.s[1], t.r, 0, 6.2832); ctx.fill(); } }); sqT.forEach(function (it) { if (GL.on || !U.cube || it.s[2] <= 0) torCirc(it); }); }
     /* toroide: puntos seleccionables */
@@ -905,11 +1393,12 @@
     REP.cpu = Math.round((performance.now() - t0) * 100) / 100; REP.frames++; REP.reusadas += REP.elems;
     if (!GL.on && (pixC.length || pixT.length) && REP.elems >= 100000) { var nsE = REP.cpu * 1e6 / REP.elems; REP.nsElem = REP.nsMedido ? 0.7 * REP.nsElem + 0.3 * nsE : nsE; REP.nsMedido = true; }   /* coste medido por elemento (Canvas 2D) */
     if (!M.indiv && U.cube) refCheck(sqC, mC, sp);
+    idvBomba(); REP.idv = { regionales: IDV.reg, pendientes: IDV.pend, cola: IDV.q0.length + IDV.qR.length + IDV.q1.length, conservadas: IDV.pr.size, resueltas: IDV.resueltos, nd: IDV.nd, lotes: IDV.jobs, suspensiones: IDV.sus, ms: Math.round(IDV.ms) };
   }
   /* elementos visibles (capa frontal compuesta) con lado ≥ 6 px: rótulos como en las celdas del Laboratorio */
   function visItems(mC, mT, sp) {
     var seen = {}, out = [], A = W * H, p, g, kd, P, m, s, Bn = Number(M.B), f0 = Math.min(W, H) * 0.34 * V.zoom;
-    for (p = 0; p < A; p++) { if (PX.kind[p] !== 1) continue; g = PX.vid[p]; if (g < 0 || seen[g]) continue; seen[g] = 1; kd = gKind(g);
+    for (p = 0; p < A; p++) { if (PX.kind[p] !== 1) continue; g = PX.vid[p]; if (g < 0 || seen[g]) continue; seen[g] = 1; kd = gKind(g); if (!M.indiv && (kd === 'c' || kd === 't') && U.rep !== 'den') continue;   /* una región no es una identidad: sin rótulo de entero */
       var size = kd === 'c' ? C.sz : kd === 'rc' ? 2 / Bn : kd === 't' ? Math.min(2 * Math.PI * 1.55 / C.G, 2 * Math.PI * 0.55 / (C.G * C.G)) : Math.min(2 * Math.PI * 1.55 / Bn, 2 * Math.PI * 0.55 / (Bn * Bn));
       if (size * f0 < LABPX) continue; P = posOf(g, sp); m = kd === 'c' || kd === 'rc' ? mC : mT; s = P3(m, P[0], P[1], P[2], orgOf(g)); out.push({ g: g, s: s, h: size * 0.5 * s[3], kd: kd, front: true }); }
     out.sort(function (a, b) { return a.s[2] - b.s[2]; }); return out;
@@ -1424,7 +1913,7 @@
     q('tt-Ng').addEventListener('change', function () { U.Ng = Math.max(12, Number(q('tt-Ng').value) || 300); buildTorus(); infoPanel(); selInfo(); V.dirty = true; request(); });
     q('tt-j').addEventListener('change', function () { var v = Math.floor(Number(q('tt-j').value)); if (!(v >= 1)) { v = 1; q('tt-j').value = '1'; } M.j = v; recompute(); });
     q('tt-rend').onchange = function () { setRenderer(q('tt-rend').value); };
-    q('tt-mode').onchange = function () { U.mode = q('tt-mode').value; buildVis(); colorize(); buildTorus(); V.dirty = true; request(); };
+    q('tt-mode').onchange = function () { U.mode = q('tt-mode').value; buildVis(); colorize(); buildTorus(); V.dirty = true; request(); if (C && propsFaltantes(null).length && (!scanActive || (scanProps && scanProps.indexOf(propsFaltantes(null)[0]) < 0))) recompute(); };
     q('tt-view').onchange = function () { U.view = q('tt-view').value; buildVis(); V.dirty = true; request(); };
     q('tt-sec').onchange = function () { U.sec = q('tt-sec').value; buildVis(); V.dirty = true; request(); };
     q('tt-k').onchange = function () { U.secK = Math.max(0, Number(q('tt-k').value) || 0); buildVis(); V.dirty = true; request(); };
@@ -1500,7 +1989,7 @@
       else { t.classList.add('hidden'); b.classList.remove('active'); hideTor(); if (typeof orig === 'function') orig(v); }
     };
     var lt = null; new MutationObserver(function () { clearTimeout(lt); lt = setTimeout(rebuildLang, 30); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-    window.__ttac = { bench: bench, GL: GL, setRenderer: setRenderer, rebuildLang: rebuildLang, M: M, V: V, U: U, recompute: recompute, draw: draw, classify: classify, get C() { return C; }, get proj() { return proj; }, goTo: goTo, request: request, tick: tick, THEOREMS: THEOREMS, EXPS: EXPS, TEXPS: TEXPS, axisOrigin: axisOrigin, coordPos: coordPos, P3: P3, rotMat: rotMat, THX: THX, runTExp: runTExp, panBy: panBy, hud: hud, BIG: BIG, TOR: TOR, multiplosCaja: multiplosCaja, validarParams: validarParams, setSel: setSel, REP: REP, REF: REF, PX: PX, GP: GP, elemInfo: elemInfo, posOf: posOf, posN: posN, phiB: phiB, fracB: fracB, cellMax: cellMax, refMax: refMax, procMax: procMax, repMax: repMax, budgetBytes: budgetBytes, zoomMax: zoomMax, clampZoom: clampZoom, focusSel: focusSel, certSync: certSync, selGid: selGid, gKind: gKind, pickAt: pickAt, get LAST() { return LAST; }, LABPX: LABPX, repText: repText, rgbaOf: rgbaOf, glReadIds: glReadIds, colorize: colorize, buildVis: buildVis };
+    window.__ttac = { bench: bench, GL: GL, setRenderer: setRenderer, rebuildLang: rebuildLang, M: M, V: V, U: U, recompute: recompute, draw: draw, classify: classify, get C() { return C; }, get proj() { return proj; }, goTo: goTo, request: request, tick: tick, THEOREMS: THEOREMS, EXPS: EXPS, TEXPS: TEXPS, axisOrigin: axisOrigin, coordPos: coordPos, P3: P3, rotMat: rotMat, THX: THX, runTExp: runTExp, panBy: panBy, hud: hud, BIG: BIG, TOR: TOR, multiplosCaja: multiplosCaja, validarParams: validarParams, setSel: setSel, REP: REP, REF: REF, PX: PX, GP: GP, elemInfo: elemInfo, posOf: posOf, posN: posN, phiB: phiB, fracB: fracB, cellMax: cellMax, refMax: refMax, procMax: procMax, repMax: repMax, budgetBytes: budgetBytes, zoomMax: zoomMax, clampZoom: clampZoom, focusSel: focusSel, certSync: certSync, selGid: selGid, gKind: gKind, pickAt: pickAt, get LAST() { return LAST; }, LABPX: LABPX, repText: repText, rgbaOf: rgbaOf, glReadIds: glReadIds, colorize: colorize, buildVis: buildVis, IDV: IDV, idvIndice: idvIndice, idvClase: idvClase, idvSync: idvSync, refPrCl: refPrCl, idvCubo: idvCubo, idvToro: idvToro, pixCols: pixCols, gBase: gBase };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
