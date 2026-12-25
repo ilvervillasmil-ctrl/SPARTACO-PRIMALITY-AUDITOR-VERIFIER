@@ -1581,6 +1581,7 @@
     ║   ARITHMETIC IDENTITY REMAINS INVARIANT.                           ║
     ║                                                                    ║
     ╚════════════════════════════════════════════════════════════════════╝*/
+    function idvK(n) {
     if (typeof n === 'number') { if (!Number.isSafeInteger(n)) throw new RangeError('identidad no exacta (Number): ' + n); return n; }
     if (typeof n === 'string') { var tx = n.trim(); if (!/^-?[0-9]+$/.test(tx)) throw new RangeError('identidad no exacta (texto): ' + n); n = BigInt(tx); }
     else if (typeof n !== 'bigint') throw new TypeError('identidad no exacta: ' + typeof n);
