@@ -45,7 +45,8 @@
        (3) el mismo procedimiento canónico del Worker 'ids' (scanJob, ruta aislada: incidencia por residuo en la fila de n, T-PART / T-CRIBA, base por pisos de OM337),
            dentro del presupuesto presu (por omisión U.frameMs); si no termina, queda pendiente y la resuelve el Worker 'ids' (resolverSeleccion).
        La familia T-PART (spf) y la cadena n = q·k (T-PART, cursor de la base sin reinicio) se informan cuando la base disponible las cubre dentro del presupuesto.
-       Sin resultado canónico: pendiente (no disponible), nunca compuesto ni cero.
+       Sin resultado canónico: pendiente de ejecución (no indeterminada), nunca compuesto ni cero. La clase de n no depende de B, L, la cámara, la resolución ni la memoria:
+       B y L solo eligen la ruta (fila, residuos de 22.3); la memoria solo condiciona cuándo termina el cálculo.
        El auditor externo (verificar_numero_manual) y el registro de certificados UIS solo se informan como tales; no deciden st. */
     M.ncl = (M.ncl || 0) + 1;
     if (n < 2n) return { st: 'ninguna', txt: Lg('ni primo ni compuesto', 'neither prime nor composite'), fac: [] };
@@ -57,13 +58,13 @@
       pre = presu === undefined ? Math.max(20, U.frameMs) : presu;
     if (IDV.selSpf && IDV.selSpf.k === String(k)) sp = IDV.selSpf.q;
     if (cI === undefined || (cI === 1 && !sp)) { loc = idvLocal(k, pre);
-      if (loc) { if (cI === undefined) { cI = loc.c; via = Lg('procedimiento canónico del Worker \'ids\' en el hilo principal', 'canonical \'ids\' Worker procedure on the main thread'); if (loc.c === 0 || loc.c === 1 || loc.c === 4) { if (IDV.cap && !IDV.vuelo.has(k) && !IDV.qs.has(k) && !IDV.suspS.has(k)) idvConservar(k, loc.c); } } if (loc.sp) sp = loc.sp; } }
+      if (loc) { if (cI === undefined) { cI = loc.c; via = Lg('procedimiento canónico del Worker \'ids\' en el hilo principal', 'canonical \'ids\' Worker procedure on the main thread'); if (loc.c === 0 || loc.c === 1 || loc.c === 4) { if (IDV.cap && (!(IDV.max < Infinity) || IDV.pr.size + IDV.vuelo.size < IDV.max) && !IDV.vuelo.has(k) && !IDV.qs.has(k) && !IDV.suspS.has(k)) idvConservar(k, loc.c); } } if (loc.sp) sp = loc.sp; } }
     if (cI === 1 && sp) fac = idvFacTPART(k, sp, Math.max(0, pre - (performance.now() - t0)));
     var fmt = function (f) { return f[0] + (f[1] > 1 ? '^' + f[1] : ''); }, pr0 = ' · T-TAC (' + via + ')';
     if (cI === 0) return { st: 'primo', txt: Lg('primo', 'prime') + pr0 + ext, fac: [[typeof k === 'number' ? k : k <= 9007199254740991n ? Number(k) : k, 1]] };
     if (cI === 1) return { st: 'compuesto', txt: Lg('compuesto', 'composite') + (fac ? ' = ' + fac.map(fmt).join(' · ') : '') + (sp ? ' · ' + Lg('familia T-PART F_', 'T-PART family F_') + sp + ' (spf = ' + sp + ')' : '') + pr0 + ext, fac: fac || [] };
-    if (cI === 4) return { st: 'nd', txt: Lg('No disponible: la raíz excede la base admitida por T-CAS (no es compuesto ni cero)', 'Unavailable: the root exceeds the base admitted by T-CAS (neither composite nor zero)') + ext, fac: [] };
-    return { st: 'nd', txt: Lg('Identidad matemática establecida. Clasificación T-TAC pendiente.', 'Mathematical identity established. T-TAC classification pending.') + ext, fac: [] };
+    if (cI === 4) return { st: 'nd', txt: Lg('Clasificación T-TAC pendiente de ejecución (no es una propiedad indeterminada)', 'T-TAC classification pending execution (not an undetermined property)') + ext, fac: [] };
+    return { st: 'nd', txt: Lg('Identidad matemática establecida. Clasificación T-TAC pendiente de ejecución: los recursos condicionan cuándo termina, no la clase; se reanuda desde el estado conservado (no es indeterminada).', 'Mathematical identity established. T-TAC classification pending execution: resources condition when it finishes, not the class; it resumes from the conserved state (not undetermined).') + ext, fac: [] };
   }
   function idvLocal(k, presu) {   /* mismo procedimiento del Worker 'ids' en el hilo principal, ruta aislada (no toca la continuación del Worker); base por pisos conservada en window.__IDVB.
        Presupuesto presu: si no termina, devuelve null (pendiente) y la base conserva los pisos ya cribados (no se pierde trabajo) */
@@ -141,16 +142,20 @@
              es spf(n) (familia F_q). n primo ⇔ ninguno incide, porque la base contiene todos los primos ≤ ⌊√n⌋.
          (4) Base: criba por pisos de OM337 (T-CRIBA, C-1.3, L-MARK, T-DESC): el tramo (lim, hi], hi ≤ lim², se marca con los primos ya hallados; el cursor de
              cada q avanza sin reinicio entre pisos y se conserva en este Worker (self.__IDVB). Semilla: motor original (T.raci.primosHasta, hasta 1000).
-         Admisión física (T-CAS, core): la base solo se extiende hasta la cota que core admite en la memoria concedida (baseCabe); un n cuya raíz excede
-         esa cota queda «no disponible» (32): nunca compuesto, nunca cero.
+         Admisión física (T-CAS, core): la base CONSERVADA solo se extiende hasta la cota que core admite en la memoria concedida (baseCabe), y como mínimo hasta
+         ⌊√⌊√n⌋⌋ + 1 (los primos que criban los pisos siguientes, C-1.3: hi ≤ lim²). La memoria no decide la clase: si ⌊√n⌋ excede la base conservada, los primos
+         de los pisos restantes se descubren por pisos (T-DESC / T-CRIBA, cursores L-MARK propios del lote), se aplican a las identidades pendientes por
+         incidencia de fila y se descartan (tramo; T-TAC-22.7 P3: lo que no puede conservarse no está disponible). La identidad queda «pendiente de ejecución»
+         (nunca «no disponible», nunca compuesto ni cero) hasta que el procedimiento termina; el estado alcanzado (piso, primo, marcas) se conserva y se reanuda.
          Presupuesto d.tMax: preparación, pisos de la base y filas se suspenden; lote, cursores (identidad, fila, primo) y marcas se conservan en self.__IDVC;
          la reanudación ({ cont: id }) no retransmite identidades. Se devuelven solo las clases nuevas [desde, hechos) y spf de los compuestos (0 si no). */
       var tI = Date.now(), tMaxI = d.tMax ? Number(d.tMax) : Infinity, CASw = self.TTAC_CAS, tOp, exI = [], opMaxI = 0, prepI = 0, aisl = !!d.aislado,
         IB = self.__IDVB || (self.__IDVB = { lim: 0, q: new Float64Array(0), cur: new Float64Array(0), nq: 0, mem: -1, adm: {}, pisos: 0, k22: '', D22: [], R22: [] }),
-        IC = aisl ? null : (self.__IDVC || null), EST = { filas: 0, r22: 0, rFila: 0, cursor: 0, directa: 0, pisos: 0 }, MK24 = 16777215n;
+        IC = aisl ? null : (self.__IDVC || null), EST = { filas: 0, r22: 0, rFila: 0, cursor: 0, directa: 0, pisos: 0, pisosTramo: 0, primosTramo: 0 }, MK24 = 16777215n;
       function fueraI() { return Date.now() - tI > tMaxI; }
       function medirI(op, t0, info) { var ms = Date.now() - t0; if (ms > opMaxI) opMaxI = ms; prepI += ms; if (ms > tMaxI) exI.push({ op: op, ms: ms, tMax: tMaxI, info: info }); }   /* operación indivisible que excede el presupuesto: medida y registrada */
-      function salida(desde, hasta, parcial) { var o = { id: IC.id, desde: desde, hechos: hasta, total: IC.m, flags: IC.f.slice(desde, hasta), spf: IC.sp.slice(desde, hasta), cont: hasta < IC.m,
+      function salida(parcial) { var desde = IC.h, hasta = desde; while (hasta < IC.m && IC.f[hasta] !== 0) hasta++; IC.h = hasta;   /* tramo inicial resuelto [desde, hasta): solo clases definitivas */
+        var o = { id: IC.id, desde: desde, hechos: hasta, total: IC.m, flags: IC.f.slice(desde, hasta), spf: IC.sp.slice(desde, hasta), cont: hasta < IC.m,
           parcialIdentidad: !!parcial, adm: String(IB.lim), ms: Date.now() - tI, prepMs: prepI, opMaxMs: opMaxI, excesos: exI, proc: EST, pisosBase: IB.pisos, limBase: IB.lim };
         if (hasta >= IC.m && !aisl) self.__IDVC = null; return o; }   /* lote terminado: la continuación se libera */
       if (d.cont !== undefined && d.cont !== null) {   /* reanudación: lote, cursores y marcas conservados aquí; no se retransmite ninguna identidad */
@@ -158,7 +163,7 @@
       } else { var mN = d.ns.length, numL = !!d.num;
         IC = { id: d.id, ns: d.ns, num: numL, m: mN, L: numL ? Number(d.L) : BigInt(d.L), B: numL ? Number(d.B) : BigInt(d.B), Bn: Number(d.B), bOk: BigInt(d.B) <= 9007199254740991n,
           pp: 0, x: new Float64Array(mN), rr: new Float64Array(mN), nh: new Float64Array(mN), nl: new Float64Array(mN), o22: new Uint8Array(mN), bg: null,
-          f: new Uint8Array(mN), sp: new Float64Array(mN), i: 0, tq: 0, rNec: 0, rAdm: -1 };
+          f: new Uint8Array(mN), sp: new Float64Array(mN), i: 0, h: 0, tq: 0, rNec: 0, rAdm: -1, S: null };
         if (!aisl) self.__IDVC = IC; }
       var I0, nI, sI, xI;
       if (IC.pp < IC.m) {   /* preparación (por identidad, suspendible): (x, fila) exactas con n = N_fila + x, N_fila = L + B·v; raíz entera ⌊√n⌋ */
@@ -176,13 +181,14 @@
           if ((I0 & 255) === 255 && fueraI()) { I0++; break; }
         }
         IC.pp = I0; medirI('preparacion', tOp, I0);
-        if (IC.pp < IC.m) return salida(IC.i, IC.i, false);   /* preparación suspendida y conservada */
+        if (IC.pp < IC.m) return salida(false);   /* preparación suspendida y conservada */
       }
       if (IC.rAdm < 0) {   /* admisión T-CAS de la base (core, baseCabe), conservada por memoria concedida */
         tOp = Date.now(); var rNec = IC.rNec, rAdm = rNec;
         if (IB.mem !== d.memBytes) { IB.mem = d.memBytes; IB.adm = {}; }
         if (CASw && CASw.baseCabe && rNec > IB.lim && !CASw.baseCabe(rNec, d.memBytes)) {
           var kA = String(rNec); if (IB.adm[kA] !== undefined) rAdm = IB.adm[kA]; else { var aLo = IB.lim > 1 ? IB.lim : 1, aHi = rNec; while (aHi - aLo > 1) { var aMd = Math.floor((aLo + aHi) / 2); if (CASw.baseCabe(aMd, d.memBytes)) aLo = aMd; else aHi = aMd; } rAdm = aLo; IB.adm[kA] = aLo; } }
+        var rMin = Math.floor(Math.sqrt(rNec)) + 1; if (rAdm < rMin) rAdm = rMin;   /* mínimo: primos que criban los pisos del tramo (n^{1/4}); la memoria solo condiciona la ejecución */
         IC.rAdm = rAdm; medirI('admision', tOp, String(rNec)); }
       if (IB.nq === 0) {   /* semilla de la base: motor original (T.raci.primosHasta); cursores L-MARK iniciales: menor múltiplo impar q·t ≥ q² posterior a la semilla */
         tOp = Date.now(); var sm = RC.primosHasta(1000n), ks; IB.q = new Float64Array(sm.length + 64); IB.cur = new Float64Array(sm.length + 64);
@@ -192,7 +198,7 @@
         var obj = IC.rAdm, capN = Math.ceil(1.25506 * obj / Math.log(obj)) + 64;   /* π(x) < 1.25506·x/ln x (Rosser–Schoenfeld): una sola reserva por extensión */
         if (capN > IB.q.length) { var nq2 = new Float64Array(capN), nc2 = new Float64Array(capN); nq2.set(IB.q.subarray(0, IB.nq)); nc2.set(IB.cur.subarray(0, IB.nq)); IB.q = nq2; IB.cur = nc2; }
         while (IB.lim < obj) {
-          if (fueraI()) return salida(IC.i, IC.i, false);   /* piso pendiente: la base y sus cursores quedan conservados */
+          if (fueraI()) return salida(false);   /* piso pendiente: la base y sus cursores quedan conservados */
           tOp = Date.now(); var lo = IB.lim, hi = Math.min(obj, lo + 4194304, lo * lo), o0 = lo % 2 === 0 ? lo + 1 : lo + 2, nOdd = hi >= o0 ? Math.floor((hi - o0) / 2) + 1 : 0,
             mk = new Uint8Array(nOdd), kq, qv, tv, QQ = IB.q, CU = IB.cur;
           for (kq = 1; kq < IB.nq; kq++) { qv = QQ[kq]; if (qv * qv > hi) break; tv = CU[kq]; for (; tv <= hi; tv += 2 * qv) mk[(tv - o0) / 2] = 1; CU[kq] = tv; }   /* T-CRIBA: marcas q·t, t ≥ q impar; L-MARK: el cursor continúa */
@@ -205,11 +211,11 @@
         if (IC.bOk && IC.Bn >= 2) { var bR = IC.Bn, pB = RC.primosHasta(BigInt(Math.floor(Math.sqrt(IC.Bn)) + 1)), ib2, Lb = BigInt(IC.L);
           for (ib2 = 0; ib2 < pB.length; ib2++) { var pv = Number(pB[ib2]); if (bR % pv === 0) { IB.D22.push(pv); while (bR % pv === 0) bR /= pv; } } if (bR > 1) IB.D22.push(bR);
           IB.D22.forEach(function (q2) { var qb2 = BigInt(q2); IB.R22.push(Number(((-Lb % qb2) + qb2) % qb2)); }); } }
-      var QA = IB.q, NQ = IB.nq, limB = IB.lim, D22 = IB.D22, R22 = IB.R22, a = IC.i, desdeI = IC.i, ops = 0, chk = 4096, parcial = false, i2, q, r, pend, minR, asc;
+      var QA = IB.q, NQ = IB.nq, limB = IB.lim, D22 = IB.D22, R22 = IB.R22, a = IC.i, ops = 0, chk = 4096, parcial = false, i2, q, r, pend, minR, asc;
       filas: while (a < IC.m) {
         var b = a + 1; while (b < IC.m && IC.nl[b] === IC.nl[a] && IC.nh[b] === IC.nh[a] && IC.o22[b] === IC.o22[a] && (IC.nh[a] >= 0 || IC.bg[b] === IC.bg[a])) b++;   /* fila: mismo N_fila */
         pend = 0; minR = Infinity; asc = true;
-        for (i2 = a; i2 < b; i2++) { if (IC.f[i2] === 0) { if (IC.rr[i2] > limB) IC.f[i2] = 32; else { pend++; if (IC.rr[i2] < minR) minR = IC.rr[i2]; } } if (i2 > a && IC.x[i2] <= IC.x[i2 - 1]) asc = false; }
+        for (i2 = a; i2 < b; i2++) { if (IC.f[i2] === 0) { pend++; if (IC.rr[i2] < minR) minR = IC.rr[i2]; } if (i2 > a && IC.x[i2] <= IC.x[i2 - 1]) asc = false; }
         var tq = IC.tq, j22 = 0, x0 = IC.x[a], x1 = IC.x[b - 1]; IC.tq = 0; if (tq === 0) EST.filas++;
         if (IC.o22[a]) while (j22 < D22.length && tq < NQ && D22[j22] < QA[tq]) j22++;
         for (; pend > 0 && tq < NQ; tq++) {
@@ -227,17 +233,53 @@
           else { EST.directa++; for (i2 = a; i2 < b; i2++) if (IC.f[i2] === 0 && (IC.x[i2] - r) % q === 0 && IC.rr[i2] >= q) { IC.f[i2] = 2; IC.sp[i2] = q; pend--; } ops += b - a; }   /* incidencia x ≡ r_q (mód q), n ≥ q² (T-PART) */
           if (++ops >= chk) { chk = ops + 4096; if (fueraI()) { IC.i = a; IC.tq = tq + 1; parcial = true; break filas; } }
         }
-        if (pend > 0) for (i2 = a; i2 < b; i2++) if (IC.f[i2] === 0) IC.f[i2] = 1;   /* base agotada (contiene todos los primos ≤ ⌊√n⌋) sin incidencia: primo (C-1.4) */
+        if (pend > 0) for (i2 = a; i2 < b; i2++) if (IC.f[i2] === 0 && IC.rr[i2] <= limB) IC.f[i2] = 1;   /* base agotada (contiene todos los primos ≤ ⌊√n⌋) sin incidencia: primo (C-1.4); si ⌊√n⌋ > lim, sigue en el tramo */
         a = b; IC.i = a; IC.tq = 0;
         if (fueraI()) break;
       }
-      return salida(desdeI, IC.i, parcial);
+      if (!parcial && IC.i >= IC.m) {   /* tramo: identidades con ⌊√n⌋ > lim (base conservada). Pisos (lo, hi] ⊂ (lim, máx ⌊√n⌋] cribados con los primos conservados ≤ √hi
+           (T-CRIBA, C-1.3) y cursores L-MARK propios del lote (copiados de la base: continúan sin reinicio); cada primo nuevo del piso se aplica por incidencia de fila
+           a las identidades pendientes (n ≥ q², T-PART) y se descarta. Suspensión por piso y por primo con el estado conservado en IC.S */
+        var S = IC.S;
+        if (!S) { var pl = [], mxR = 0; for (i2 = 0; i2 < IC.m; i2++) if (IC.f[i2] === 0) { pl.push(i2); if (IC.rr[i2] > mxR) mxR = IC.rr[i2]; }
+          if (pl.length) { var ra = [], rb = [], ras = [], ia2 = 0; while (ia2 < pl.length) { var ib3 = ia2 + 1, i0 = pl[ia2]; while (ib3 < pl.length && IC.nl[pl[ib3]] === IC.nl[i0] && IC.nh[pl[ib3]] === IC.nh[i0] && (IC.nh[i0] >= 0 || IC.bg[pl[ib3]] === IC.bg[i0])) ib3++;
+              var as2 = true; for (var u2 = ia2 + 1; u2 < ib3; u2++) if (IC.x[pl[u2]] <= IC.x[pl[u2 - 1]]) as2 = false; ra.push(ia2); rb.push(ib3); ras.push(as2 ? 1 : 0); ia2 = ib3; }
+            var nS = 1; while (nS < IB.nq && IB.q[nS] * IB.q[nS] <= mxR) nS++;
+            S = IC.S = { lo: limB, maxR: mxR, pl: Int32Array.from(pl), ra: ra, rb: rb, ras: ras, nS: nS, cur: IB.cur.slice(0, nS), fp: null, fpi: 0, hi: 0 }; } }
+        if (S) {
+          tramo: while (S.lo < S.maxR) {
+            if (!S.fp) { if (fueraI()) { parcial = true; break tramo; } tOp = Date.now();
+              var lo4 = S.lo, hi4 = Math.min(S.maxR, lo4 + 4194304), o4 = lo4 % 2 === 0 ? lo4 + 1 : lo4 + 2, nO4 = hi4 >= o4 ? Math.floor((hi4 - o4) / 2) + 1 : 0, mk4 = new Uint8Array(nO4), k4, q4, t4, fp = [];
+              for (k4 = 1; k4 < S.nS; k4++) { q4 = QA[k4]; if (q4 * q4 > hi4) break; t4 = S.cur[k4]; for (; t4 <= hi4; t4 += 2 * q4) mk4[(t4 - o4) / 2] = 1; S.cur[k4] = t4; }
+              for (k4 = 0; k4 < nO4; k4++) if (!mk4[k4]) fp.push(o4 + 2 * k4);
+              S.fp = Float64Array.from(fp); S.fpi = 0; S.hi = hi4; EST.pisosTramo++; medirI('pisoTramo', tOp, String(lo4) + '..' + String(hi4)); }
+            for (; S.fpi < S.fp.length; S.fpi++) { q = S.fp[S.fpi]; EST.primosTramo++;
+              for (var g4 = 0; g4 < S.ra.length; g4++) { var pa = S.ra[g4], pb = S.rb[g4], vivo = false, i5, j5;
+                for (j5 = pa; j5 < pb; j5++) { i5 = S.pl[j5]; if (IC.f[i5] === 0) { if (IC.rr[i5] < q) IC.f[i5] = 1; else vivo = true; } }   /* q > ⌊√n⌋ sin incidencia: primo */
+                if (!vivo) continue; var a5 = S.pl[pa], nh5 = IC.nh[a5], nm5;
+                if (nh5 === 0) nm5 = IC.nl[a5] % q; else if (nh5 > 0 && q < 536870912) nm5 = ((nh5 % q) * (16777216 % q) + IC.nl[a5]) % q;
+                else nm5 = Number((nh5 >= 0 ? BigInt(nh5) * 16777216n + BigInt(IC.nl[a5]) : IC.bg[a5]) % BigInt(q));
+                r = nm5 === 0 ? 0 : q - nm5; EST.rFila++;
+                if (S.ras[g4]) { var lo5 = pa, hi5 = pb - 1, xt = r; if (xt > IC.x[S.pl[hi5]]) { ops++; continue; }   /* q > B: a lo sumo una posición x = r en la fila */
+                  if (xt < IC.x[S.pl[lo5]]) xt += Math.ceil((IC.x[S.pl[lo5]] - xt) / q) * q;
+                  for (; xt <= IC.x[S.pl[pb - 1]]; xt += q) { lo5 = pa; hi5 = pb - 1; while (lo5 <= hi5) { var m5 = (lo5 + hi5) >> 1, xv5 = IC.x[S.pl[m5]]; if (xv5 < xt) lo5 = m5 + 1; else if (xv5 > xt) hi5 = m5 - 1; else { i5 = S.pl[m5]; if (IC.f[i5] === 0 && IC.rr[i5] >= q) { IC.f[i5] = 2; IC.sp[i5] = q; } break; } } ops++; } }
+                else for (j5 = pa; j5 < pb; j5++) { i5 = S.pl[j5]; if (IC.f[i5] === 0 && (IC.x[i5] - r) % q === 0 && IC.rr[i5] >= q) { IC.f[i5] = 2; IC.sp[i5] = q; } ops++; }
+              }
+              if (++ops >= chk) { chk = ops + 4096; if (fueraI()) { S.fpi++; parcial = true; break tramo; } }
+            }
+            S.fp = null; S.lo = S.hi;
+          }
+          if (!parcial && S.lo >= S.maxR) { for (var j6 = 0; j6 < S.pl.length; j6++) if (IC.f[S.pl[j6]] === 0) IC.f[S.pl[j6]] = 1; IC.S = null; }   /* todos los primos ≤ máx ⌊√n⌋ aplicados sin incidencia: primo (C-1.4) */
+        }
+      }
+      return salida(parcial);
     }
     if (d.kind === 'box') {   /* refinamiento individual: cada entero de la caja visible se clasifica por identidad y módulo, SOLO en las propiedades pedidas (d.props).
          La primalidad individual de estos enteros no se calcula aquí: la resuelve la ruta de identidades ('ids'), conservada por identidad (T-TAC-22.7; un solo mecanismo). */
       var Lq = BigInt(d.L), Bq = BigInt(d.Bs), X0 = BigInt(d.x0), Y0 = BigInt(d.y0), Z0 = BigInt(d.z0), nx = d.nx, ny = d.ny, nz = d.nz, fl = new Uint8Array(nx * ny * nz),
         pq = BigInt(d.ps !== undefined ? d.ps : d.p), pedB = d.props || [], qMb = pedB.indexOf('mult') >= 0, qFb = pedB.indexOf('fam') >= 0, qCb = pedB.indexOf('cop') >= 0,
-        pj = qCb ? primerosM(d.j) : [], menoresP = qFb && pq > 2n ? RC.primosHasta(pq - 1n).map(BigInt) : [], yy, zz, xx, o = 0, n;   /* dependencias preparadas solo para las propiedades pedidas */
+        pj = qCb ? primerosM(d.j) : [], menoresP = [], yy, zz, xx, o = 0, n;   /* dependencias preparadas solo para las propiedades pedidas */
+      if (qFb && pq * pq <= Lq + Bq * Bq * Bq - 1n && pq > 2n) menoresP = RC.primosHasta(pq - 1n).map(BigInt);
       for (zz = 0; zz < nz; zz++) for (yy = 0; yy < ny; yy++) for (xx = 0; xx < nx; xx++, o++) {   /* bits: 4 múltiplo de p · 8 familia T-PART · 16 coprimo con P_j · 64 n < 2 */
         n = Lq + X0 + BigInt(xx) + Bq * (Y0 + BigInt(yy)) + Bq * Bq * (Z0 + BigInt(zz));
         var f = n < 2n ? 64 : 0;
@@ -480,17 +522,16 @@
     var Lraw = ($('tt-L').value || '1').trim(), Braw = ($('tt-B').value || '').trim(), praw = ($('tt-p').value || '').trim();
     if (!/^[0-9]+$/.test(Lraw)) { return err(Lg('L debe ser un entero no negativo.', 'L must be a non-negative integer.')); }
     if (!/^[0-9]+$/.test(Braw) || BigInt(Braw) < 1n) { return err(Lg('B debe ser un entero positivo (la arista del cubo; B³ posiciones).', 'B must be a positive integer (the cube edge; B³ positions).')); }
-    if (!/^[0-9]+$/.test(praw) || BigInt(praw) < 2n) { return err(Lg('p debe ser un entero ≥ 2.', 'p must be an integer ≥ 2.')); }
-    { var pq = BigInt(praw); if (pq >= 9007199254740992n) { return err(Lg('Los contadores modulares de la representación operan con p en Number (p < 2^53). B, L y el dominio no tienen cota: coordenadas y cotas se calculan en BigInt. El motor aritmético y los experimentos operan con BigInt y no tienen esa condición.', 'The representation\'s modular counters use p as a Number (p < 2^53). B, L and the domain are unbounded: coordinates and bounds are computed in BigInt. The arithmetic engine and the experiments operate with BigInt and do not have that condition.')); } }
-    M.L = BigInt(Lraw); M.B = BigInt(Braw); M.p = BigInt(praw); M.K = M.B ** 3n;
+    if (!/^[0-9]+$/.test(praw)) { return err(Lg('p debe ser un entero decimal.', 'p must be a decimal integer.')); }
+    var pLeido = BigInt(praw);
+    if (pLeido < 1n) { return err(Lg('p debe ser un entero ≥ 1.', 'p must be an integer ≥ 1.')); }
+    M.L = BigInt(Lraw); M.B = BigInt(Braw); M.p = pLeido; M.K = M.B ** 3n;
     if (M.B < 2n) M.notes.push(Lg('B = 1: la premisa B ≥ 2 de T-TAC-01/03 no se satisface; se muestra el cubo unitario (una posición, n = L).', 'B = 1: the premise B ≥ 2 of T-TAC-01/03 is not satisfied; the unit cube is shown (one position, n = L).'));
-    var pc = classify(M.p, Infinity);
-    if (pc.st === 'compuesto') M.notes.push(Lg('Clasificación de p: compuesto. Se usa como módulo; los teoremas T-TAC que requieren p primo no aplican a este valor.', 'Classification of p: composite. It is used as a modulus; the T-TAC theorems that require a prime p do not apply to this value.'));
-    else if (pc.st !== 'primo') M.notes.push(Lg('Clasificación de p: ', 'Classification of p: ') + pc.txt);
+    M.notes.push(Lg('Módulo admitido. La admisión de p no certifica su primalidad.', 'Modulus admitted. Admitting p does not certify its primality.'));
     err('');
     /* Resolución adaptativa: un elemento por entero (G = B) siempre que el dominio quepa en el presupuesto físico de memoria (cellMax, medido);
        si no, G³ regiones con partición exacta ⌊iB/G⌋ (cotas BigInt) y refinamiento individual de la región visible al acercar. */
-    var B = Number(M.B), CM = repMax(), G, p = Number(M.p), Lp = Number(M.L % M.p), Bp = Number(M.B % M.p), B2p = Number((M.B * M.B) % M.p), Bb = M.B;
+    var B = Number(M.B), CM = repMax(), G, p = M.p, Lp = M.L % M.p, Bp = M.B % M.p, B2p = (Bp * Bp) % M.p, Bb = M.B;
     if (M.K <= BigInt(CM)) G = B; else { G = Math.max(1, Math.floor(Math.cbrt(CM))); while (G > 1 && G * G * G > CM) G--; while ((G + 1) * (G + 1) * (G + 1) <= CM && BigInt(G + 1) <= Bb) G++; }
     /* La medida del coste por fotograma no cambia la partición ya usada para (L, B, p, j) mientras esa partición siga cabiendo en memoria: los resultados conservados siguen siendo de esas celdas. */
     var gsig = [M.L, M.B, M.p, M.j, U.budgetMB, U.frameMs].join('|');
@@ -924,8 +965,12 @@
     IDV.menP = null; IDV.menPb = null; IDV.pPrimo = null;
     if (IDV.num) { IDV.Lc = Number(M.L); IDV.Bc = Number(M.B); IDV.pc = Number(M.p); IDV.pj = pjb.map(Number); }
   }
-  function idvMenP() {   /* primos menores que p (motor, T.primosMenores), solo si se pide la familia; p primo: classify (procedimiento canónico T-TAC) */
-    if (!IDV.menPb) { IDV.menPb = M.p > 2n ? TT.primosMenores(M.p) : []; IDV.pPrimo = classify(M.p, Infinity).st === 'primo'; }
+  function idvMenP() {   /* U = L + B³ − 1. Si p² > U, F_p ∩ [L, U] = ∅: no se generan los primos menores que p ni se clasifica p. */
+    if (!IDV.menPb) {
+      var Ufam = M.L + M.B * M.B * M.B - 1n;
+      if (M.p * M.p > Ufam) { IDV.menPb = []; IDV.pPrimo = false; }
+      else { IDV.pPrimo = classify(M.p, Infinity).st === 'primo'; IDV.menPb = IDV.pPrimo && M.p > 2n ? TT.primosMenores(M.p) : []; }
+    }
     return IDV.menPb;   /* BigInt: la reducción modular (idvDiv) es exacta con cualquier p */
   }
   function idvGeo() {   /* fronteras de las regiones como Number (solo geometría de proyección) y fracción toroidal del centro de cada región */
@@ -1011,10 +1056,10 @@
   }
   function idvSello() { return IDV.fno & 0x3fffffff; }   /* sello de la imagen vigente (no negativo: −1 = sin uso desde la última pasada del reloj) */
   function idvDesalojar(q, fis, forzar) { var I = IDV, rs; I.pr.forzados = 0; rs = I.pr.desalojar(q, idvSello(), function (k) { I.pr.delete(k); I.desal++; if (fis) I.desalFis++; else I.desalCap++; }, forzar); I.desalVig += I.pr.forzados || 0; return rs; }   /* cada desalojo, registrado: capacidad T-CAS o límite físico; desalVig: usados en la imagen vigente */
-  function idvAdmitir(q) {   /* admisión T-CAS de un lote nuevo: plazas = residencia − conservados − en vuelo; si faltan, desalojo registrado de los no usados en la imagen vigente
-       (reloj de segunda oportunidad). Lo que no cabe no se calcula ni desaloja la imagen vigente: queda «sin clasificación» (no disponible), registrado en rech.residencia */
-    if (!(IDV.max < Infinity)) return q; var libre = IDV.max - IDV.pr.size - IDV.vuelo.size; if (libre >= q) return q;
-    var need = q - libre, nd = idvDesalojar(need, false, false), adm = libre + (need - nd); return adm < 0 ? 0 : adm > q ? q : adm; }   /* cada desalojo, registrado: capacidad T-CAS o límite físico */
+  function idvAdmitir(q) {   /* admisión T-CAS de un lote nuevo: plazas = residencia − conservados − en vuelo. T-TAC-22.7: no se desaloja un resultado válido y disponible para calcular otro
+       (eso obligaría a recalcularlo después). Lo que no cabe queda pendiente de ejecución (color «sin clasificación», no indeterminado), registrado en rech.residencia,
+       y se calcula cuando la residencia autorizada lo admite. Solo la reducción de la propia concesión T-CAS desaloja (idvCapacidad, registrado). */
+    if (!(IDV.max < Infinity)) return q; var libre = IDV.max - IDV.pr.size - IDV.vuelo.size; return libre <= 0 ? 0 : libre < q ? libre : q; }   /* cada desalojo, registrado: capacidad T-CAS o límite físico */
   function idvConservar(k, c) {   /* T-TAC-22.7: el resultado queda disponible y válido; admisión dentro de la residencia T-CAS */
     try { IDV.pr.set(k, c, idvSello()); }
     catch (e) { if (!(e instanceof RangeError)) throw e;   /* el entorno rechazó la asignación de ranuras: límite físico real, registrado */
@@ -1326,7 +1371,7 @@
       h.push(Lg('Secciones y capas: ', 'Sections and layers: ') + memb.join(' · '));
     } else h.push('<span class="tt-warn">' + Lg('Fuera del dominio visible actual: la identidad se conserva, pero n no pertenece a [L, L+B³−1].', 'Outside the current visible domain: the identity is kept, but n is not in [L, L+B³−1].') + '</span>');
     if (M.selRegion) { var R0 = M.selRegion, R = { x0: BigInt(R0.x0), x1: BigInt(R0.x1), y0: BigInt(R0.y0), y1: BigInt(R0.y1), z0: BigInt(R0.z0), z1: BigInt(R0.z1) }, card = (R.x1 - R.x0) * (R.y1 - R.y0) * (R.z1 - R.z0),
-        mm = M.B < TWO53 ? multiplosCaja({ x0: Number(R.x0), x1: Number(R.x1), y0: Number(R.y0), y1: Number(R.y1), z0: Number(R.z0), z1: Number(R.z1) }, Number(M.p), Number(M.L % M.p), Number(M.B % M.p), Number(M.B * M.B % M.p), 4000000) : null,
+        mm = multiplosCaja({ x0: R.x0, x1: R.x1, y0: R.y0, y1: R.y1, z0: R.z0, z1: R.z1 }, M.p, M.L % M.p, M.B % M.p, (M.B % M.p) * (M.B % M.p) % M.p, 4000000),
         npR = ((R0.k !== undefined && celdaLista(R0.k, 'pr')) && !C.prND && C.nPr && R0.k !== undefined && !M.indiv) ? C.nPr[R0.k] : null;
       h.push('<span class="tt-warn">' + Lg('Región: x∈[', 'Region: x∈[') + R.x0 + ',' + (R.x1 - 1n) + '] y∈[' + R.y0 + ',' + (R.y1 - 1n) + '] z∈[' + R.z0 + ',' + (R.z1 - 1n) + '] · ' + Lg('enteros', 'integers') + ' |R| = ' + fmtB(card) + ' · ' + Lg('primos en R = ', 'primes in R = ') + (npR === null ? '—' : fmtB(typeof npR === 'bigint' ? npR : BigInt(Math.round(npR)))) + ' · ' + Lg('densidad = ', 'density = ') + (npR === null ? '—' : (Number(npR) / Number(card)).toFixed(4)) + ' · ' + Lg('múltiplos de p en R = ', 'multiples of p in R = ') + (mm === null ? Lg('no calculado (región demasiado grande para el hilo principal)', 'not computed (region too large for the main thread)') : mm) + '</span>');
       h.push(Lg('Una región no es un entero: su color es la densidad (escala violeta), nunca el verde de primo. El entero mostrado es el primero de la región (n₀ = esquina mínima). Al acercar, la región visible se refina a enteros individuales; «Ir a n» elige un entero concreto.', 'A region is not an integer: its colour is the density (violet scale), never the prime green. The integer shown is the first of the region (n₀ = minimum corner). Zooming in refines the visible region to individual integers; “Go to n” picks a concrete integer.')); }
@@ -1755,8 +1800,18 @@
   function selFactors() { return M.selFac || {}; }
   /* multiplos de p en una caja de enteros: aritmética exacta por fila (progresión aritmética), sin tamiz */
   function multiplosCaja(bx, p, Lp, Bp, B2p, capRows) {
-    var rows = (bx.y1 - bx.y0) * (bx.z1 - bx.z0); if (rows > capRows) return null; var tot = 0, y, z, r, t;
-    for (z = bx.z0; z < bx.z1; z++) for (y = bx.y0; y < bx.y1; y++) { r = (Lp + Bp * y % p + B2p * z % p) % p; t = (p - r) % p; tot += Math.floor((bx.x1 - 1 - t) / p) - Math.floor((bx.x0 - 1 - t) / p); }
+    var ny = bx.y1 - bx.y0, nz = bx.z1 - bx.z0, t, y, z, r, tot;
+    if (Bp === 0n && B2p === 0n) {
+      t = (p - (Lp % p)) % p;
+      return ny * nz * TT.multiplos(p, bx.x0 - t, bx.x1 - 1n - t);
+    }
+    var rows = ny * nz; if (rows > BigInt(capRows)) return null;
+    tot = 0n;
+    for (z = bx.z0; z < bx.z1; z++) for (y = bx.y0; y < bx.y1; y++) {
+      r = (Lp + Bp * (y % p) + B2p * (z % p)) % p;
+      t = (p - r) % p;
+      tot += TT.multiplos(p, bx.x0 - t, bx.x1 - 1n - t);
+    }
     return tot;
   }
   function request() { if (!V.raf) V.raf = requestAnimationFrame(tick); }
