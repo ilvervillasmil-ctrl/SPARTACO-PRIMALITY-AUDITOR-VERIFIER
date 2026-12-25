@@ -898,6 +898,20 @@
     if (C.disp[nombre]) return true;
     return !!(C.listoProp && k < (C.listoProp[nombre] || 0));
   }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P09 — PRIMALITY · weightsCell                                  █
+    █ PRIME-CLASS WEIGHTS OF ONE CELL                                █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Write the color weights of one cell for the active mode.
+    MATHEMATICAL RESPONSIBILITY
+    For an individual integer in prime mode, use the class
+    of the exact T-TAC sweep. For a region, convert the exact
+    prime count into a fraction.
+    A certificate only distinguishes a prime already counted.
+    This function represents a class. It does not decide primality.
+  */
   function weightsCell(k, mode, out, o, cert) {
     var a = 0, b = 0, c = 0, d = 0;
     if (mode === 'st') { var cc = hsl2rgb(200 + 120 * (C.iz[k] / Math.max(1, C.G - 1)), 0.7, (45 + 25 * C.ix[k] / Math.max(1, C.G - 1)) / 100), sc = M.indiv ? 1 : 2; out[o] = cc[0] * sc; out[o + 1] = cc[1] * sc; out[o + 2] = cc[2] * sc; out[o + 3] = sc; return; }
@@ -926,12 +940,25 @@
     for (i = 0; i < reg.length; i++) { n = reg[i].N; if (!TT.enDominio(M.L, M.B, n)) continue; c = TT.inv(M.L, M.B, n); var k = cellOfB(c.x, C.G) + C.G * (cellOfB(c.y, C.G) + C.G * cellOfB(c.z, C.G)); out[k] = (out[k] || 0) + 1; }
     return out;
   }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P09 — PRIMALITY · colorize                                     █
+    █ CELL COLORS FROM STORED RESULTS                                █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Color every cell from the result already obtained.
+    MATHEMATICAL RESPONSIBILITY
+    Each cell uses its consolidated result. The unavailable
+    color is used only when that result is not consolidated.
+    This function represents classes. It does not decide primality.
+  */
   function colorize() {
     var N = C.N, k, base = U.alpha, mode = U.mode, rg = new Float32Array(N * 4), w = new Float32Array(N * 4), wp = mode === 'pr' ? w : new Float32Array(N * 4), cert = certCells();
     /* T605: sin sustitución global de colores; cada celda usa su resultado si está consolidado y el color de indisponibilidad solo si no lo está (weightsCell → celdaLista). */
     for (k = 0; k < N; k++) { weightsCell(k, mode, w, 4 * k, cert); if (wp !== w) weightsCell(k, 'pr', wp, 4 * k, cert); sqColor(w, 4 * k, mode, rg, base); }
     C.rgba = rg; C.wts = w; C.wPr = wp; C.cert = cert; GL.pixDirty = true; if (REF.on) { refSuplir(REF.e, refProps()); refColor(); } if (GL.on) glUpload();
   }
+  
   function colStr(rg, o) { return 'rgba(' + Math.round(rg[o] * 255) + ',' + Math.round(rg[o + 1] * 255) + ',' + Math.round(rg[o + 2] * 255) + ',' + rg[o + 3] + ')'; }
   function hsl2rgb(h, s, l) { h = ((h % 360) + 360) % 360 / 360; var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q; function f(t) { if (t < 0) t += 1; if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; } return [f(h + 1 / 3), f(h), f(h - 1 / 3)]; }
   function selCellIndex() {
@@ -949,6 +976,7 @@
     if (nx * ny * nz > BigInt(refMax())) return false;                                                /* más enteros que píxeles: la región sigue siendo regional */
     return refRequestBox(key, c, C.aLo[c[0]], C.aLo[c[2]], C.aLo[c[4]], nx, ny, nz);
   }
+  
   function refProps() { var m = U.mode; return m === 'mult' ? ['mult'] : m === 'fam' ? ['fam'] : m === 'co' ? ['cop'] : []; }   /* solo la propiedad de la modalidad activa; la primalidad de estos enteros va por identidades (IDV) */
   function refRequestBox(key, c, X0, Y0, Z0, nx, ny, nz) {
     var need = refProps();
@@ -962,6 +990,8 @@
         REF.cache.unshift(e); if (REF.cache.length > 4) REF.cache.pop(); refApply(e); refSuplir(e, refProps()); }); }, 140);
     return true;
   }
+
+  
   /* Conservación por propiedad (T-RACI, T-TAC-22.7): una caja ya clasificada solo calcula las propiedades que le faltan; los bits de las demás se conservan. */
   function refSuplir(e, need) {
     if (!e || e.sup) return; var falta = need.filter(function (q) { return e.props.indexOf(q) < 0; }); if (!falta.length) return;
@@ -971,6 +1001,7 @@
       var fl = d.r.flags, i; for (i = 0; i < fl.length; i++) e.flags[i] = (e.flags[i] & ~mask) | (fl[i] & mask); e.props = e.props.concat(falta);
       if (REF.e === e) { REF.props = e.props; refVis(); refColor(); GL.pixDirty = true; V.dirty = true; request(); } });
   }
+  
   function refAnchor(mC) {   /* caja de enteros bajo el centro de la pantalla: lado = enteros visibles por lado; espesor = capa frontal */
     var Bn = Number(M.B), D = DIST, S = Math.min(W, H) * 0.34 * V.zoom * D, ox = W / 2 + V.px, oy = H / 2 + V.py, m = mC, a, b, w0 = [0, 0, 0], dr = [0, 0, 0], i, zin = -Infinity, zout = Infinity, t1, t2, ax;
     var tgt = null; if (V.follow === 'c' && M.sel !== null && TT.enDominio(M.L, M.B, M.sel)) tgt = TT.inv(M.L, M.B, M.sel);
@@ -1018,6 +1049,21 @@
       if (ok) vis[n++] = o; }
     REF.vis = vis; REF.nvis = n; GL.pixDirty = true;
   }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P06 — PRIMALITY · refPrCl                                      █
+    █ REFINED-BOX IDENTITY CLASS                                     █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Return the individual class of integer k in the refined
+    box, or −1 when it is not yet available.
+    MATHEMATICAL RESPONSIBILITY
+    Recover the conserved identity result. If idvE22 proves
+    compositeness by T-TAC-22.3, return composite.
+    If the result is missing and pedir is true, request it.
+    A certificate only marks a prime already classified
+    by T-TAC.
+  */
   function refPrCl(k, pedir) {   /* primalidad individual del entero k de la caja refinada: resultado conservado por identidad (IDV); −1 = aún no disponible */
     idvSync(); var dx = k % REF.nx, dy = Math.floor(k / REF.nx) % REF.ny, dz = Math.floor(k / (REF.nx * REF.ny)), key;
     if (IDV.num) { key = IDV.Lc + Number(REF.x0) + dx + IDV.Bc * (Number(REF.y0) + dy) + IDV.Bc * IDV.Bc * (Number(REF.z0) + dz); if (key < 2) return 2; }
@@ -1026,6 +1072,20 @@
     if (idvE22(key)) { if (pedir) IDV.e22++; return IDV.cert && IDV.cert.has(String(key)) ? idvCertDisc(key, 1) : 1; }   /* T-TAC-22.3 */
     var c = pedir ? IDV.pr.usar(key, idvSello()) : IDV.pr.get(key); if (c !== undefined) { if (pedir && IDV.pr.cambio) IDV.nvis++; return c === 0 && IDV.cert && IDV.cert.has(String(key)) ? 3 : (c === 1 && IDV.cert && IDV.cert.has(String(key)) ? idvCertDisc(key, c) : c); }   /* clase T-TAC; certificado solo sobre primo T-TAC */ if (pedir) idvPedir(key, 2); return -1;
   }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P09 — PRIMALITY · refColor                                     █
+    █ REFINED-BOX PRIME COLOR                                        █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Paint the refined box from the class of each integer.
+    MATHEMATICAL RESPONSIBILITY
+    In prime mode, read refPrCl. A missing individual result
+    is painted as unclassified, never as composite.
+    A certificate only distinguishes a prime already
+    classified by T-TAC.
+    This function represents a class. It does not decide primality.
+  */
   function refColor() {
     var n = REF.n, w = new Float32Array(4 * n), wp = new Float32Array(4 * n), rg = new Float32Array(4 * n), mode = U.mode, i, f, o, cs = refCertSet(), base = U.alpha, Bn = Number(M.B), props = REF.props || [], quierePr = mode === 'pr' || (U.torus && !isPts()), cl;
     for (var iq = 0; iq < IDV.qR.length; iq++) IDV.qs.delete(IDV.qR[iq]); IDV.qR = []; if (!IDV.max) idvCapacidad();
@@ -1037,40 +1097,523 @@
     for (i = 0; i < n; i++) { cl = quierePr ? refPrCl(i, true) : -1; put(w, mode, i); put(wp, 'pr', i); sqColor(w, 4 * i, mode, rg, base); }
     REF.wts = w; REF.wPr = wp; REF.rgba = rg; GL.pixDirty = true;
   }
+  
   function refCertSet() { var out = {}, ad = AD(), reg = ad && ad.registro ? ad.registro() : [], i, c, dx, dy, dz; for (i = 0; i < reg.length; i++) { if (!TT.enDominio(M.L, M.B, reg[i].N)) continue; c = TT.inv(M.L, M.B, reg[i].N); dx = c.x - REF.x0; dy = c.y - REF.y0; dz = c.z - REF.z0; if (dx >= 0n && dy >= 0n && dz >= 0n && dx < BigInt(REF.nx) && dy < BigInt(REF.ny) && dz < BigInt(REF.nz)) out[Number(dx) + REF.nx * (Number(dy) + REF.ny * Number(dz))] = 1; } return out; }
-  /* ===== Identidades visibles — representación individual (U.rep = 'ind') =====
-     T-TAC-22.6: con M posiciones lógicas y P píxeles (M > P) no hay asignación inyectiva; la representación exige un estado lógico independiente de la
-     proyección y la resolución explícita de las oclusiones (PRRA, T-SRNE). Aquí cada píxel muestra UNA identidad aritmética n, determinada por
-     direccionamiento reversible (T-RNAVE; T.dir / T.inv): si el elemento frontal es individual (G = B o refinamiento), es esa identidad; si es una región,
-     el rayo del píxel se corta con la caja exacta de la región ([a_lo, a_hi]³, cubo) o se invierte (θ, φ) del toroide de dominio (u = x, v = y + B·z, T-TAC-09).
-     Colisión de proyección: capa frontal por profundidad; dentro del píxel, la identidad de la muestra física (su centro): x = ⌊B·u⌋ sobre la caja exacta
-     de la región (teorema de invariancia geométrica y escalamiento aritmético reversible, T-TAC-22.9, partes III–V y §5): soporte normalizado constante, escala 1/B, sin materializar el dominio.
-     Clase de n, solo la de la modalidad pedida. Múltiplos, coprimos y familia se obtienen de la relación modular exacta x + b·y + b2·z ≡ −L (mód m), b = B mód m, b2 = B² mód m (motor: T.orientacion),
-     equivalente a r_m = (α + x + β·y + γ·z) mód m (T-TAC-22.9 §6 sobre T-TAC-22.3; si m | B, β = γ = 0 y r_m depende solo de x): múltiplo ⇔ r_p = 0; coprimo con P_j ⇔ r_q ≠ 0 ∀ q ∈ P_j;
-     familia T-PART ⇔ p primo, r_p = 0, n ≥ p² y r_q ≠ 0 ∀ primo q < p. Esas clases no se guardan por entero: al girar, la misma relación colorea las muestras nuevas.
-     Primalidad: Worker 'ids', resultado conservado por identidad (T-TAC-22.7); su coste no es independiente de B y no se afirma que lo sea.
-     No se recorre el dominio: solo las identidades visibles (T-TAC-22.8).
-     Una identidad sin clase disponible toma el color original de «sin clasificación» (nunca densidad, nunca cero, nunca una clase).
-     La escala de densidad queda reservada a U.rep = 'den'. ===== */
+
+  
+  /*╭────────────────────────────────────────────────────────────────────╮
+    │                                                                    │
+    │   I D V  —  I N D I V I D U A L   I D E N T I T Y                  │
+    │                                                                    │
+    │   ┌──────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐     │
+    │   │ARITHMETIC│    │ GEOMETRY │    │  PIXEL   │    │  EXACT   │     │
+    │   │  DOMAIN  │───▶│  DOMAIN  │───▶│  SAMPLE  │───▶│ IDENTITY │     │
+    │   │    n     │    │ (x,y,z)  │    │ (sx,sy)  │    │    n     │     │
+    │   └──────────┘    └──────────┘    └──────────┘    └────┬─────┘     │
+    │                                                       │            │
+    │                                              ┌────────▼─────┐      │
+    │                                              │  ARITHMETIC  │      │
+    │                                              │    CLASS     │      │
+    │                                              └──────────────┘      │
+    │                                                                    │
+    │   INDIVIDUAL REPRESENTATION  ·  U.rep = 'ind'                      │
+    │   LOGICAL IDENTITY / PHYSICAL PROJECTION / ARITHMETIC STATE        │
+    │                                                                    │
+    ╰────────────────────────────────────────────────────────────────────╯
+
+    01 ── MATHEMATICAL FRAMEWORK
+    ────────────────────────────────────────────────────────────────────
+
+    T-TAC-22.3  · Modular reduction
+    T-TAC-22.6  · Logical and physical cardinality
+    T-TAC-22.7  · Conservation of arithmetic results
+    T-TAC-22.8  · Physical representation bounds
+    T-TAC-22.9  · Geometric invariance and reversible arithmetic scaling
+    T-TAC-09    · Toroidal correspondence
+    T-RNAVE     · Reversible arithmetic addressing
+    T-PART      · Prime factor partition
+    T-SRNE      · Resolution of representation states
+    PRRA        · Explicit resolution of projection occlusions
+
+
+    02 ── LOGICAL AND PHYSICAL CARDINALITY
+    ────────────────────────────────────────────────────────────────────
+
+        M = number of logical positions
+        P = number of physical pixels
+
+        M > P  ⇒  no injective assignment M → P
+
+    The logical arithmetic state remains independent of the physical
+    projection. Projection collisions require explicit resolution.
+
+    Each represented pixel selects ONE arithmetic identity.
+    A pixel does not represent the entire arithmetic population
+    contained within its corresponding geometric region.
+
+
+    03 ── REVERSIBLE IDENTITY ADDRESSING
+    ────────────────────────────────────────────────────────────────────
+
+    T-RNAVE / T.dir / T.inv
+
+        n = L + x + B·y + B²·z
+
+        0 ≤ x, y, z < B
+
+    INDIVIDUAL ELEMENT
+        G = B, or individual refinement:
+        select the arithmetic identity of the frontal element.
+
+    REGIONAL ELEMENT
+        Resolve the identity through the physical pixel sample:
+
+        CUBE                         TORUS
+
+            _________                 .------------.
+           /        /|             .-'   .----.     '-.
+          /________/ |            /    .'      '.      \
+          |        | |           |    |          |      |
+          |   •    | |           |     '.      .'       |
+          |        | /            \      '----'        /
+          |________|/              '-.______________.-'
+
+        Ray-box intersection       Angular inversion
+        idvCubo(k, sx, sy)          idvToro(k, sx, sy)
+
+        Regional bounds:           Toroidal coordinates:
+
+        [a_lo, a_hi]³              u = x
+                                   v = y + B·z
+
+        Both representations preserve the arithmetic correspondence
+        of equivalent discrete coordinates.
+
+
+    04 ── PROJECTION AND OCCLUSION RESOLUTION
+    ────────────────────────────────────────────────────────────────────
+
+    PRRA / T-SRNE / T-TAC-22.9 III–V, §5
+
+        Logical elements
+              │
+              ▼
+        Physical projection
+              │
+              ▼
+        Frontal depth resolution
+              │
+              ▼
+        Pixel-center sampling
+              │
+              ▼
+        Discrete arithmetic coordinates
+              │
+              ▼
+        Selected integer identity n
+
+    Projection collisions are resolved by frontal depth.
+
+    For normalized sampling over the complete domain:
+
+        x = ⌊B·u⌋
+
+    For normalized sampling within a regional interval:
+
+        x = a_lo + ⌊u·(a_hi − a_lo + 1)⌋
+
+    The normalized geometric support remains constant.
+    The arithmetic lattice scale is proportional to 1/B.
+    The complete arithmetic domain is not materialized.
+
+
+    05 ── EXACT MODULAR CLASSIFICATION
+    ────────────────────────────────────────────────────────────────────
+
+    T-TAC-22.3 / T-TAC-22.9 §6 / T.orientacion
+
+        n = L + x + B·y + B²·z
+
+        α = L  mod m
+        β = B  mod m
+        γ = B² mod m
+
+        r_m = (α + x + β·y + γ·z) mod m
+
+    Equivalent incidence relation:
+
+        x + β·y + γ·z ≡ −L (mod m)
+
+    Modular reduction:
+
+        m | B  ⇒  β = γ = 0
+
+        r_m = (α + x) mod m
+
+    The arithmetic class is evaluated exclusively according to
+    the requested representation modality.
+
+
+    06 ── ARITHMETIC INCIDENCE MODALITIES
+    ────────────────────────────────────────────────────────────────────
+
+    MULTIPLES
+        n belongs to the multiples of p:
+
+        r_p = 0
+
+    COPRIMES
+        n is coprime with the prime base P_j:
+
+        r_q ≠ 0    ∀ q ∈ P_j
+
+    PRIME FACTOR FAMILY — T-PART
+        n belongs to the family F_p:
+
+        p is prime
+        r_p = 0
+        n ≥ p²
+        r_q ≠ 0    ∀ prime q < p
+
+    These modular classes are evaluated through their arithmetic
+    relations rather than stored individually for the entire domain.
+
+    Geometric rotation changes the visible samples, not the
+    arithmetic relations governing their classification.
+
+
+    07 ── PRIMALITY AND RESULT CONSERVATION
+    ────────────────────────────────────────────────────────────────────
+
+    T-TAC-22.7 / Worker 'ids'
+
+        Integer identity n
+                │
+                ▼
+        Conserved result available?
+              /   \
+            YES    NO
+             │      │
+             │      ▼
+             │   Worker 'ids'
+             │      │
+             │      ▼
+             │   Arithmetic resolution
+             │      │
+             ▼      ▼
+        Accredited result
+                │
+                ▼
+        Individual representation
+
+    Primality results are conserved by integer identity.
+
+    Geometry, projection, execution time and computational resources
+    do not determine the primality of an integer.
+
+    The computational cost of primality resolution is not asserted
+    to be independent of B.
+
+
+    08 ── REPRESENTATION STATE SEPARATION
+    ────────────────────────────────────────────────────────────────────
+
+    U.rep = 'ind'   │ Individual arithmetic identity
+                    │ Individual arithmetic classification
+
+    U.rep = 'den'   │ Regional arithmetic population
+                    │ Regional density representation
+
+    UNCLASSIFIED IDENTITY
+
+        No available result ≠ composite
+        No available result ≠ prime
+        No available result ≠ zero
+        No available result ≠ density
+
+    An unresolved identity retains the original unclassified color.
+
+    Density colors are reserved exclusively for U.rep = 'den'.
+
+
+    09 ── PHYSICAL REPRESENTATION BOUNDS
+    ────────────────────────────────────────────────────────────────────
+
+    T-TAC-22.8
+
+    Representation operates on visible arithmetic identities without
+    requiring traversal or materialization of the complete domain.
+
+    Physical representation capacity and arithmetic domain cardinality
+    remain distinct quantities.
+
+    No physical representation limit constitutes an arithmetic limit.
+
+
+    10 ── IDV STATE RESPONSIBILITIES
+    ────────────────────────────────────────────────────────────────────
+
+    ARITHMETIC STATE
+        Conserved results, modular residues, prime bases,
+        arithmetic dependencies and identity coordinates.
+
+    GEOMETRIC STATE
+        Regional bounds, projection frames, sampling coordinates
+        and geometric refinement references.
+
+    EXECUTION STATE
+        Worker lifecycle, request queues, active identities,
+        suspended operations and arithmetic continuations.
+
+    RESOURCE STATE
+        Admission, residence, capacity, eviction and allocation.
+
+    EXTERNAL AUDIT STATE
+        Independent reports, certificates and discrepancies.
+
+    INSTRUMENTATION
+        Resolution counters, execution measurements, physical events,
+        continuation transport and arithmetic procedure statistics.
+
+    ╭────────────────────────────────────────────────────────────────────╮
+    │                                                                    │
+    │   ARITHMETIC IDENTITY IS INVARIANT.                                │
+    │   GEOMETRIC REPRESENTATION IS VARIABLE.                            │
+    │   PHYSICAL CAPACITY DOES NOT DEFINE ARITHMETIC CARDINALITY.        │
+    │                                                                    │
+    ╰────────────────────────────────────────────────────────────────────╯*/
+  
   var IDV = { pr: resTabla(), q0: [], q1: [], qR: [], qs: new Set(), busy: false, w: null, wFail: false, cb: null, num: false, dep: '', Lc: 0, Bc: 0, pc: 0, pj: [], pjb: [], rs: new Map(), yc: 0, zc: 0, rgb8: [0, 0, 0], nU: 0, fno: 0, refK: null, refN: null, menP: null, menPb: null, pPrimo: null,
     cRef: null, aLoF: null, aHiF: null, fxT: null, fr: null, xc: 0, max: 0, lote: 0, pedidos: 0, resueltos: 0, nd: 0, jobs: 0, ms: 0, reg: 0, pend: 0, sus: 0, aud: [], audAct: 0, cert: null, t: new Float64Array(12), c3: [0, 0, 0],
     nvis: 0, fisEventos: 0, audInformes: 0, certDisc: 0, certDiscLog: [], vuelo: new Set(), susp: [], suspS: new Set(), desal: 0, desalCap: 0, desalFis: 0, limFis: 0, excRes: 0, errLotes: 0, rech: { cons: 0, vuelo: 0, susp: 0, pend: 0, lleno: 0, residencia: 0 },
     maxQ: 0, cap: null, capK: '', cont: null, contId: 0, reanud: 0, transp: 0, contPerdidas: 0, susIdent: 0, excesos: 0, excLog: [], opMaxMs: 0, prepMs: 0, adm: 0n,
     t22: null, e22: 0, desalVig: 0, selSpf: null, locales: 0, localesSusp: 0, opMaxMsLocal: 0, proc: { filas: 0, r22: 0, rFila: 0, cursor: 0, directa: 0, pisos: 0 } };
-  /* T-TAC-22.7 / T-RACI — estados separados de la primalidad por identidad (clave canónica idvK):
-     (los sellos de uso viven en pr: último fotograma en que se usó cada resultado; −1 = sin uso desde la última pasada del reloj);
-     qs    pendientes únicas (q0 cubo, q1 toroide, qR caja refinada) del fotograma actual;
-     vuelo identidades del lote en ejecución o retenido en el Worker como continuación (cont: id y cursor; sobrevive a los fotogramas hasta resolverse);
-     pr    resultados conservados (no dependen de L, B, p ni j: n es un entero), en resTabla: residencia T-CAS con bytes exactos por ranura;
-     susp  continuaciones perdidas (el Worker ya no conserva su lote): se retransmiten primero (sobrevive a los fotogramas).
-     Una identidad está, como mucho, en uno de qs, vuelo, susp o pr. */
-  function idvK(n) {   /* clave aritmética canónica de la identidad n: Number si |n| ≤ 2^53 − 1 (conversión exacta), BigInt si no; texto decimal → BigInt exacto.
-       Contrato de entrada exacta: un Number no entero seguro (fraccionario, no finito o fuera de ±(2^53 − 1)) se rechaza; un texto que no es entero decimal también. */
+  
+  /*╔════════════════════════════════════════════════════════════════════╗
+    ║                                                                    ║
+    ║   C A N O N I C A L   A R I T H M E T I C   I D E N T I T Y        ║
+    ║                                                                    ║
+    ║                         ┌─────────┐                                ║
+    ║                         │    n    │                                ║
+    ║                         └────┬────┘                                ║
+    ║                              │                                     ║
+    ║                         ┌────▼────┐                                ║
+    ║                         │  idvK   │                                ║
+    ║                         └────┬────┘                                ║
+    ║                              │                                     ║
+    ║                         CANONICAL KEY                              ║
+    ║                              │                                     ║
+    ║                              ▼                                     ║
+    ║        ┌────────┐       ┌────────┐       ┌────────┐                ║
+    ║        │   qs   │──────▶│ vuelo  │──────▶│   pr   │                ║
+    ║        │PENDING │       │ ACTIVE │       │ STORED │                ║
+    ║        └────────┘       └───┬────┘       └────────┘                ║
+    ║                             │   ▲                                  ║
+    ║                             ▼   │                                  ║
+    ║                         ┌───────┴┐                                 ║
+    ║                         │  susp  │                                 ║
+    ║                         │ RESUME │                                 ║
+    ║                         └────────┘                                 ║
+    ║                                                                    ║
+    ║   T-TAC-22.7 / T-RACI / T-CAS                                      ║
+    ║   IDENTITY NORMALIZATION AND ARITHMETIC STATE CONSERVATION         ║
+    ║                                                                    ║
+    ╚════════════════════════════════════════════════════════════════════╝
+
+    01 ── CANONICAL IDENTITY
+    ────────────────────────────────────────────────────────────────────
+
+    FUNCTION: idvK(n)
+
+    Normalize an integer identity into a canonical arithmetic key.
+
+        K(n) = idvK(n)
+
+    Mathematical identity is independent of its input representation.
+
+        K(42) = K(42n) = K("42")
+
+    Equivalent integer inputs must produce the same canonical key.
+
+
+    02 ── EXACT INPUT CONTRACT
+    ────────────────────────────────────────────────────────────────────
+
+    ACCEPTED INPUTS
+
+        Number  │ Safe integer only
+        BigInt  │ Exact integer
+        String  │ Decimal integer representation
+
+    REJECTED INPUTS
+
+        Fractional numbers
+        Non-finite numbers
+        Unsafe integer Numbers
+        Non-integer decimal strings
+        Unsupported input types
+
+    Decimal integer strings are converted directly to BigInt,
+    without intermediate floating-point conversion.
+
+
+    03 ── CANONICAL STORAGE REPRESENTATION
+    ────────────────────────────────────────────────────────────────────
+
+        S = 2⁵³ − 1 = 9007199254740991
+
+                 ┌ Number(n)   if −S ≤ n ≤ S
+        K(n) =   │
+                 └ BigInt(n)   otherwise
+
+    This threshold belongs to the storage representation.
+    It is not a boundary of the arithmetic domain.
+
+    The canonical key preserves the integer value regardless
+    of the selected storage type.
+
+
+    04 ── ARITHMETIC STATE SEPARATION
+    ────────────────────────────────────────────────────────────────────
+
+    qs      │ PENDING IDENTITIES
+            │ Unique unresolved requests in the current frame.
+            │
+            │ q0 : Cubic representation
+            │ q1 : Toroidal representation
+            │ qR : Refined regional representation
+
+    vuelo   │ ACTIVE IDENTITIES
+            │ Identities submitted to the Worker or retained
+            │ within an active arithmetic continuation.
+            │
+            │ cont : Continuation identifier and cursor
+            │
+            │ Active continuations survive frame transitions
+            │ until resolution or loss of continuation.
+
+    pr      │ CONSERVED RESULTS
+            │ Arithmetic classifications indexed by canonical key.
+            │
+            │ Storage: resTabla
+            │ Residence management: T-CAS
+            │ Allocation accounting: exact bytes per slot
+
+    susp    │ LOST CONTINUATIONS
+            │ Unresolved identities whose previous Worker
+            │ continuation is no longer available.
+            │
+            │ Retransmission receives execution priority.
+            │ Suspended identities survive frame transitions.
+
+
+    05 ── STATE EXCLUSIVITY
+    ────────────────────────────────────────────────────────────────────
+
+    For every canonical identity k:
+
+        𝟙_qs(k) + 𝟙_vuelo(k) + 𝟙_susp(k) + 𝟙_pr(k) ≤ 1
+
+    Equivalently:
+
+        qs    ∩ vuelo = ∅
+        qs    ∩ susp  = ∅
+        qs    ∩ pr    = ∅
+        vuelo ∩ susp  = ∅
+        vuelo ∩ pr    = ∅
+        susp  ∩ pr    = ∅
+
+    An identity must not simultaneously occupy multiple
+    arithmetic execution or conservation states.
+
+
+    06 ── RESULT CONSERVATION — T-TAC-22.7
+    ────────────────────────────────────────────────────────────────────
+
+        n₁ = n₂  ⇒  K(n₁) = K(n₂)
+
+    Conserved primality results depend on the integer identity,
+    not on the parameters of its geometric representation.
+
+        L   │ Does not redefine primality
+        B   │ Does not redefine primality
+        p   │ Does not redefine primality
+        j   │ Does not redefine primality
+
+    Changes in geometry or arithmetic representation do not
+    invalidate an accredited primality result for the same n.
+
+
+    07 ── RESIDENCE AND USAGE ACCOUNTING
+    ────────────────────────────────────────────────────────────────────
+
+    Usage stamps are maintained within pr.
+
+        stamp ≥ 0  │ Last frame in which the result was used
+        stamp = −1 │ No use since the previous clock pass
+
+    Usage stamps govern physical residence management.
+    They do not determine arithmetic validity.
+
+    Eviction of a conserved result removes its physical residence,
+    not the mathematical property of its integer identity.
+
+
+    08 ── FUNDAMENTAL INVARIANTS
+    ────────────────────────────────────────────────────────────────────
+
+    - One integer identity has one canonical arithmetic key.
+    - Arithmetic identity is independent of geometric projection.
+    - Arithmetic states must remain mutually exclusive.
+    - Execution suspension does not establish compositeness.
+    - Resource availability does not establish primality.
+    - Physical residence does not determine mathematical validity.
+    - Unresolved identities remain unresolved until accredited.
+
+
+    ╔════════════════════════════════════════════════════════════════════╗
+    ║                                                                    ║
+    ║   ONE INTEGER  ·  ONE CANONICAL KEY  ·  ONE ARITHMETIC IDENTITY    ║
+    ║                                                                    ║
+    ║   REPRESENTATION MAY CHANGE.                                       ║
+    ║   RESIDENCE MAY CHANGE.                                            ║
+    ║   EXECUTION STATE MAY CHANGE.                                      ║
+    ║   ARITHMETIC IDENTITY REMAINS INVARIANT.                           ║
+    ║                                                                    ║
+    ╚════════════════════════════════════════════════════════════════════╝*/
     if (typeof n === 'number') { if (!Number.isSafeInteger(n)) throw new RangeError('identidad no exacta (Number): ' + n); return n; }
     if (typeof n === 'string') { var tx = n.trim(); if (!/^-?[0-9]+$/.test(tx)) throw new RangeError('identidad no exacta (texto): ' + n); n = BigInt(tx); }
     else if (typeof n !== 'bigint') throw new TypeError('identidad no exacta: ' + typeof n);
     return n <= 9007199254740991n && n >= -9007199254740991n ? Number(n) : n; }
+  
+  /*████████████████████████████████████████████████████████████████████
+    █ P07 — PRIMALITY · idvGet                                       █
+    █ T-TAC-22.3 / T-TAC-22.7                                        █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Recover the stored class of an identity n.
+    MATHEMATICAL RESPONSIBILITY
+    If idvE22 proves compositeness by the conserved
+    T-TAC-22.3 relation, return composite.
+    Otherwise return the conserved T-TAC-22.7 result.
+    The external auditor does not intervene.
+  */
   function idvGet(n) { var k = idvK(n); return idvE22(k) ? 1 : IDV.pr.get(k); }   /* T-TAC-22.3 (relación conservada) o T-TAC-22.7 (resultado conservado); el auditor externo no interviene */
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P04 — PRIMALITY · idvTabla22                                   █
+    █ T-TAC-22.3 — RESIDUE TABLE                                     █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Build, once for each (L, B), the table of residues of
+    the primes that divide B.
+    MATHEMATICAL RESPONSIBILITY
+    S is the set of primes q that divide B, and Q is their
+    product, limited to the prefix that fits in 2^22.
+    tab[ρ] is the smallest q in S that divides the residue ρ.
+    This table is an auxiliary residue structure.
+    It does not, by itself, classify an identity.
+  */
   function idvTabla22(k22) {   /* Corolario T-TAC-22.3: S = {q primo : q | B}, Q = ∏ S ⇒ n ≡ L + x (mód Q) y gcd(n, Q) = gcd(L + x, Q) para toda la extensión n = L + kB³ + x + By + B²z.
        B³ → B → Q: la configuración modular de S queda en Q residuos. tab[ρ] = menor q ∈ S que divide al residuo ρ (cursor de paso q sobre los Q residuos), una vez por (L, B) (T-TAC-22.7).
        Q ≤ 2^22: si ∏ S lo excede se toma el prefijo de S que cabe (sigue siendo un conjunto de primos con Q | B); los demás q | B los aplica el Worker 'ids' (r_q = (−L) mód q). */
@@ -1080,13 +1623,33 @@
     S.sort(function (a, b) { return a - b; }); for (i = 0; i < S.length && Q * S[i] <= 4194304; i++) Q *= S[i]; S = S.slice(0, i);
     if (Q < 2) return o; var tab = new Uint32Array(Q); S.forEach(function (q) { for (var t = 0; t < Q; t += q) if (!tab[t]) tab[t] = q; });
     o.Q = Q; o.Qb = BigInt(Q); o.tab = tab; o.S = S; return o; }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P02 — PRIMALITY · idvE22                                       █
+    █ T-TAC-22.3 — EXACT DIVISIBILITY REDUCTION                      █
+    ████████████████████████████████████████████████████████████████████
+    MATHEMATICAL BASIS
+    n = L + x + B*y + B²*z
+    For every prime q dividing B:
+        n ≡ L + x (mod q)
+    Therefore:
+        q | n  iff  q | (L + x)
+    COMPOSITENESS CONDITION
+    A proper divisor q satisfying 1 < q < n proves
+    that n is composite.
+    INVARIANT
+    Absence of a divisor in this reduction does not,
+    by itself, establish primality.
+  */
   function idvE22(k) {   /* compuesto por T-TAC-22.3: devuelve q ∈ S con q | n y n ≥ q² (T-PART: n = q·k, k ≥ q), o 0. ρ = n mód Q = (L + x) mód Q (misma clase de residuos) */
     var T = IDV.t22, r, q; if (!T || !T.tab) return 0;
     if (typeof k === 'number') { if (k < 2) return 0; r = k % T.Q; q = T.tab[r]; return q && k >= q * q ? q : 0; }
     if (typeof k !== 'bigint' || k < 2n) return 0; r = Number(k % T.Qb); q = T.tab[r]; return q && k >= BigInt(q * q) ? q : 0; }
   function idvActivo(mode) {
     return U.rep !== 'den';
-  }  /* todas las modalidades (estructura incluida) por identidad; densidad solo si U.rep = 'den' */
+  } 
+  
+  /* todas las modalidades (estructura incluida) por identidad; densidad solo si U.rep = 'den' */
   function idvSync() {   /* dependencias por propiedad: (L, B) direccionamiento; p para múltiplos y familia; j para coprimos; la primalidad no depende de ninguna */
     var dep = [M.L, M.B, M.p, M.j].join('|'); if (dep === IDV.dep) return; IDV.dep = dep;
     var k22 = String(M.L) + '|' + String(M.B); if (!IDV.t22 || IDV.t22.k !== k22) IDV.t22 = idvTabla22(k22);   /* T-TAC-22.3: tabla de residuos por (L, B) */
@@ -1095,6 +1658,23 @@
     IDV.menP = null; IDV.menPb = null; IDV.pPrimo = null;
     if (IDV.num) { IDV.Lc = Number(M.L); IDV.Bc = Number(M.B); IDV.pc = Number(M.p); IDV.pj = pjb.map(Number); }
   }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ PRIMALITY · idvMenP                                            █
+    █ PRIMES SMALLER THAN THE PARAMETER p                            █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Return the primes smaller than the parameter p, for the
+    T-PART family mode.
+    MATHEMATICAL RESPONSIBILITY
+    If p² exceeds the domain, return an empty list.
+    Otherwise read the class of p from idvPr. If that class
+    is still pending, return null.
+    If p is prime and p > 2, return TT.primosMenores(p).
+    Otherwise return an empty list.
+    This function supplies the smaller primes used by the
+    family test. It does not classify an arbitrary identity.
+  */
   function idvMenP() {
     var Ufam = M.L + M.B * M.B * M.B - 1n;
     if (M.p * M.p > Ufam) return [];
@@ -1194,6 +1774,21 @@
        (eso obligaría a recalcularlo después). Lo que no cabe queda pendiente de ejecución (color «sin clasificación», no indeterminado), registrado en rech.residencia,
        y se calcula cuando la residencia autorizada lo admite. Solo la reducción de la propia concesión T-CAS desaloja (idvCapacidad, registrado). */
     if (!(IDV.max < Infinity)) return q; var libre = IDV.max - IDV.pr.size - IDV.vuelo.size; return libre <= 0 ? 0 : libre < q ? libre : q; }   /* cada desalojo, registrado: capacidad T-CAS o límite físico */
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P07 — PRIMALITY · idvConservar                                 █
+    █ T-TAC-22.7 — ARITHMETIC RESULT CONSERVATION                    █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Preserve an accredited arithmetic classification
+    associated with an exact integer identity.
+    INVARIANTS
+    - Identical integer identity implies identical primality.
+    - Geometric transformations preserve arithmetic identity.
+    - Valid accredited results require no mathematical
+      recomputation.
+    - Pending states are not accredited classifications.
+  */
   function idvConservar(k, c) {   /* T-TAC-22.7: el resultado queda disponible y válido; admisión dentro de la residencia T-CAS */
     try { IDV.pr.set(k, c, idvSello()); }
     catch (e) { if (!(e instanceof RangeError)) throw e;   /* el entorno rechazó la asignación de ranuras: límite físico real, registrado */
@@ -1202,12 +1797,57 @@
     if (IDV.max && IDV.pr.size > IDV.max) IDV.excRes = idvDesalojar(IDV.pr.size - IDV.max, false, true);   /* solo con residencia T-CAS ya establecida (idvCapacidad) */
   }
   function idvCertDisc(key, c) { IDV.certDisc++; if (IDV.certDiscLog.length < 16) IDV.certDiscLog.push(String(key)); return c; }   /* certificado registrado sobre una identidad que T-TAC clasifica compuesta: discrepancia registrada; manda T-TAC */
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P08 — PRIMALITY · idvSolicitar                                 █
+    █ PERSISTENT REQUEST TO THE ids WORKER                           █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Queue a persistent request for one identity, used by the
+    selection and by «Ir a n».
+    MATHEMATICAL RESPONSIBILITY
+    Do not request an identity already proved composite by
+    idvE22, already conserved, already in flight, or already
+    suspended. This function administers the request.
+    It does not classify.
+  */
   function idvSolicitar(key) { idvSync(); var k = idvK(key), I = IDV; if (idvE22(k)) return; if (I.pr.has(k) || I.vuelo.has(k) || I.suspS.has(k)) return; I.suspS.add(k); I.susp.push(k); request(); }   /* solicitud persistente (selección / «Ir a n») al Worker 'ids' */
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P08 — PRIMALITY · idvPedir                                     █
+    █ PENDING IDENTITY REQUEST                                       █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Place an identity in a pending queue only when it is not
+    already conserved, in flight, suspended, or pending.
+    MATHEMATICAL RESPONSIBILITY
+    Administer the request. The frame limit on pending
+    identities belongs to representation, not to residence.
+    This function does not classify.
+  */  
   function idvPedir(key, cola) {   /* una identidad entra como pendiente solo si no está conservada, en vuelo, suspendida ni ya pendiente */
     var k = idvK(key), I = IDV;
     if (I.pr.has(k)) { I.rech.cons++; return; } if (I.vuelo.has(k)) { I.rech.vuelo++; return; } if (I.suspS.has(k)) { I.rech.susp++; return; } if (I.qs.has(k)) { I.rech.pend++; return; }
     if (I.q0.length + I.q1.length + I.qR.length >= (I.maxQ || 1)) { I.rech.lleno++; return; }   /* cota de pendientes del fotograma (representación), no de residencia */
     I.qs.add(k); (cola === 0 ? I.q0 : cola === 1 ? I.q1 : I.qR).push(k); }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P01 — PRIMALITY · idvPr                                        █
+    █ T-TAC-22.3 / T-TAC-22.7                                        █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Return the identity class: 0 prime, 1 composite,
+    2 less than 2 or not available, 3 certified prime.
+    MATHEMATICAL RESPONSIBILITY
+    1. If idvE22 proves compositeness by T-TAC-22.3, return composite.
+    2. Otherwise recover the conserved T-TAC result, T-TAC-22.7.
+    3. If no accredited result is available, request it and
+       return not available.
+    INVARIANTS
+    - A certificate only marks a prime that T-TAC already
+      classified as prime.
+    - An unresolved identity is not a composite identity.
+  */
   function idvPr(key, cola) {   /* 0 primo · 1 compuesto · 2 n < 2 o no disponible · 3 primo certificado (registro del verificador existente) */
     key = idvK(key);
     if (idvE22(key)) { IDV.e22++; return IDV.cert && IDV.cert.has(String(key)) ? idvCertDisc(key, 1) : 1; }   /* T-TAC-22.3: compuesto por la relación conservada de los Q_B residuos; sin Worker ni residencia */
@@ -1220,6 +1860,19 @@
   function idvDiv(m, x, y, z) {   /* m | n ⇔ x + b·y + b2·z ≡ −L (mod m), con (x, y, z) recuperadas y aritmética exacta BigInt. Si m | B (b = b2 = 0): m | n ⇔ (L + x) mod m = 0. Nada se guarda por entero. */
     var r = idvRes(m), xm = BigInt(x) % r.m; if (r.soloX) return xm === r.rhs;
     return (xm + r.b * (BigInt(y) % r.m) + r.b2 * (BigInt(z) % r.m)) % r.m === r.rhs; }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P09 — PRIMALITY · idvClase                                     █
+    █ COLOR INDEX OF THE ACTIVE MODE                                 █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Return the color index used by pixCols for the active mode.
+    MATHEMATICAL RESPONSIBILITY
+    In prime mode, return the identity class from idvPr.
+    In the other modes, apply the exact modular relation on
+    (x, y, z) and do not request primality.
+    This function represents a class. It does not decide primality.
+  */
   function idvClase(n, x, y, z, mode, cola) {   /* índice de color de pixCols(mode): 0 propiedad / primo · 1 sin propiedad / compuesto · 2 sin clasificación · 3 primo certificado.
                                                   Múltiplos, coprimos y familia: relación modular exacta sobre (x, y, z) (idvDiv), sin guardar clasificaciones individuales y sin pedir primalidad.
                                                   Solo la modalidad de primos usa el clasificador por identidad (resultados conservados, T-TAC-22.7). */
@@ -1241,6 +1894,48 @@
     }   /* k sin factor primo < p ⇔ n sin factor primo < p */
     return 2;
   }
+
+    /*══════════════════════════════════════════════════════════════════════
+       __________
+      /         /|     GEOMETRIC IDENTITY — idvCubo
+     /_________/ |     
+     |         | |     T-TAC-01   · Arithmetic identity
+     |    •    | |     T-TAC-22.9 · III · Pixel sampling
+     |         | /     
+     |_________|/      CUBIC REPRESENTATION
+    ══════════════════════════════════════════════════════════════════════
+
+    PURPOSE
+    Resolve the integer identity represented by pixel (sx, sy)
+    within cubic region k.
+
+    GEOMETRIC PROCEDURE
+    - Construct the projection ray through the pixel center.
+    - Intersect the ray with the regional bounding box.
+    - Account for geometric separation between regions.
+    - Map the intersection to discrete lattice coordinates.
+    - Apply the selected axial or diagonal section.
+    - Store the resulting coordinates (x, y, z).
+
+    ARITHMETIC MAPPING — T-TAC-01
+
+        n = L + x + B·y + B²·z
+
+        0 ≤ x, y, z < B
+
+    RESPONSIBILITY
+    Geometric sampling selects the represented integer identity.
+    The arithmetic mapping assigns its corresponding value.
+
+    DOMAIN SEPARATION
+    Projection and intersection belong to geometric computation.
+    Integer identity belongs to arithmetic computation.
+    Geometric approximation must not redefine arithmetic identity.
+
+    OUTPUT
+    Integer identity n and associated coordinates (x, y, z).
+
+    ══════════════════════════════════════════════════════════════════════*/
   function idvCubo(k, sx, sy) {   /* identidad visible del píxel (sx, sy) dentro de la región k del cubo: rayo ∩ caja exacta de la región (con la separación de caras aplicada) */
     var F = IDV.fr, m = F.mC, Bn = F.Bn, T = IDV.t, a = (sx + 0.5 - F.ox) / F.S, b = -(sy + 0.5 - F.oy) / F.S, i, zin = -Infinity, zout = Infinity, ent = -1, t1, t2, w0, dr, lo, hi, ia = [C.ix[k], C.iy[k], C.iz[k]], off = [C.dx[k] * F.sp, C.dy[k] * F.sp, C.dz[k] * F.sp];
     for (i = 0; i < 3; i++) { T[i] = (m[i] * a + m[3 + i] * b) * DIST; T[3 + i] = m[i] * a + m[3 + i] * b + m[6 + i]; T[6 + i] = 2 * IDV.aLoF[ia[i]] / Bn - 1 + off[i]; T[9 + i] = 2 * IDV.aHiF[ia[i]] / Bn - 1 + off[i]; }   /* w(Z) = mᵀ(a(D+Z), b(D+Z), Z) */
@@ -1262,6 +1957,90 @@
     else if (sec === 'xy' || sec === 'xz' || sec === 'yz') { var q0 = sec === 'yz' ? 1 : 0, q1 = sec === 'xy' ? 1 : 2, vq = cb[q0]; if (vq < C.aLo[ia[q1]]) vq = C.aLo[ia[q1]]; if (vq > C.aHi[ia[q1]]) vq = C.aHi[ia[q1]]; cb[q1] = vq; }
     IDV.xc = cb[0]; IDV.yc = cb[1]; IDV.zc = cb[2]; return M.L + cb[0] + M.B * cb[1] + M.B * M.B * cb[2];
   }
+
+    /*══════════════════════════════════════════════════════════════════════
+          ___________
+       .-'           '-.
+     .'    .-------.    '.     GEOMETRIC IDENTITY — idvToro
+    /    .'         '.    \
+   |    |             |    |   T-TAC-01 · Arithmetic identity
+   |    |             |    |   T-TAC-09 · Toroidal correspondence
+    \    '._       _.'    /    T-RNAVE  · Position ↔ Identity
+     '.     '-----'     .'
+       '-.___________.-'       TOROIDAL REPRESENTATION
+
+    ══════════════════════════════════════════════════════════════════════
+
+    PURPOSE
+    Resolve the integer identity represented by pixel (sx, sy)
+    within toroidal region k.
+
+    GEOMETRIC PROCEDURE
+    - Initialize angular coordinates (θ, φ) at the regional center.
+    - Invert the screen projection using Newton iterations.
+    - Normalize both angles over the periodic toroidal domain.
+    - Map angular coordinates to discrete toroidal coordinates.
+    - Restrict the resulting coordinates to the represented region.
+    - Apply the selected axial or diagonal section.
+
+    TOROIDAL PARAMETRIZATION
+
+        X = (R + r·cos φ)·cos θ
+        Y = r·sin φ
+        Z = (R + r·cos φ)·sin θ
+
+        R = 2.1
+        r = 0.55
+
+    TOROIDAL CORRESPONDENCE — T-TAC-09
+
+        u = x
+        v = y + B·z
+
+        0 ≤ u < B
+        0 ≤ v < B²
+
+    ANGULAR DISCRETIZATION
+
+        u = ⌊B·θ / 2π⌋
+        v = ⌊B²·φ / 2π⌋
+
+    INVERSE CORRESPONDENCE
+
+        x = u
+        y = v mod B
+        z = ⌊v / B⌋
+
+    ARITHMETIC MAPPING — T-TAC-01
+
+        n = L + x + B·y + B²·z
+
+    EQUIVALENT TOROIDAL IDENTITY
+
+        n = L + u + B·v
+
+    SUBPIXEL REPRESENTATION — T-RNAVE
+    When the projected region is smaller than two pixels,
+    select its central integer identity as the representative.
+    This selection does not depend on angular inversion.
+
+    DOMAIN SEPARATION
+    Angular inversion belongs to geometric computation.
+    Integer correspondence belongs to arithmetic computation.
+    Numerical approximation of the projection must not
+    redefine the arithmetic identity of an integer.
+
+    INVARIANTS
+    - Toroidal periodicity preserves arithmetic correspondence.
+    - Rotation does not alter the value of an integer identity.
+    - Cubic and toroidal mappings preserve the same identity
+      when evaluated at corresponding discrete coordinates.
+    - Geometric representation does not determine primality.
+
+    OUTPUT
+    Integer identity n and associated coordinates (x, y, z).
+
+    ══════════════════════════════════════════════════════════════════════*/
   function idvToro(k, sx, sy) {   /* identidad visible del píxel en la región k del toroide de dominio: inversión de (θ, φ) por Newton desde el centro de la región, u = ⌊B·θ/2π⌋, v = ⌊B²·φ/2π⌋ */
     var F = IDV.fr, ix = C.ix[k], iy = C.iy[k], iz = C.iz[k];
     if (IDV.stT * F.S / DIST < 2) {   /* elemento de menos de 2 px: el punto dibujado es la posición de la región; su identidad es la del entero central de la región (T-RNAVE: posición ↔ identidad), estable al girar */
@@ -1289,6 +2068,20 @@
     if (sec === 'x') ub = clb(skb, ix); else if (sec === 'y') yb = clb(skb, iy); else if (sec === 'z') zb = clb(skb, iz); else if (sec === 'xy') yb = clb(ub, iy); else if (sec === 'xz') zb = clb(ub, iz); else if (sec === 'yz') zb = clb(yb, iz);
     IDV.xc = ub; IDV.yc = yb; IDV.zc = zb; return M.L + ub + Bb * yb + Bb * Bb * zb;
   }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P09 — PRIMALITY · idvIndice                                    █
+    █ PIXEL CLASS INDEX                                              █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Return the color index of the identity visible at the
+    pixel whose front element is g.
+    MATHEMATICAL RESPONSIBILITY
+    Read the stored class, or ask idvClase when the regional
+    result is not yet present. −1 means the pixel is not shown.
+    −2 means the structure color.
+    This function represents a class. It does not decide primality.
+  */
   function idvIndice(g, sx, sy, mode) {   /* clase (índice de pixCols) de la identidad visible del píxel cuyo elemento frontal es g; −1 = no se muestra (solo incidencias); −2 = color de estructura.
                                          IDV.nU = la identidad n con la que se colorea este píxel; pxLayer la guarda (PX.nid) y selección, inspección y navegación usan esa misma n. */
     var kd = gKind(g), k = gBase(g), ci;
@@ -1317,6 +2110,19 @@
     var p = Y * W + X; if (PX.nst[p] !== IDV.fno || PX.vid[p] < 0) return null;
     var n = PX.nid[p]; return { n: typeof n === 'bigint' ? n : BigInt(n), g: PX.vid[p], ci: PX.ncl[p] };
   }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P09 — PRIMALITY · identInfo                                    █
+    █ IDENTITY RECORD AND STORED CLASS                               █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Return the record of an identity n, with its coordinates
+    from the engine and its stored primality class.
+    MATHEMATICAL RESPONSIBILITY
+    Read idvGet(n). A missing result is reported as pending,
+    never as composite and never as zero.
+    This function represents a conserved class.
+  */
   function identInfo(n) {   /* ficha de una identidad n (motor: T.inv, T.aToroide); primalidad: resultado conservado o «pendiente» */
     var c = TT.inv(M.L, M.B, n), cl = 'pend'; idvSync(); var cI = idvGet(n);
     if (cI === 0) cl = 'primo'; else if (cI === 1) cl = 'compuesto'; else if (cI === 4) cl = 'nd';   /* solo T-TAC (Worker 'ids'); sin resultado: pendiente, nunca compuesto ni cero */
@@ -1325,6 +2131,19 @@
   function idvRgb(r, g, b) { var q = IDV.rgb8; q[0] = Math.round(r * 255); q[1] = Math.round(g * 255); q[2] = Math.round(b * 255); return -2; }
   function idvSt() {   /* estructura de la identidad recuperada (x, z): la misma fórmula original del refinamiento, matiz por z y luminosidad por x, con (x, z) exactos */
     var Bm = Math.max(1, Number(M.B) - 1), cc = hsl2rgb(200 + 120 * Math.min(1, Number(IDV.zc) / Bm), 0.7, (45 + 25 * Math.min(1, Number(IDV.xc) / Bm)) / 100); return idvRgb(cc[0], cc[1], cc[2]); }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P08 — PRIMALITY · idvWorker                                    █
+    █ WORKER FOR IDENTITY PRIMALITY                                  █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Create or return the Worker instance used for primality
+    by identity.
+    MATHEMATICAL RESPONSIBILITY
+    Keep identity resolution separate from the regional sweep,
+    so one does not wait for or interrupt the other.
+    This function starts execution. It does not classify.
+  */
   function idvWorker() {   /* tercera instancia del mismo Worker (misma fuente Blob y motor): la primalidad por identidad no espera ni interrumpe el recorrido regional */
     if (IDV.w || IDV.wFail) return IDV.w;
     try { ttGetWorker(); if (!workerURL) throw new Error('sin Worker'); IDV.w = new Worker(workerURL);
@@ -1333,6 +2152,22 @@
     } catch (x) { IDV.wFail = true; IDV.w = null; }
     return IDV.w;
   }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P08 — PRIMALITY · idvBomba                                     █
+    █ IDENTITY BATCH FOR THE ids WORKER                              █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Send one batch of pending identities to the ids Worker,
+    or resume a batch that the Worker still holds.
+    MATHEMATICAL RESPONSIBILITY
+    Administer execution order: retained continuation, lost
+    continuations, cube identities, refined box, torus.
+    A conserved result is not requested again.
+    The returned flags are stored by idvConservar.
+    This function administers resolution. It does not decide
+    primality by itself.
+  */
   function idvBomba() {   /* un lote en vuelo; orden: continuación retenida, continuaciones perdidas, identidades del cubo, caja refinada, toroide; nada se pide dos veces ni se recalcula lo conservado */
     if (IDV.busy) return; var lote, base = 0, job, j, memB = CAS ? CAS.proceso() : 0, tMx = Math.max(20, U.frameMs);
     if (IDV.cont) {   /* reanudación: el Worker conserva lote, cursor y preparación; solo viaja el identificador */
@@ -1373,8 +2208,33 @@
     if (w) { IDV.cb = fin; w.postMessage(job); }
     else setTimeout(function () { var d; try { d = { r: scanJob(job) }; } catch (x) { d = { err: String(x.message || x) }; } fin(d); }, 0);
   }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P10 — PRIMALITY · idvAuditar                                   █
+    █ EXTERNAL AUDIT REQUEST                                         █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Queue an identity whose square root exceeds the admitted
+    base, for the existing external verifier, when this page
+    offers that adapter.
+    MATHEMATICAL RESPONSIBILITY
+    Request an independent report. This function has no
+    internal authority to classify primality.
+  */
   function idvAuditar(key) {   /* identidad cuya raíz excede la base admitida: verificador existente del auditor (adaptador), si esta página lo ofrece */
     var ad = AD(); if (!ad || !ad.verificarNumero || !ad.capacidades().numero) return; IDV.aud.push(key); idvAudSig(); }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P10 — PRIMALITY · idvAudSig                                    █
+    █ EXTERNAL AUDIT QUEUE                                           █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Send the next identities of the external-audit queue to
+    the existing verifier, at most eight at a time.
+    MATHEMATICAL RESPONSIBILITY
+    Store the external report for display. The report does not
+    enter IDV.pr and does not classify the identity.
+  */
   function idvAudSig() {
     var ad = AD(); while (IDV.audAct < 8 && IDV.aud.length) { var key = IDV.aud.shift(); IDV.audAct++;
       (function (key) { ad.verificarNumero(String(key)).then(function (r) { IDV.audAct--; var es = r && r.estado, tx = r ? (isEn() ? r.veredicto_en : r.veredicto_es) || es : '';
@@ -1385,6 +2245,20 @@
   /* ===== Identidad de cada elemento dibujado (gid): [0,N) región/entero del cubo · [N,2N) su imagen en el toroide · [2N, 2N+R) entero refinado · [2N+R, 2N+2R) su imagen toroidal ===== */
   function gKind(g) { var N = C.N; return g < N ? 'c' : g < 2 * N ? 't' : g < 2 * N + REF.n ? 'rc' : 'rt'; }
   function gBase(g) { var N = C.N; return g < N ? g : g < 2 * N ? g - N : g < 2 * N + REF.n ? g - 2 * N : g - 2 * N - REF.n; }
+ 
+  /*████████████████████████████████████████████████████████████████████
+    █ P09 — PRIMALITY · elemInfo                                     █
+    █ ELEMENT IDENTITY AND STORED CLASS                              █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Return the exact identity of a drawn element, either one
+    integer or a region, together with its stored class.
+    MATHEMATICAL RESPONSIBILITY
+    Read the class already obtained for that identity.
+    If it is still pending, read the conserved individual
+    result through idvGet. The external auditor does not intervene.
+    This function represents a class. It does not decide primality.
+  */
   function elemInfo(g) {   /* identidad exacta (motor) del elemento: entero individual o región */
     var kd = gKind(g), k = gBase(g), x, y, z, cl, f, w;
     if (kd === 'c' || kd === 't') {
@@ -1895,6 +2769,19 @@
      n = TT.dir(L,B,x,y,z) (motor); primo = fracción de primos de la celda calculada por el recorrido exacto del dominio (C.fPr, tamiz). ===== */
   function cellXYZ(k) { return [C.aLo[C.ix[k]], C.aLo[C.iy[k]], C.aLo[C.iz[k]]]; }   /* esquina mínima (BigInt) */
   function cellN(k) { var c = cellXYZ(k); return TT.dir(M.L, M.B, BigInt(c[0]), BigInt(c[1]), BigInt(c[2])); }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P07 — PRIMALITY · primeKnown                                   █
+    █ CONSERVED CANONICAL RESULT · T-TAC                             █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Report whether n is known prime from the conserved
+    canonical T-TAC result, or from the canonical
+    classification of the current selection.
+    MATHEMATICAL RESPONSIBILITY
+    Read idvGet(n) and, for the selection, M.selCl.
+    The external auditor and a certificate do not classify.
+  */
   function primeKnown(n) {
     /* solo el resultado canónico T-TAC (Worker 'ids', conservado en IDV.pr) o la clasificación canónica de la selección; ni auditor externo ni certificado clasifican */
     idvSync(); return idvGet(n) === 0 || (M.sel === n && !!M.selCl && M.selCl.st === 'primo');
@@ -1921,7 +2808,17 @@
     ctx.restore();
   }
 
-  
+  /*████████████████████████████████████████████████████████████████████
+    █ P09 — PRIMALITY · drawLabels                                   █
+    █ PRIME LABELS IN THE SCENE                                      █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Draw the labels of visible primes, and the label of the
+    selected integer and of the element under the pointer.
+    MATHEMATICAL RESPONSIBILITY
+    Represent a class already obtained. Drawing a label
+    does not determine primality.
+  */
   function drawLabels(sqC, sqT, vis, mC, mT, sp, cSel, tSel) {
     var mob = W < 560, budget = mob ? 22 : 60, boxes = [], used = 0, i, s, fs = mob ? 10 : 11, ratio = 0.6, cache = {};
     ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineJoin = 'round';
@@ -1963,13 +2860,38 @@
   
   function certDe(n) { var ad = AD(); return ad && ad.certificadoDe ? ad.certificadoDe(n) : null; }
   
-  
+  /*████████████████████████████████████████████████████████████████████
+    █ P09 — PRIMALITY · setSel                                       █
+    █ SELECTION · STORED CLASSIFICATION                              █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Store the selected integer and ask classify for its
+    canonical classification, once when n changes.
+    MATHEMATICAL RESPONSIBILITY
+    Keep the result returned by classify for the selection.
+    This function does not decide primality by itself.
+    If the class is still pending, it calls resolverSeleccion.
+  */
   /* Selección: la clasificación se calcula UNA vez al cambiar n (no por fotograma). */
   function setSel(n, region) { if (n !== M.sel) V.follow = ''; M.sel = n; M.selRegion = region || null; M.selCl = n === null ? null : classify(n); M.selFac = {}; if (M.selCl) M.selCl.fac.forEach(function (f) { M.selFac[f[0]] = 1; }); if (M.selCl && (M.selCl.st === 'nd' || M.selCl.st === 'rechazada')) resolverSeleccion(n); }
  
   
   /* Solicitud matemática individual independiente de píxeles, zoom y recorrido global. */
   var AUD_PENDING = new Map();
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P08 — PRIMALITY · resolverSeleccion                            █
+    █ SELECTION RESOLUTION · WORKER ids                              █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Request resolution of the selected identity by the
+    canonical ids Worker, through idvSolicitar.
+    MATHEMATICAL RESPONSIBILITY
+    Administer the request. The external auditor is consulted
+    only for its report. That report does not decide the class:
+    classify keeps the T-TAC state.
+  */
+  
   function resolverSeleccion(n) {   /* la clasificación de la selección la resuelve el Worker 'ids' (T-TAC); el auditor externo se consulta solo para su informe */
     if (TT.enDominio(M.L, M.B, n) || n >= 2n) idvSolicitar(n);
     var ad = AD(), key = String(n);
@@ -2158,16 +3080,59 @@
        constante respecto del dominio; los recursos físicos se administran, no definen el dominio matemático. */
     var RC = TT.raci, WIN = BIG.VENT, BPN = { lim: 0, ps: [] };
     function LGp(P) { return function (es, en) { return P && P.__lang === 'en' ? en : es; }; }
+
+    /*████████████████████████████████████████████████████████████████████
+      █ P03 — PRIMALITY · primosNum                                    █
+      █ PRIMES UP TO n · T.raci.primosHasta                            █
+      ████████████████████████████████████████████████████████████████████
+      PURPOSE
+      Return the primes up to n, with n raised to at least 1000.
+      MATHEMATICAL RESPONSIBILITY
+      Obtain them from the original engine, T.raci.primosHasta,
+      and keep the list already obtained.
+      This function generates the base. It does not classify
+      an arbitrary identity.
+    */
     function primosNum(n) { n = Math.max(Math.floor(n), 1000); if (BPN.lim >= n) return BPN.ps; BPN.ps = RC.primosHasta(n).map(Number); BPN.lim = n; return BPN.ps; }
+
+    /*████████████████████████████████████████████████████████████████████
+      █ P03 — PRIMALITY · primerosN                                    █
+      █ THE FIRST n PRIMES                                             █
+      ████████████████████████████████████████████████████████████████████
+      PURPOSE
+      Return the first n primes.
+      MATHEMATICAL RESPONSIBILITY
+      Extend the prime list through primosNum until at least
+      n primes are present, then return the first n.
+      This function generates primes. It does not classify
+      an arbitrary identity.
+    */
     function primerosN(n) { var lim = 128, ps; for (;;) { ps = primosNum(lim); if (ps.length >= n) return ps.slice(0, n); lim *= 2; } }
+  
     function timed(f) { var t = performance.now(), r = f(); return [r, Math.round((performance.now() - t) * 100) / 100]; }
+  
     function isqrt(n) { if (n < 2n) return n; var x = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (x + n / x) >> 1n) < x) x = t; return x; }
+    
     /* WIN-6: primos base por ventanas y niveles. basePorNivel(lim, ancho) llama a cb(q, tipo) por cada primo q ≤ lim, por tramos de `ancho` enteros:
        nivel 0: primos ≤ ⌈√lim⌉ residentes (lista pequeña); nivel 1: cada tramo (a, b] se criba con el nivel 0 y se entrega primo a primo. Memoria = nivel 0 + un tramo, independiente de lim. */
     /* VENT-2 / WIN-6: primos base por niveles. basePorNivel(lim, ancho, cb) llama a cb(q) por cada primo q ≤ lim, en orden.
        Nivel 0: primos ≤ 3. El nivel d criba [2, lim] por tramos de `ancho` = ℓ enteros con los primos del nivel siguiente
        (≤ ⌊√(fin del tramo)⌋), que entrega esta misma función. Residentes: un tramo por nivel y los primos base del tramo en curso;
        la memoria no depende de lim salvo por el número de niveles (orden log log lim). Índices en BigInt. */
+    /*████████████████████████████████████████████████████████████████████
+      █ P03 — PRIMALITY · basePorNivel                                 █
+      █ BASE PRIMES BY LEVELS · WIN-6                                  █
+      ████████████████████████████████████████████████████████████████████
+      PURPOSE
+      Call cb(q) once for each prime q ≤ lim, in increasing order.
+      MATHEMATICAL RESPONSIBILITY
+      Build base primes by levels and segments of width `ancho`.
+      Level 0 is the primes ≤ 3. Each segment is sieved with the
+      primes delivered by this same function up to the square root
+      of the segment end.
+      This function generates the base. It does not classify
+      an arbitrary identity.
+    */
     function basePorNivel(lim, ancho, cb) {
       lim = BigInt(lim); let ell = BigInt(Math.max(1, Math.floor(Number(ancho)) || 1));
       if (lim < 2n) return;
@@ -2183,6 +3148,20 @@
         for (let k = 0; k < len; k++) if (!c[k]) cb(Number(a + BigInt(k)));
       }
     }
+
+    /*████████████████████████████████████████████████████████████████████
+      █ P06 — PRIMALITY · ventana                                      █
+      █ SEGMENTED SIEVE OF ONE WINDOW                                  █
+      ████████████████████████████████████████████████████████████████████
+      PURPOSE
+      Return c[i] = 1 when lo+i is composite or lo+i < 2,
+      and c[i] = 0 when lo+i is prime.
+      MATHEMATICAL RESPONSIBILITY
+      Sieve the window [lo, lo+w) with the base primes up to
+      √(lo+w). This is the segmented discovery used by the
+      regional prime count.
+    */
+    
     function ventana(lo, w, anchoBase) {                /* c[i] = 1 si lo+i es compuesto o < 2 (tamiz segmentado exacto; primos base hasta √(lo+w)) */
       var c = new Uint8Array(w), hi = lo + BigInt(w) - 1n, lim = Number(isqrt(hi)), i, j, p, pp, st, n0;
       function marcar(p) { pp = BigInt(p); if (pp * pp > hi) return; st = Number((pp - lo % pp) % pp); n0 = pp * pp - lo; if (n0 > BigInt(st)) st = n0 >= BigInt(w) ? w : Number(n0); for (j = st; j < w; j += p) c[j] = 1; }   /* solo para la ruta por niveles */
@@ -2192,6 +3171,19 @@
       return c;
     }
     function ventanas(L, K, f) { var s, w; if (!(WIN >= 1)) throw new Error('T-CAS no disponible: sin capacidad por ventana (ttac_cas.js)'); for (s = 0n; s < K; s += BigInt(WIN)) { w = Number(K - s < BigInt(WIN) ? K - s : BigInt(WIN)); f(L + s, w, s); } }
+
+    /*████████████████████████████████████████████████████████████████████
+      █ P04 — PRIMALITY · marcaMenores                                 █
+      █ AUXILIARY MARKS OF PRIMES SMALLER THAN q                       █
+      ████████████████████████████████████████████████████████████████████
+      PURPOSE
+      Mark each position i for which some prime smaller than q
+      divides lo+i.
+      MATHEMATICAL RESPONSIBILITY
+      Supply divisibility marks to the family count.
+      A mark is evidence of a smaller prime divisor.
+      The absence of a mark is not, by itself, a primality verdict.
+    */
     function marcaMenores(lo, w, q, anchoBase) {         /* m[i] = 1 si algún primo < q divide a lo+i (n ≥ 2 no cubierto: el llamador acota n ≥ q²) */
       var qn = Number(q), m = new Uint8Array(w), i, j, p, pp, f;
       function marcar(p) { pp = BigInt(p); f = Number((pp - lo % pp) % pp); for (j = f; j < w; j += p) m[j] = 1; }
@@ -2201,6 +3193,18 @@
       }
       return m;
     }
+    /*████████████████████████████████████████████████████████████████████
+      █ P05 — PRIMALITY · conteoSPF                                    █
+      █ T-PART — FAMILY MEMBERSHIP COUNT                               █
+      ████████████████████████████████████████████████████████████████████
+      PURPOSE
+      Count the integers n in [L, L+K) such that q divides n,
+      n ≥ q², and no prime smaller than q divides n.
+      MATHEMATICAL RESPONSIBILITY
+      Produce the T-PART family count, in concordance with T-TAC-12.
+      This count does not classify an individual identity
+      as prime or composite.
+    */
     function conteoSPF(q, L, K) {                        /* #{ n ∈ [L,L+K) : q | n, n ≥ q², ningún primo < q divide a n }  (concordancia con T-TAC-12) */
       var qn = Number(q), ps = qn > 2 ? primosNum(qn - 1).filter(function (p) { return p < qn; }) : [], tot = 0, q2 = q * q;
       ventanas(L, K, function (lo, w) {
