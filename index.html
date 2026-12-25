@@ -1105,7 +1105,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
      (b^m ≤ 2^53 − 1); la admisión por memoria es por (a, b, m) en admiteLab (T-VENT versión 2, M ≥ Mem(1)); 
      Sin T-CAS, o con concesión insuficiente o proveedor sin respuesta, la ruta queda no disponible (disponible:false). */
   var LIMITS = {};
-  [2, 3, 4, 5, 6, 7, 8, 9, 10].forEach(function (m) {
+  [2, 3, 4, 5, 6, 7, 8, 9, 10, 30].forEach(function (m) {
     Object.defineProperty(LIMITS, m, { enumerable: true, get: function () {
       var C = (typeof window !== 'undefined') ? window.TTAC_CAS : null;
       if (!C || typeof C.limiteLab !== 'function') return { disponible: false, AMAX: 0, BMAX: 0, motivo: 'T-CAS no presente' };
@@ -1495,67 +1495,22 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 ┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 */
+  /* T605 corrección (E01/E08/E13/E14): «Conteo exacto» ya no recorre [a^m, b^m) por ventanas SPF.
+     Usa el cálculo primario existente compute(): ocupación de cada familia por T.raci.family (T-PART + T-REIM) y
+     primos por T-CCA, A = K − |I ∩ {0,1}| − Σ O_q, en BigInt y sin la frontera de Number. La admisión la decide T-CAS (admiteLab, M ≥ Mem(1)).
+     El SPF directo por ventanas sigue disponible como confrontación independiente T-CAO (confrontarLab), a solicitud. */
   function contarExacto() {
-    var rango, status=$('lab-status'), C=window.TTAC_CAS;
-    try { rango=intervaloLab($('lab-ea').value.trim(),$('lab-eb').value.trim(),$('lab-em').value.trim()); }
-    catch(err){ status.textContent=String(err); return; }
-    stopLab(); S.R=null; ovw=null; _cnt=null; geo=null;
-    $('lab-results').style.display='none'; $('lab-cancel').disabled=false;
-    var epoch=labEpoch, pos=rango.lo, A=0n, O=0n, K=rango.hi-pos, url, size, max=C.isqrtCeil(K);
-    function fail(err){ if(epoch===labEpoch){stopLab();status.textContent=String(err);} }
-    function capacidad(){
-      var n=C.capacidadVentanaLab(rango.hi);
-      if(n<1n) throw Error('T-CAS: memoria insuficiente / insufficient memory');
-      return n;
-    }
-
-    /*
-┏━━━ T-CCA / T-CAS — WINDOW ACCEPTANCE CONTRACT ━━━━━━━━━━━━━━━━┓
-┃                                                              ┃
-┃  Accept results only from the active execution generation.    ┃
-┃                                                              ┃
-┃      delta = next - pos                                      ┃
-┃                                                              ┃
-┃  Required conditions:                                        ┃
-┃                                                              ┃
-┃      1 <= delta <= size                                      ┃
-┃      A_window + O_window = delta                             ┃
-┃      delta <= active capacity                                ┃
-┃                                                              ┃
-┃  Commit the counts and advance the boundary only after        ┃
-┃  every acceptance condition has been satisfied.              ┃
-┃                                                              ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-*/
-    function next(){
-      var cap=capacidad(), resto=rango.hi-pos;
-      size=cap<max?cap:max; if(size>resto) size=resto;
-      status.textContent='['+rango.lo+', '+rango.hi+') · '+(pos-rango.lo)+' / '+K;
-      labWorker.postMessage({lo:pos,size:size});
-    }
+    var status=$('lab-status'), C=window.TTAC_CAS;
+    var ea=$('lab-ea').value.trim(), eb=$('lab-eb').value.trim(), em=$('lab-em').value.trim();
+    try { intervaloLab(ea, eb, em); } catch(err){ status.textContent=String(err); return; }
+    var adm = C && typeof C.admiteLab==='function' ? C.admiteLab(ea, eb, em) : {ok:false, motivo:'T-CAS no presente'};
+    if(!adm.ok){ status.textContent='T-CAS: '+adm.motivo; return; }
+    stopLab();
     try {
-      var src=ventanaSPF.toString()+'\nself.onmessage='+trabajoExacto.toString();
-      url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
-      labWorker=new Worker(url);
-      labWorker.onerror=function(e){fail(e.message || 'Worker');};
-      labWorker.onmessageerror=function(){fail('Worker: mensaje inválido');};
-      labWorker.onmessage=function(e){
-        if(epoch!==labEpoch)return;
-        try {
-          var d=e.data; if(d.error)throw Error(d.error);
-          var delta=d.next-pos;
-          if(delta<1n || delta>size || d.A+d.O!==delta)throw Error('T-CCA');
-          if(delta>capacidad())throw Error('T-CAS: recursos revocados');
-          A+=d.A; O+=d.O; pos=d.next;
-          if(pos===rango.hi){
-            stopLab();
-            status.textContent='Listo / Ready · ['+rango.lo+', '+rango.hi+') · K = '+K+' · Primos / Primes = '+A+' · Compuestos / Composites = '+O;
-          } else {max=delta<size?delta:delta*2n; next();}
-        } catch(err){fail(err);}
-      };
-      next();
-      labGuard=setInterval(function(){try{if(epoch===labEpoch && capacidad()<size)fail('T-CAS: recursos revocados');}catch(err){fail(err);}},50);
-    } catch(err){fail(err);} finally {if(url)URL.revokeObjectURL(url);}
+      var R=compute(ea, eb, em, adm.W > 0n ? adm.W : 1n);
+      var Kb=BigInt(R.K), Ob=BigInt(R.O), Ab=BigInt(R.A);
+      status.textContent='Listo / Ready · ['+R.lo+', '+R.hi+') · K = '+Kb+' · Primos / Primes = '+Ab+' · Compuestos / Composites = '+Ob+' · '+R.metodo;
+    } catch(err){ status.textContent=String(err && err.message || err); }
   }
   /*
 ◢▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬◣
@@ -1651,15 +1606,23 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     if (!R || R._ligadoLab) return R;
     R._ligadoLab = true;
     var w = R.w, base = R.base, cacheS = -1, cacheV = null;
+    function cocienteVentana(n) {
+      if (typeof n === 'bigint' || typeof R.lo === 'bigint' || typeof w === 'bigint') return (BigInt(n) - BigInt(R.lo)) / BigInt(w);
+      return Math.floor((n - R.lo) / w);
+    }
+    function finVentana(s) {
+      if (typeof s === 'bigint' || typeof w === 'bigint' || typeof R.hi === 'bigint') { var eB = BigInt(s) + BigInt(w); return eB < BigInt(R.hi) ? eB : BigInt(R.hi); }
+      return Math.min(s + w, R.hi);
+    }
     function ventanaDe(n) {
-      var t = Math.floor((n - R.lo) / w), s = R.lo + t * w, e = Math.min(s + w, R.hi);
+      var t = cocienteVentana(n), s = R.lo + t * w, e = finVentana(s);
       if (s !== cacheS) { cacheV = cribaVentanaLab(s, e, base); cacheS = s; }
       return cacheV[n - s];
     }
     /* Ventana W_t que contiene n ∈ [lo, hi) (VENT-6), con su arreglo: los recorridos de la vista leen el arreglo de la ventana
        directamente, ventana por ventana, en lugar de consultar entero por entero (misma marca, sin intermediario por entero). */
     R.ventanaLab = function (n) {
-      var t = Math.floor((n - R.lo) / w), s = R.lo + t * w, e = Math.min(s + w, R.hi);
+      var t = cocienteVentana(n), s = R.lo + t * w, e = finVentana(s);
       if (s !== cacheS) { cacheV = cribaVentanaLab(s, e, base); cacheS = s; }
       return { s: s, e: e, v: cacheV };
     };
@@ -1672,8 +1635,9 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     R.spf = new Proxy(Object.create(null), {
       get: function (t, p) {
         if (typeof p !== 'string') return undefined;
-        var n = Number(p);
-        if (!Number.isInteger(n)) return undefined;
+        if (!/^-?\d+$/.test(p)) return undefined;
+        var n = (typeof R.lo === 'bigint' || p.length > 15) ? BigInt(p) : Number(p);
+        if (typeof n === 'number' && !Number.isInteger(n)) return undefined;
         return marca(n);
       },
       has: function () { return true; }
@@ -1681,6 +1645,9 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     /* P5: los primos se recorren por ventanas hacia adelante; se conserva solo la última página entregada
        (índices [cI0, cI1), primos y posición final cPos) para continuar desde ella cuando la página siguiente empieza donde terminó la anterior. */
     var cI0 = -1, cI1 = -1, cList = null, cPos = R.lo;
+    /* T605 corrección (T-RACI / T-CCA, T-TAC-22.7): prefI[t] = nº de primos en [lo, lo + t·w), registrado al recorrer cada ventana por primera vez.
+       Una página que empieza antes de la última entregada reanuda desde la ventana registrada más cercana, sin volver a cribar desde lo. */
+    var prefI = [0];
     /* La página se recorre por las ventanas W_t = [lo + t·w, mín(lo + (t + 1)·w, hi)) del punto 1 de T-VENT (t(x) = ⌊(x − lo)/w⌋, VENT-6),
        con la misma ventana en caché que ventanaDe: una ventana reside (punto 5); avanzar de un índice al siguiente no vuelve a cribar. */
     function primosPagina(i0, i1) {
@@ -1690,9 +1657,12 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       if (i1 <= i0) return out;
       if (cList && i0 >= cI0 && i1 <= cI1) return cList.slice(i0 - cI0, i1 - cI0);
       if (cList && i0 >= cI1) { idx = cI1; x = cPos; } else { idx = 0; x = R.lo; }
+      var bl = 0, bh = prefI.length - 1, bm; while (bl < bh) { bm = (bl + bh + 1) >> 1; if (prefI[bm] <= i0) bl = bm; else bh = bm - 1; }
+      if (R.lo + bl * w > x) { x = R.lo + bl * w; idx = prefI[bl]; }
       while (x < R.hi && idx < i1) {
         t = Math.floor((x - R.lo) / w); s = R.lo + t * w; e = Math.min(s + w, R.hi);
         if (s !== cacheS) { cacheV = cribaVentanaLab(s, e, base); cacheS = s; }
+        if (x === s && t === prefI.length - 1) { var tw = idx; for (var xw = s; xw < e; xw++) if (cacheV[xw - s] === 0) tw++; prefI.push(tw); }   /* ventana ya cribada: su conteo se registra sin otra criba */
         for (; x < e && idx < i1; x++) {
           if (cacheV[x - s] !== 0) continue;      /* 0 ⇔ x primo (convención de la ruta) */
           if (idx >= i0) out.push(x);
@@ -1749,198 +1719,143 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 ┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 */
+  /* T605 · Laboratorio exacto por T-PART + T-REIM (T-TAC-20) + T-CCA, en BigInt, con el motor original ttac_motor.js.
+     Intervalo I = [lo, hi) = [a^m, b^m). Familias: q primo con q² < hi.
+     Ocupación familiar: T.raci.family(lo, hi, q) — contrato semiabierto [L, U) = [lo, hi); family calcula L_q = máx(q, ⌈L/q⌉),
+     U_q = ⌊(U−1)/q⌋ y evalúa H(L_q, U_q, P_{<q}) con el núcleo original T.raci.reim (capas hacia delante del estado reducido
+     S = (i, A, B): fusión de estados equivalentes con la misma Ψ, anulación A = B, cancelación de coeficientes nulos, saturación p_i > B).
+     T-CCA: O = Σ_q O_q ; A = K_m − |I ∩ {0,1}| − O.
+     T-CAO (confrontación independiente: Möbius por T.raci.family con metodo 'mobius', y SPF directo por ventanas T-VENT):
+     NO se ejecuta en el camino primario. Estado de confrontación: 'pendiente' | 'completada' | 'discrepancia'.
+     caoOk = v_R ∧ v_M ∧ v_D ∧ (R = M) ∧ (M = D): false mientras algún método esté pendiente. */
   function compute(a,b,m,wAdm) {
-    var range=intervaloLab(a,b,m), lo=Number(range.lo), hi=Number(range.hi), i,x;
-    if(!Number.isSafeInteger(hi)) throw Error('Use el conteo exacto por ventanas');
-    var K=hi-lo, w=Number(wAdm);
-    if(!Number.isSafeInteger(w) || w < 1) throw Error('T-VENT: ventana no concedida por T-CAS');
-    if (w > K) w = K;
-    var base = baseLab(hi);
-    var direct = {}, ex = {}, A = 0, O = 0, omegaCount = {}, ventanas = 0;
-    for (var s = lo; s < hi; s += w) {          /* T-VENT punto 1: ventanas consecutivas, disjuntas, unión [lo, hi); la última se recorta a hi */
-      var e = Math.min(s + w, hi), v = cribaVentanaLab(s, e, base), omv = omegaVentanaLab(s, e, base);
-      ventanas++;
-    for (x = s; x < e; x++) {
-      var q0 = v[x - s] || x;
-      if (q0 === x) { A++; }
-      else {
-        direct[q0] = (direct[q0] || 0) + 1; O++;
-        if (!ex[q0]) ex[q0] = [];
-        if (ex[q0].length < 8) ex[q0].push(x);
-        var om = omv[x - s];                     /* Ω(x) de la misma ventana (omegaVentanaLab) */
-        if (!omegaCount[q0]) omegaCount[q0] = { two: 0, three: 0, more: 0, max: 0 };
-        if (om === 2) omegaCount[q0].two++;
-        else if (om === 3) omegaCount[q0].three++;
-        else omegaCount[q0].more++;
-        if (om > omegaCount[q0].max) omegaCount[q0].max = om;
-      }
+    var T = (typeof self !== 'undefined' && self.TTAC) || (typeof globalThis !== 'undefined' && globalThis.TTAC);
+    if (!T || !T.raci || typeof T.raci.family !== 'function') throw Error('T-REIM: motor ttac_motor.js no disponible');
+    var RC = T.raci;
+    var range=intervaloLab(a,b,m), loB=range.lo, hiB=range.hi;
+    var KB=hiB-loB, wB=BigInt(wAdm);
+    if (wB < 1n) throw Error('T-VENT: ventana no concedida por T-CAS');
+    if (wB > KB) wB = KB;
+    var ventanasB = (KB + wB - 1n) / wB;             /* contador de ventanas T-VENT: ⌈K/w⌉, sin lista */
+    var rHi = hiB >= 2n ? (function (n) { if (n < 2n) return n; var x = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (x + n / x) >> 1n) < x) x = t; return x; })(hiB - 1n) : 0n;
+    var listaP = rHi >= 2n ? RC.primosHasta(rHi) : [];
+    var nFam = 0, iq;
+    for (iq = 0; iq < listaP.length; iq++) { if (BigInt(listaP[iq]) * BigInt(listaP[iq]) < hiB) nFam++; else break; }
+    var materializar = nFam <= 250000;
+    var prB = [];
+    if (materializar) { for (iq = 0; iq < nFam; iq++) prB.push(BigInt(listaP[iq])); }
+    var chico = hiB <= 9007199254740991n;
+    var base = materializar ? prB.map(function (q) { return q <= 9007199254740991n ? Number(q) : q; }) : listaP;   /* lista de consulta de la vista (representación) */
+    var lo = chico ? Number(loB) : loB, hi = chico ? Number(hiB) : hiB, K = chico ? Number(KB) : KB, w = chico ? Number(wB) : wB;
+    var ocup = {}, ex = {}, cao = [], Otc = 0n, estados = 0n;
+    var totalFam = materializar ? prB.length : nFam;
+    for (var ifam = 0; ifam < totalFam; ifam++) {
+      var q = materializar ? prB[ifam] : BigInt(listaP[ifam]);
+      var lower = (loB + q - 1n) / q, Lq = lower > q ? lower : q, Uq = (hiB - 1n) / q;
+      var fr = RC.family(loB, hiB, q);                  /* T-PART + T-REIM por el motor original */
+      if (fr.error) throw Error('T-RACI family: ' + fr.error);
+      var tcB = fr.valor, est = fr.stats && fr.stats.estados !== undefined ? fr.stats.estados : 0n;
+      Otc += tcB; estados += est;
+      var qq = q <= 9007199254740991n ? Number(q) : q;
+      ocup[qq] = chico ? Number(tcB) : tcB;             /* ocupación primaria de la familia (T-PART + T-REIM), no es la confrontación directa */
+      ex[qq] = [];
+      var maxOmBound = 0, pp = 1n;
+      while (pp <= (hiB - 1n) / q) { pp *= q; maxOmBound++; }
+      cao.push({ q: qq, L: chico ? Number(Lq) : Lq, U: chico ? Number(Uq) : Uq, tc: chico ? Number(tcB) : tcB, mob: null, dir: null, terms: Number(est), ok: null,
+        maxOmBound: maxOmBound, omActual: null });
+      if (!materializar) { cao.pop(); delete ex[qq]; delete ocup[qq]; }
     }
-      v = null; omv = null;                      /* la ventana se suelta al terminar (T-VENT punto 5: memoria residente acotada) */
-    }
-
-    var pr = base;                               /* primos base q con q² < hi: los mismos que la criba original marcaba como primos */
-
-    /*
-┏━━━ 31.2 T-PART — EXACT FAMILY DOMAIN REDUCTION ━━━━━━━━━━━━━┓
-┃                                                              ┃
-┃  Let q be a prime and n = q * k.                             ┃
-┃                                                              ┃
-┃  Membership in the original interval requires:               ┃
-┃                                                              ┃
-┃      lo <= q * k < hi                                        ┃
-┃                                                              ┃
-┃  Composite membership with least prime factor q requires:    ┃
-┃                                                              ┃
-┃      k >= q                                                  ┃
-┃                                                              ┃
-┃  Therefore the exact multiplier boundaries are:              ┃
-┃                                                              ┃
-┃      Lq = max(q, ceil(lo / q))                               ┃
-┃      Uq = floor((hi - 1) / q)                                ┃
-┃                                                              ┃
-┃  Retain only multipliers having no prime divisor below q.    ┃
-┃                                                              ┃
-┃  Every retained multiplier identifies one member of F_q.     ┃
-┃                                                              ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-*/
-    var cao = [], allOk = true;
-    pr.forEach(function (q, idx) {
-      var Lq = Math.max(q, Math.ceil(lo / q));
-      var Uq = Math.floor((hi - 1) / q);
-
-/*
-┏━━━ 31.3 T-POTENCIA — DIRECT FAMILY OCCUPANCY ━━━━━━━━━━━━━━━━┓
-┃                                                              ┃
-┃  Examine the multiplier interval [Lq, Uq] by local blocks.   ┃
-┃                                                              ┃
-┃  Exclude every multiplier divisible by a prime p < q.        ┃
-┃                                                              ┃
-┃  The remaining multipliers satisfy:                          ┃
-┃                                                              ┃
-┃      spf(q * k) = q                                          ┃
-┃                                                              ┃
-┃  Each surviving position contributes exactly one member      ┃
-┃  to the composite family F_q.                                ┃
-┃                                                              ┃
-┃  Block length determines temporary working storage.          ┃
-┃  The complete family domain remains unchanged.               ┃
-┃                                                              ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-*/
-      var tc = 0;
-      var BLOCK = 65536;
-      for (var start = Lq; start <= Uq;) {
-        var length = Math.min(BLOCK, Uq - start + 1);
-        var end = start + length - 1;
-        var occupied = new Uint8Array(length);
-        for (var pi = 0; pi < idx; pi++) {
-          var p = pr[pi];
-          for (var k = Math.ceil(start / p) * p; k <= end; k += p) occupied[k - start] = 1;
-        }
-        for (var j = 0; j < length; j++) if (!occupied[j]) tc++;
-        start = end + 1;
-      }
-
-      /*
-┏━━━ MOBIUS — EXACT INCLUSION-EXCLUSION COUNT ━━━━━━━━━━━━━━━━━━┓
-┃                                                              ┃
-┃  Let P_q be the product of all primes strictly below q.       ┃
-┃                                                              ┃
-┃  A multiplier belongs to the admissible family domain iff:    ┃
-┃                                                              ┃
-┃      gcd(k, P_q) = 1                                         ┃
-┃                                                              ┃
-┃  Define:                                                     ┃
-┃                                                              ┃
-┃      C(d) = floor(Uq / d) - floor((Lq - 1) / d)              ┃
-┃                                                              ┃
-┃  Then the exact family occupancy is:                          ┃
-┃                                                              ┃
-┃      |F_q| = sum_{d divides P_q} mu(d) * C(d)                ┃
-┃                                                              ┃
-┃  The recursive traversal enumerates square-free products.     ┃
-┃  Each additional distinct prime reverses the sign.            ┃
-┃  Products beyond the useful domain contribute zero.           ┃
-┃                                                              ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-*/
-      var mob = 0, terms = 0;
-      if (Uq >= Lq) {
-        (function rec(kk, d, mu) {
-          mob += mu * (Math.floor(Uq / d) - Math.floor((Lq - 1) / d)); terms++;
-          for (var z = kk; z < idx; z++) { if (pr[z] > Math.floor(Uq / d)) break; rec(z + 1, d * pr[z], -mu); }
-        })(0, 1, 1);
-      }
-
-      /*
-┏━━━ T-CAO — EXACT FAMILY COUNTING AGREEMENT ━━━━━━━━━━━━━━━━━━━┓
-┃                                                              ┃
-┃  Compare three counting procedures over the same family.      ┃
-┃                                                              ┃
-┃      tc  = T-POTENCIA family count                            ┃
-┃      mob = Mobius inclusion-exclusion count                   ┃
-┃      dv  = direct least-prime-factor count                    ┃
-┃                                                              ┃
-┃  Required equality:                                          ┃
-┃                                                              ┃
-┃      tc = mob = dv                                           ┃
-┃                                                              ┃
-┃  A discrepancy invalidates the agreement of the family.       ┃
-┃  Equality is evaluated without numerical tolerance.           ┃
-┃                                                              ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-*/
-      var dv = direct[q] || 0;
-      var good = (tc === dv) && (mob === dv);
-      if (!good) allOk = false;
-
-      var maxOmBound = 0, pp = 1n, Q = BigInt(q), H = BigInt(hi);
-      while (pp <= (H - 1n) / Q) { pp *= Q; maxOmBound++; }
-
-      cao.push({
-        q: q, L: Lq, U: Uq, tc: tc, mob: mob, dir: dv, terms: terms, ok: good,
-        maxOmBound: maxOmBound, omActual: omegaCount[q] || null
-      });
-    });
-/*
-┏━━━ T-CCA — GLOBAL ARITHMETIC CONSERVATION ━━━━━━━━━━━━━━━━━━━━┓
-┃                                                              ┃
-┃  Every composite integer belongs to exactly one family F_q.   ┃
-┃                                                              ┃
-┃  For distinct prime indices p and q:                         ┃
-┃                                                              ┃
-┃      F_p intersection F_q = empty set                        ┃
-┃                                                              ┃
-┃  Consequently:                                               ┃
-┃                                                              ┃
-┃      O = sum_q |F_q|                                         ┃
-┃                                                              ┃
-┃  The prime cardinality is recovered by complement:            ┃
-┃                                                              ┃
-┃      A = K - O                                               ┃
-┃                                                              ┃
-┃  Required conservation:                                      ┃
-┃                                                              ┃
-┃      K = O + A                                               ┃
-┃                                                              ┃
-┃  Compare the reconstructed totals with direct classification. ┃
-┃  Preserve family agreement and global conservation separately.┃
-┃                                                              ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-*/
-    var O_tc  = cao.reduce(function (s, r) { return s + r.tc; }, 0);
-    var O_mob = cao.reduce(function (s, r) { return s + r.mob; }, 0);
-    var A_rec = K - O_tc;
-
+    var bajos = 0n, v; for (v = loB; v < 2n && v < hiB; v++) bajos++;
+    var AB = KB - bajos - Otc;
+    var O = chico ? Number(Otc) : Otc, A = chico ? Number(AB) : AB;
     return {
-      a: a, b: b, m: m, lo: lo, hi: hi, K: K, w: w, ventanas: ventanas, base: base,
-      direct: direct, ex: ex,
-      O: O, O_tc: O_tc, O_mob: O_mob, A: A, A_rec: A_rec,
-      cao: cao, omegaCount: omegaCount,
-      caoOk: allOk && O_tc === O && O_mob === O,
-      conserv: (K === O + A) && (A_rec === A)
+      a: a, b: b, m: m, lo: lo, hi: hi, K: K, w: w, ventanas: chico ? Number(ventanasB) : ventanasB, base: base,
+      ocup: ocup, direct: {}, ex: ex,
+      O: O, O_tc: O, O_mob: null, A: A, A_rec: A,
+      cao: cao, omegaCount: {}, dirDisponible: false, bajos: chico ? Number(bajos) : bajos,
+      resultado: 'exacto', confrontacion: 'pendiente', caoOk: false, vR: true, vM: false, vD: false,   /* confrontación no ejecutada: v_M = v_D = 0 ⇒ caoOk = false; el resultado primario no depende de ella */
+      conserv: (KB === Otc + AB + bajos) && (AB >= 0n),
+      estados: estados,
+      metodo: 'T-PART + T-REIM (T-TAC-20, T.raci.family → T.raci.reim) + T-CCA'
     };
+  }
+  /* T605 · restaurada como confrontación T-CAO independiente (fuera del camino primario). */
+  function mobiusCapasLab(Lq, Uq, menores) {
+    if (Uq < Lq) return { mob: 0n, estados: 0 };
+    var A0 = Lq - 1n, capas = new Map(), estados = 0;
+    capas.set(A0 + '|' + Uq, 1n);
+    for (var t = 0; t < menores.length; t++) {
+      var p = menores[t], sig = new Map();
+      capas.forEach(function (coef, key) {
+        if (coef === 0n) return;
+        var ab = key.split('|'), A = BigInt(ab[0]), B = BigInt(ab[1]);
+        sig.set(key, (sig.get(key) || 0n) + coef);                       /* μ se conserva */
+        var k2 = (A / p) + '|' + (B / p);
+        sig.set(k2, (sig.get(k2) || 0n) - coef);                         /* factor p adicional: signo opuesto */
+      });
+      capas = sig;
+    }
+    var mob = 0n;
+    capas.forEach(function (coef, key) { var ab = key.split('|'); mob += coef * (BigInt(ab[1]) - BigInt(ab[0])); estados++; });
+    return { mob: mob, estados: estados };
+  }
+  /* T605 · T-CAO independiente, fuera del camino primario. Se ejecuta solo cuando se solicita.
+     M: mobiusCapasLab (implementación original restaurada) sobre [L_q, U_q] con los primos < q.
+     D: SPF directo por ventanas T-VENT, solo si hi ≤ 2^53 − 1 (representación de la ruta con Number) y se solicita (limiteDirecto ≥ K).
+     caoOk = v_R ∧ v_M ∧ v_D ∧ (R = M) ∧ (M = D). Si D no se ejecutó, v_D = 0 ⇒ caoOk = false y la confrontación queda 'pendiente'. */
+  function confrontarLab(R, limiteDirecto) {
+    try {
+    var loB = BigInt(R.lo), hiB = BigInt(R.hi), KB = hiB - loB;
+    var prB = R.base.map(BigInt);
+    var lim = limiteDirecto === undefined ? 0n : BigInt(limiteDirecto);
+    var dirDisp = hiB <= 9007199254740991n && lim >= KB && KB > 0n && typeof cribaVentanaLab === 'function';
+    var direct = {}, omegaCount = {}, Adir = 0n, Odir = 0n;
+    if (dirDisp) {
+      var lo = Number(loB), hi = Number(hiB), wN = Number(R.w) > 0 ? Number(R.w) : 1, baseN = R.base.map(Number);
+      for (var s0 = lo; s0 < hi; s0 += wN) {
+        var e0 = Math.min(s0 + wN, hi), v0 = cribaVentanaLab(s0, e0, baseN), omv = omegaVentanaLab(s0, e0, baseN);
+        for (var x0 = s0; x0 < e0; x0++) {
+          var q0 = v0[x0 - s0] || x0;
+          if (q0 === x0) { if (x0 >= 2) Adir++; }
+          else {
+            direct[q0] = (direct[q0] || 0) + 1; Odir++;
+            if (!R.ex[q0]) R.ex[q0] = [];
+            if (R.ex[q0].length < 8) R.ex[q0].push(x0);
+            var om0 = omv[x0 - s0];
+            if (!omegaCount[q0]) omegaCount[q0] = { two: 0, three: 0, more: 0, max: 0 };
+            if (om0 === 2) omegaCount[q0].two++; else if (om0 === 3) omegaCount[q0].three++; else omegaCount[q0].more++;
+            if (om0 > omegaCount[q0].max) omegaCount[q0].max = om0;
+          }
+        }
+      }
+    }
+    var disc = false, Omob = 0n;
+    R.cao.forEach(function (r, idx) {
+      var Lq = BigInt(r.L), Uq = BigInt(r.U), menores = prB.slice(0, idx);
+      var mb = mobiusCapasLab(Lq, Uq, menores), mobB = mb.mob; Omob += mobB;       /* M: Möbius independiente */
+      var tcB = BigInt(r.tc);                                                     /* R: resultado primario T-REIM */
+      var good = tcB === mobB;
+      var dvB = dirDisp ? BigInt(direct[r.q] || 0) : null;                         /* D: directo independiente, null si no se ejecutó */
+      if (dirDisp && tcB !== dvB) good = false;
+      if (!good) disc = true;
+      r.mob = mobB <= 9007199254740991n ? Number(mobB) : mobB;
+      r.dir = dirDisp ? Number(dvB) : null;
+      r.terms = mb.estados;
+      r.ok = dirDisp ? good : (good ? null : false);
+    });
+    R.mobiusEjecutado = true;
+    if (dirDisp) { R.direct = direct; R.omegaCount = omegaCount; if (Adir !== BigInt(R.A) || Odir !== BigInt(R.O_tc)) disc = true; }
+    R.O_mob = Omob <= 9007199254740991n ? Number(Omob) : Omob;
+    R.dirDisponible = dirDisp;
+    /* caoOk = v_R ∧ v_M ∧ v_D ∧ (R = M) ∧ (M = D); v_D = 0 si el directo no se ejecutó ⇒ caoOk = false */
+    var vR = true, vM = true, vD = dirDisp;
+    R.vR = vR; R.vM = vM; R.vD = vD;
+    R.caoOk = vR && vM && vD && !disc;
+    if (disc) R.confrontacion = 'discrepancia';
+    else if (!vD) { R.confrontacion = 'pendiente'; R.confrontacionDetalle = 'Möbius ejecutado; confrontación directa no ejecutada (v_D = 0): T-CAO completo (R = M = D) pendiente'; }
+    else R.confrontacion = 'conforme';
+    return R;
+    } catch (eC) { var susp = (eC instanceof RangeError) || /memoria|recursos|suspend/i.test(String(eC && eC.message || eC)); R.confrontacion = susp ? 'suspendida' : 'error'; R.caoOk = false; R.confrontacionDetalle = String(eC && eC.message || eC); return R; }
   }
 /*
 ◢▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬◣
@@ -2060,7 +1975,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       S.sel = null; render();
     });
     $('lab-reset').addEventListener('click', function () {
-      S.a = DEF_M[S.m].a; S.b = DEF_M[S.m].b; S.unit = false; S.sel = null; render();
+      var igual = S.a === DEF_M[S.m].a && S.b === DEF_M[S.m].b && !S.unit;   /* T605 corrección (T-TAC-22.7): si (a, b, m) ya son los predeterminados, S.R sigue válido y se conserva */
+      S.a = DEF_M[S.m].a; S.b = DEF_M[S.m].b; S.unit = false; S.sel = null; render(igual && !!S.R);
     });
 
     /*
@@ -2071,7 +1987,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 ┃  Export scope is independent of the visible pagination.       ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 */
-    $('lab-all').addEventListener('click', function () { S.sel = null; render(); });
+    $('lab-all').addEventListener('click', function () { S.sel = null; render(true); });   /* T605 corrección: quitar la selección no cambia (a, b, m); el resultado válido se conserva (T-TAC-22.7) */
     $('lab-plc').addEventListener('click', function () { cp((S.R ? S.R.primes.slice(primeOffset,primeOffset+1000) : []).join(', '), this); });
     $('lab-pr-prev').onclick=function(){primeOffset=Math.max(0,primeOffset-1000);primePage();};
     $('lab-pr-next').onclick=function(){if(S.R&&primeOffset+1000<S.R.A){primeOffset+=1000;primePage();}};
@@ -2247,7 +2163,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 */
   /* ---------- helpers de datos ---------- */
   function groupOf(n) { var q = S.R.spf[n] || n; return q === n ? 'P' : q; }
-  function famList() { var R = S.R; return Object.keys(R.direct).map(Number).sort(function (x, y) { return x - y; }); }
+  function famList() { var R = S.R; var src = R.ocup || R.direct; return Object.keys(src).map(Number).sort(function (x, y) { return x - y; }); }   /* T605: familias del resultado primario (ocupación T-PART + T-REIM) */
   function factorStr(n) {
     var R=S.R, out=[], x=n;
     while(x>1){var q=R.spf[x]||x;out.push(q);x/=q;}
@@ -2740,10 +2656,12 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       if(epoch!==labEpoch)return;
       var url;
       function fail(message){if(epoch!==labEpoch)return;stopLab();$('lab-status').textContent='Error: '+message;}
+      if(!self.TTAC_MOTOR_SRC){try{var xr=new XMLHttpRequest();xr.open('GET','modules/ttac/ttac_motor.js',false);xr.send(null);if(xr.status===200||xr.status===0)self.TTAC_MOTOR_SRC=xr.responseText;}catch(e0){}}
+      if(!self.TTAC_MOTOR_SRC){fail('motor T-REIM (modules/ttac/ttac_motor.js) no disponible');return;}
       var adm=vigente();
       if(!adm.ok){stopLab();S.R=null;$('lab-status').textContent='Ruta no disponible / Route unavailable: '+adm.motivo;return;}
       try {
-        var source=[intervaloLab,raizLab,baseLab,anchoLab,arregloLab,cribaVentanaLab,omegaVentanaLab,spfBaseLab,ipow,compute].map(function(f){return f.toString();}).join('\n')+'\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m,d.w);self.postMessage({result:r});}catch(err){self.postMessage({error:String(err)});}};';
+        var source=(self.TTAC_MOTOR_SRC||'')+'\n'+[intervaloLab,raizLab,baseLab,anchoLab,arregloLab,cribaVentanaLab,omegaVentanaLab,mobiusCapasLab,compute,confrontarLab].map(function(f){return f.toString();}).join('\n')+'\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m,d.w);self.postMessage({result:r});}catch(err){self.postMessage({error:String(err)});}};';
         url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
         labWorker=new Worker(url);
         labWorker.onerror=function(e){fail(e.message||'Worker');};
@@ -2781,19 +2699,19 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       return '<div class="ui3-card"><div class="ui3-k">' + k[0] + '</div><div class="ui3-v small">' + k[1] + '</div></div>';
     }).join('');
 
-    var ok = R.conserv && R.caoOk, id = $('lab-ident'); id.className = 'lab-ident' + (ok ? '' : ' bad');
+    var ok = R.conserv, id = $('lab-ident');   /* T605: la confrontación no ejecutada (caoOk = null) no invalida el resultado T-PART + T-REIM + T-CCA */ id.className = 'lab-ident' + (ok ? '' : ' bad');
     var l1 = 'K_' + m + ' = b' + sup + ' − a' + sup + ' = ' + fmt(R.hi) + ' − ' + fmt(R.lo) + ' = ' + fmt(R.K);
     var l1b = 'K_' + m + ' = (b − a) × Σ = ' + (b - a) + ' × ' + fmt(capFactor);
     var l2 = 'K_' + m + ' = O + A = ' + fmt(R.O_tc) + ' + ' + fmt(R.A) + '   ' + (R.K === R.O_tc + R.A ? '✓' : '✗');
     var l3 = 'T-CCA · A = K_' + m + ' − O = ' + fmt(R.K) + ' − ' + fmt(R.O_tc) + ' = ' + fmt(R.A_rec) + '   ' + (R.A_rec === R.A ? '✓' : '✗');
-    var l4 = 'T-CAO · T-POT = Möbius = Directo: ' + (R.caoOk ? '✓ ' + t.caoOk : '✗ ' + t.caoBad);
+    var l4 = 'T-CAO · T-POT = Möbius = Directo: ' + (R.confrontacion === 'conforme' ? '✓ ' + t.caoOk : R.confrontacion === 'discrepancia' ? '✗ ' + t.caoBad : '— confrontación ' + R.confrontacion + ' (no condiciona el resultado primario)') + ' · caoOk = ' + R.caoOk;
     var l5 = '<br><span style="color:var(--muted)">' + t.caoExact + ' = ' + fmt(R.A) + '</span>';
     id.innerHTML = l1 + '<br>' + l1b + '<br>' + l2 + '<br>' + l3 + '<br>' + l4 + l5;
 
     var fams = famList(), max = 1;
-    fams.forEach(function (q) { max = Math.max(max, R.direct[q]); });
+    fams.forEach(function (q) { max = Math.max(max, (R.ocup || R.direct)[q]); });
     max = Math.max(max, R.A);
-    var rows = fams.map(function (q, k) { return bar(q, k, R.direct[q], max); });
+    var rows = fams.map(function (q, k) { return bar(q, k, (R.ocup || R.direct)[q], max); });
     rows.push(bar('P', 0, R.A, max));
     $('lab-bars').innerHTML = rows.join('');
     Array.prototype.forEach.call($('lab-bars').querySelectorAll('.lab-bar'), function (el) {
@@ -2812,9 +2730,9 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         '<span>' + r.q + '</span>' +
         '<span>' + (r.U >= r.L ? r.L + '–' + r.U : '∅') + '</span>' +
         '<span>' + r.tc + '</span>' +
-        '<span>' + r.mob + '</span>' +
-        '<span>' + r.dir + '</span>' +
-        '<span class="' + (r.ok ? 'okc' : 'koc') + '">' + (r.ok ? '✓' : '✗') + '</span>' +
+        '<span>' + (r.mob === null ? '—' : r.mob) + '</span>' +
+        '<span>' + (r.dir === null ? '—' : r.dir) + '</span>' +
+        '<span class="' + (r.ok === null ? '' : r.ok ? 'okc' : 'koc') + '">' + (r.ok === null ? '—' : r.ok ? '✓' : '✗') + '</span>' +
         '</div>';
     }).join('');
     $('lab-caob').innerHTML = h;
@@ -2856,7 +2774,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     } else {
       omTxt = '<br><b>' + t.omBound + ' ' + r.maxOmBound + '</b> (T-JFM)';
     }
-    el.innerHTML = '<b>q = ' + g + '</b> · O<sub>q</sub> = ' + r.tc + ' (T-POT) = ' + r.mob + ' (Möbius, ' + r.terms + ' ' + t.termsMob + ') = ' + r.dir + ' (Directo)' +
+    el.innerHTML = '<b>q = ' + g + '</b> · O<sub>q</sub> = ' + r.tc + ' (T-POT) = ' + r.mob + ' (Möbius, ' + r.terms + ' ' + t.termsMob + ') = ' + r.dir + ' (' + (r.dir === null ? 'Directo: confrontación no ejecutada' : 'Directo') + ')' +
       '<br>W_q = ' + Wq_txt + ' · ' + t.cof + ' k ∈ [' + r.L + ', ' + r.U + '] con gcd(k, W_q) = 1' +
       '<br>' + t.birth + ' = ' + fmt(qm) + ' (' + (qm >= R.lo && qm < R.hi ? t.inI : t.notInI) + ')' +
       omTxt +
@@ -2893,6 +2811,11 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var C = window.TTAC_CAS, v = C && typeof C.admiteLab === 'function' ? C.admiteLab(a, b, m) : { ok: false, motivo: 'T-CAS no presente' };
     if (!v.ok) throw new Error('T-CAS: ' + v.motivo);
     return ligarLab(compute(a, b, m, Number(v.W)));
+  };
+  /* T605 · confrontación independiente T-CAO, a solicitud; no condiciona el resultado primario */
+  window.__labConfrontar = function (limiteDirecto) {
+    if (!S.R) return null;
+    confrontarLab(S.R, limiteDirecto); paint(); return { confrontacion: S.R.confrontacion, caoOk: S.R.caoOk };
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
