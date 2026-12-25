@@ -240,7 +240,7 @@
          (nunca «no disponible», nunca compuesto ni cero) hasta que el procedimiento termina; el estado alcanzado (piso, primo, marcas) se conserva y se reanuda.
          Presupuesto d.tMax: preparación, pisos de la base y filas se suspenden; lote, cursores (identidad, fila, primo) y marcas se conservan en self.__IDVC;
          la reanudación ({ cont: id }) no retransmite identidades. Se devuelven solo las clases nuevas [desde, hechos) y spf de los compuestos (0 si no). */
-      var tI = Date.now(), tMaxI = d.tMax ? Number(d.tMax) : Infinity, CASw = self.TTAC_CAS, tOp, exI = [], opMaxI = 0, prepI = 0, aisl = !!d.aislado,
+      var tI = Date.now(), tMaxI = d.tMax == null ? Infinity : Number(d.tMax), CASw = self.TTAC_CAS, tOp, exI = [], opMaxI = 0, prepI = 0, aisl = !!d.aislado,
         IB = self.__IDVB || (self.__IDVB = { lim: 0, q: new Float64Array(0), cur: new Float64Array(0), nq: 0, mem: -1, adm: {}, pisos: 0, k22: '', D22: [], R22: [] }),
         IC = aisl ? null : (self.__IDVC || null), EST = { filas: 0, r22: 0, rFila: 0, cursor: 0, directa: 0, pisos: 0, pisosTramo: 0, primosTramo: 0 }, MK24 = 16777215n;
       function fueraI() { return Date.now() - tI > tMaxI; }
@@ -1069,7 +1069,7 @@
     if (typeof k === 'number') { if (k < 2) return 0; r = k % T.Q; q = T.tab[r]; return q && k >= q * q ? q : 0; }
     if (typeof k !== 'bigint' || k < 2n) return 0; r = Number(k % T.Qb); q = T.tab[r]; return q && k >= BigInt(q * q) ? q : 0; }
   function idvActivo(mode) {
-    return U.rep !== 'den' && M.indiv;
+    return U.rep !== 'den';
   }  /* todas las modalidades (estructura incluida) por identidad; densidad solo si U.rep = 'den' */
   function idvSync() {   /* dependencias por propiedad: (L, B) direccionamiento; p para múltiplos y familia; j para coprimos; la primalidad no depende de ninguna */
     var dep = [M.L, M.B, M.p, M.j].join('|'); if (dep === IDV.dep) return; IDV.dep = dep;
@@ -1079,13 +1079,17 @@
     IDV.menP = null; IDV.menPb = null; IDV.pPrimo = null;
     if (IDV.num) { IDV.Lc = Number(M.L); IDV.Bc = Number(M.B); IDV.pc = Number(M.p); IDV.pj = pjb.map(Number); }
   }
-  function idvMenP() {   /* U = L + B³ − 1. Si p² > U, F_p ∩ [L, U] = ∅: no se generan los primos menores que p ni se clasifica p. */
-    if (!IDV.menPb) {
-      var Ufam = M.L + M.B * M.B * M.B - 1n;
-      if (M.p * M.p > Ufam) { IDV.menPb = []; IDV.pPrimo = false; }
-      else { IDV.pPrimo = classify(M.p, Infinity).st === 'primo'; IDV.menPb = IDV.pPrimo && M.p > 2n ? TT.primosMenores(M.p) : []; }
-    }
-    return IDV.menPb;   /* BigInt: la reducción modular (idvDiv) es exacta con cualquier p */
+  function idvMenP() {
+    var Ufam = M.L + M.B * M.B * M.B - 1n;
+    if (M.p * M.p > Ufam) return [];
+    if (IDV.menPb !== null) return IDV.menPb;
+    var cl = idvPr(M.p, 0);
+    if (cl === 2) return null;
+    IDV.pPrimo = cl === 0 || cl === 3;
+    IDV.menPb = IDV.pPrimo && M.p > 2n
+      ? TT.primosMenores(M.p)
+      : [];
+    return IDV.menPb;
   }
   function idvGeo() {   /* fronteras de las regiones como Number (solo geometría de proyección) y fracción toroidal del centro de cada región */
     if (IDV.cRef === C) return; var G = C.G, i, Bn = Number(M.B); IDV.cRef = C; IDV.aLoF = new Float64Array(G); IDV.aHiF = new Float64Array(G); IDV.fxT = new Float64Array(G);
@@ -1207,8 +1211,18 @@
     if (mode === 'pr') return idvPr(n, cola);
     if (mode === 'mult') return M.p > 0n && idvDiv(M.p, x, y, z) ? 0 : 1;
     if (mode === 'co') { for (i = 0; i < I.pjb.length; i++) if (idvDiv(I.pjb[i], x, y, z)) return 1; return 0; }
-    if (mode === 'fam') { idvMenP(); if (!I.pPrimo || !idvDiv(M.p, x, y, z) || BigInt(n) < M.p * M.p) return 1;   /* n = p·k con k ≥ p */
-      for (i = 0; i < I.menPb.length; i++) if (idvDiv(I.menPb[i], x, y, z)) return 1; return 0; }   /* k sin factor primo < p ⇔ n sin factor primo < p */
+    if (mode === 'fam') {
+      if (M.p < 2n ||
+          BigInt(n) < M.p * M.p ||
+          !idvDiv(M.p, x, y, z)) return 1;   /* n = p·k con k ≥ p */
+      var menores = idvMenP();
+      if (menores === null) return 2;
+      if (I.pPrimo === false) return 1;
+      for (i = 0; i < menores.length; i++) {
+        if (idvDiv(menores[i], x, y, z)) return 1;
+      }
+      return 0;
+    }   /* k sin factor primo < p ⇔ n sin factor primo < p */
     return 2;
   }
   function idvCubo(k, sx, sy) {   /* identidad visible del píxel (sx, sy) dentro de la región k del cubo: rayo ∩ caja exacta de la región (con la separación de caras aplicada) */
@@ -1715,7 +1729,10 @@
     var z = PX.z, acc = PX.acc, id = PX.id, Wd = W, Hd = H, e, qq, x0, y0, x1, y1, xx, yy, p, d, lim, wa, wo, a0, a1, a2, a3, gg, ind = idvActivo(mode);
     z.fill(Infinity); id.fill(-1); if (!ind) acc.fill(0);   /* en la representación individual no se acumulan pesos (no se calcula lo no solicitado) */
     for (e = 0; e < j; e++) { qq = PX.sq[e]; x0 = Math.floor(PX.sx[e] - qq / 2 + 0.5); y0 = Math.floor(PX.sy[e] - qq / 2 + 0.5); x1 = Math.min(Wd, x0 + qq); y1 = Math.min(Hd, y0 + qq); if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; d = PX.sd[e]; gg = PX.gid[e];
-      for (yy = y0; yy < y1; yy++) { p = yy * Wd + x0; for (xx = x0; xx < x1; xx++, p++) if (d < z[p]) { z[p] = d; id[p] = gg; } } }
+      for (yy = y0; yy < y1; yy++) { p = yy * Wd + x0; for (xx = x0; xx < x1; xx++, p++) if (d < z[p]) {
+        if (ind && U.onlyInc && idvIndice(gg, xx, yy, mode) === -1) continue;
+        z[p] = d; id[p] = gg;
+      } } }
     if (!ind) {
     for (e = 0; e < j; e++) { qq = PX.sq[e]; x0 = Math.floor(PX.sx[e] - qq / 2 + 0.5); y0 = Math.floor(PX.sy[e] - qq / 2 + 0.5); x1 = Math.min(Wd, x0 + qq); y1 = Math.min(Hd, y0 + qq); if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
       lim = PX.sd[e] - PX.ge[e]; gg = PX.gid[e]; wa = wArr(gg, tag); wo = 4 * gBase(gg); a0 = wa[wo]; a1 = wa[wo + 1]; a2 = wa[wo + 2]; a3 = wa[wo + 3];
