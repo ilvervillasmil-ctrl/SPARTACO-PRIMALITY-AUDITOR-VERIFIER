@@ -12,12 +12,196 @@
   function inv(a, m) { var r = egcd(mod(a, m), m); if (r[0] !== 1n) return null; return mod(r[1], m); }   // a⁻¹ mod m, o null
   var T = {};
 
+  /* ==============================================================================
+   *  T-TAC-01 — VOLUMETRIC ADDRESSING
+   * ==============================================================================
+   * REFERENCE:     Chapter 4, Sections 4.1–4.7
+   *
+   * ==============================================================================
+   *  I. MATHEMATICAL FOUNDATION
+   * ==============================================================================
+   *
+   *     n = L + x + B*y + B²*z
+   *
+   * Every integer within the arithmetic domain corresponds
+   * to exactly one position in the discrete cubic structure.
+   *
+   * ==============================================================================
+   *  II. DOMAIN AND PRECONDITIONS
+   * ==============================================================================
+   *
+   *     B >= 1, B ∈ Z
+   *     L ∈ Z
+   *     0 <= x,y,z < B
+   *
+   *     D_B = [L, L + B³ - 1] ∩ Z
+   *
+   * ==============================================================================
+   *  III. DIRECT AND INVERSE TRANSFORMATIONS
+   * ==============================================================================
+   *
+   *     s = n - L
+   *
+   *     n = L + x + B*y + B²*z
+   *
+   *     x = s mod B
+   *     y = floor(s/B) mod B
+   *     z = floor(s/B²)
+   *
+   * ==============================================================================
+   *  IV. IMPLEMENTATION
+   * ==============================================================================
+   *
+   *     [01] T.dir        Direct volumetric addressing.
+   *     [02] T.inv        Inverse volumetric addressing.
+   *     [03] T.enDominio  Arithmetic domain membership.
+   *
+   * ==============================================================================
+   *  V. MATHEMATICAL INVARIANTS
+   * ==============================================================================
+   *
+   *     [01] Arithmetic identity conservation.
+   *     [02] Uniqueness of spatial coordinates.
+   *     [03] Exact reversibility.
+   *     [04] Cardinality conservation: |D_B| = B³.
+   *
+   * ==============================================================================
+   *  VI. VERIFICATION CONTRACT
+   * ==============================================================================
+   *
+   * For every n within D_B:
+   *
+   *     T.dir(L,B,T.inv(L,B,n)) = n
+   *
+   * For every admissible coordinate triple:
+   *
+   *     T.inv(L,B,T.dir(L,B,x,y,z)) = (x,y,z)
+   *
+   * All arithmetic operations must preserve exact integer identity.
+   * No floating-point arithmetic or coordinate lookup tables
+   * are required by the mathematical transformation.
+   *
+   * ==============================================================================
+   */
   /* T-TAC-01  Direccionamiento volumétrico:  n = L + x + B·y + B²·z  y su inversa por división euclidiana. */
   T.gcd = gcd;
   T.dir = function (L, B, x, y, z) { return L + x + B * y + B * B * z; };
   T.inv = function (L, B, n) { var k = n - L; return { x: mod(k, B), y: mod(fdiv(k, B), B), z: fdiv(k, B * B) }; };
   T.enDominio = function (L, B, n) { return n >= L && n <= L + B * B * B - 1n; };
 
+  /* ==============================================================================
+   *  T-TAC-02 — QUADRATIC DECOMPOSITION
+   * ==============================================================================
+   * REFERENCE:           Chapter 5, Sections 5.1–5.8
+   * DEPENDENCY:          T-TAC-01
+   *
+   * ==============================================================================
+   *  I. MATHEMATICAL FOUNDATION
+   * ==============================================================================
+   *
+   *     B³ = Σ_{k=0}^{B−1} B²
+   *
+   * The discrete cubic domain decomposes exactly into B
+   * pairwise disjoint quadratic sections along any fixed axis.
+   *
+   * Each axial or discrete diagonal section contains exactly
+   * B² arithmetic positions.
+   *
+   * ==============================================================================
+   *  II. DOMAIN AND PRECONDITIONS
+   * ==============================================================================
+   *
+   *     B ∈ Z, B >= 1
+   *     k ∈ Z, 0 <= k < B
+   *
+   *     C_B = {0, ..., B−1}³
+   *     D_B = [L, L + B³ − 1] ∩ Z
+   *
+   * Every section is a subset of the finite cubic domain
+   * established by T-TAC-01.
+   *
+   * ==============================================================================
+   *  III. SECTION FAMILIES
+   * ==============================================================================
+   *
+   *     [01] HORIZONTAL    z = k    |S_z(k)| = B²
+   *     [02] VERTICAL X    x = k    |S_x(k)| = B²
+   *     [03] VERTICAL Y    y = k    |S_y(k)| = B²
+   *     [04] DIAGONAL XY   x = y    |S_xy|   = B²
+   *     [05] DIAGONAL XZ   x = z    |S_xz|   = B²
+   *     [06] DIAGONAL YZ   y = z    |S_yz|   = B²
+   *
+   * For each fixed axis, the B sections are pairwise disjoint
+   * and their union exhausts the cubic domain.
+   *
+   * Diagonal sections preserve quadratic cardinality through
+   * equality constraints between two coordinates.
+   *
+   * The diagonal sections are not asserted to be mutually
+   * disjoint or to constitute a partition of the cube.
+   *
+   * ==============================================================================
+   *  IV. ARITHMETIC IMPLEMENTATION
+   * ==============================================================================
+   *
+   *     [01] T.cardSeccion  Exact quadratic cardinality.
+   *     [02] T.enSeccion    Exact section membership.
+   *     [03] T.enDominio    Arithmetic domain validation.
+   *     [04] T.inv          Inverse volumetric addressing.
+   *
+   * Section membership is determined from the exact arithmetic
+   * coordinates recovered through T-TAC-01.
+   *
+   * Cardinality is obtained directly from B² without enumerating
+   * the B³ positions of the cubic domain.
+   *
+   * ==============================================================================
+   *  V. MATHEMATICAL INVARIANTS
+   * ==============================================================================
+   *
+   *     [01] Arithmetic identity conservation.
+   *     [02] Exact quadratic cardinality.
+   *     [03] Disjointness of sections along a fixed axis.
+   *     [04] Exhaustiveness of each axial decomposition.
+   *     [05] Exact diagonal membership.
+   *
+   * Section cardinality is independent of graphical projection,
+   * Euclidean appearance, resolution and physical capacity.
+   *
+   * ==============================================================================
+   *  VI. VERIFICATION CONTRACT
+   * ==============================================================================
+   *
+   *     T.cardSeccion(B) = B²
+   *
+   * For every admissible section S:
+   *
+   *     |S| = B²
+   *
+   * For each axis a ∈ {x, y, z}:
+   *
+   *     S_a(i) ∩ S_a(j) = ∅, if i ≠ j
+   *
+   *     ⋃_{k=0}^{B−1} S_a(k) = C_B
+   *
+   *     Σ_{k=0}^{B−1} |S_a(k)| = B³
+   *
+   * An integer outside the arithmetic domain cannot belong
+   * to any section of that domain.
+   *
+   * ==============================================================================
+   *  VII. THEOREM CO-COUPLING
+   * ==============================================================================
+   *
+   *     T-TAC-01   Exact volumetric addressing.
+   *     T-TAC-09   Cubic-toroidal structural correspondence.
+   *     T-TAC-16   Prime incidence within discrete sections.
+   *
+   * Under T-TAC-09, each horizontal cubic section corresponds
+   * to a block of B consecutive rows of the discrete toroid.
+   *
+   * ==============================================================================
+   */
   /* T-TAC-02  B³ = Σ_{k=0}^{B−1} B²  ;  cada sección (plano o diagonal discreta) contiene exactamente B² posiciones.
      Se da la pertenencia a una sección por eje (plano_eje = valor) y a las diagonales x=y, x=z, y=z. */
   T.cardSeccion = function (B) { return B * B; };
@@ -29,25 +213,1301 @@
     throw new Error('sección desconocida');
   };
 
+  /* ==============================================================================
+   *  T-TAC-03 — CUBIC BOUNDARY
+   * ==============================================================================
+   *
+   * PROJECT:             OMEGA 337 / SPARTACO SECURITY
+   * THEORY:              CO-COUPLED TOROIDAL ARITHMETIC THEORY
+   * THEOREM ID:          T-TAC-03
+   * AUTHOR:              Ilver Villasmil
+   * REFERENCE:           Chapter 6, Sections 6.1–6.8
+   * DEPENDENCY:          T-TAC-01
+   *
+   * ==============================================================================
+   *  I. MATHEMATICAL FOUNDATION
+   * ==============================================================================
+   *
+   *     V(B) = B³
+   *     I(B) = (B−2)³
+   *     S(B) = B³ − (B−2)³
+   *     S(B) = 6B² − 12B + 8
+   *
+   * The cubic boundary is the exact complement of the strict
+   * interior within the discrete cubic domain.
+   *
+   * Every position belongs either to the strict interior or
+   * to the boundary, without omission or duplication.
+   *
+   * ==============================================================================
+   *  II. DOMAIN AND PRECONDITIONS
+   * ==============================================================================
+   *
+   *     B ∈ Z, B >= 2
+   *
+   *     C_B = {0, ..., B−1}³
+   *
+   * Strict interior:
+   *
+   *     1 <= x,y,z <= B−2
+   *
+   * Boundary:
+   *
+   *     x ∈ {0,B−1} OR
+   *     y ∈ {0,B−1} OR
+   *     z ∈ {0,B−1}
+   *
+   * Degenerate case:
+   *
+   *     B = 1  =>  V(1) = 1, I(1) = 0, S(1) = 1
+   *
+   * ==============================================================================
+   *  III. STRUCTURAL DECOMPOSITION
+   * ==============================================================================
+   *
+   *     C_B = I_B ∪ S_B
+   *     I_B ∩ S_B = ∅
+   *
+   *     |C_B| = |I_B| + |S_B|
+   *
+   *     B³ = I(B) + S(B)
+   *
+   * The interior and boundary constitute a disjoint and
+   * exhaustive partition of the cubic domain.
+   *
+   * ==============================================================================
+   *  IV. INCLUSION-EXCLUSION AND EXACT CARDINALITY
+   * ==============================================================================
+   *
+   *     [01] Six faces:       +6B²
+   *     [02] Twelve edges:    −12B
+   *     [03] Eight vertices:  +8
+   *
+   *     S(B) = 6B² − 12B + 8
+   *
+   * Each edge is shared by two adjacent faces.
+   * Each vertex is shared by three faces.
+   * Opposite faces are disjoint for B >= 2.
+   *
+   * The corrective terms eliminate the duplication produced
+   * by the independent summation of face cardinalities.
+   *
+   * Every boundary position is counted exactly once.
+   *
+   * ==============================================================================
+   *  V. ARITHMETIC IMPLEMENTATION
+   * ==============================================================================
+   *
+   *     [01] T.interior         Strict interior cardinality.
+   *     [02] T.frontera         Boundary by complementation.
+   *     [03] T.fronteraCerrada  Boundary by closed expression.
+   *     [04] T.esFrontera       Exact boundary membership.
+   *     [05] T.enDominio        Arithmetic domain validation.
+   *     [06] T.inv              Inverse volumetric addressing.
+   *
+   * Cardinality is determined directly through exact integer
+   * operations, without enumerating the cubic domain.
+   *
+   * Boundary membership is determined from the arithmetic
+   * coordinates established by T-TAC-01.
+   *
+   * ==============================================================================
+   *  VI. MATHEMATICAL INVARIANTS
+   * ==============================================================================
+   *
+   *     [01] Arithmetic identity conservation.
+   *     [02] Exact boundary cardinality.
+   *     [03] Exact interior cardinality.
+   *     [04] Disjointness of boundary and interior.
+   *     [05] Conservation of total cubic population.
+   *     [06] Absence of duplicated boundary positions.
+   *
+   *     V(B) = I(B) + S(B)
+   *
+   * These relations are independent of graphical projection,
+   * camera position, rendering resolution and physical capacity.
+   *
+   * ==============================================================================
+   *  VII. VERIFICATION CONTRACT
+   * ==============================================================================
+   *
+   * For every admissible B >= 2:
+   *
+   *     T.interior(B) = (B−2)³
+   *
+   *     T.frontera(B) = B³ − T.interior(B)
+   *
+   *     T.fronteraCerrada(B) = 6B² − 12B + 8
+   *
+   *     T.frontera(B) = T.fronteraCerrada(B)
+   *
+   *     T.interior(B) + T.frontera(B) = B³
+   *
+   * For every n within the arithmetic domain:
+   *
+   *     T.esFrontera(L,B,n) = true
+   *
+   * if and only if at least one of its arithmetic coordinates
+   * equals zero or B−1.
+   *
+   * An integer outside the arithmetic domain cannot belong
+   * to its cubic boundary.
+   *
+   * The degenerate case B = 1 must preserve one boundary
+   * position and zero interior positions.
+   *
+   * ==============================================================================
+   *  VIII. THEOREM CO-COUPLING
+   * ==============================================================================
+   *
+   *     T-TAC-01   Exact volumetric addressing.
+   *     T-TAC-02   Quadratic section cardinality.
+   *     T-TAC-04   Concentric cubic layers.
+   *
+   * For an odd cubic dimension B = 2r+1, with r >= 1:
+   *
+   *     S(2r+1) = 24r² + 2
+   *
+   * The cubic boundary constitutes the outermost concentric
+   * layer established by T-TAC-04.
+   *
+   * The central position at r = 0 constitutes a single
+   * position and is treated separately.
+   *
+   * ==============================================================================
+   */
   /* T-TAC-03  Frontera cúbica (B ≥ 2):  I(B) = (B−2)³ ;  S(B) = B³ − (B−2)³ = 6B² − 12B + 8. */
   T.interior = function (B) { return B < 2n ? 0n : (B - 2n) ** 3n; };
   T.frontera = function (B) { return B ** 3n - T.interior(B); };
   T.fronteraCerrada = function (B) { return B < 2n ? B ** 3n : 6n * B * B - 12n * B + 8n; };
   T.esFrontera = function (L, B, n) { if (!T.enDominio(L, B, n)) return false; var c = T.inv(L, B, n), u = B - 1n; return c.x === 0n || c.x === u || c.y === 0n || c.y === u || c.z === 0n || c.z === u; };
 
+
+  /* ==============================================================================
+   *  T-TAC-04 — CONCENTRIC LAYERS
+   * REFERENCE:           Chapter 7, Sections 7.1–7.8
+   * DEPENDENCIES:        T-TAC-01, T-TAC-03
+   *
+   * ==============================================================================
+   *  I. MATHEMATICAL FOUNDATION
+   * ==============================================================================
+   *
+   *     B = 2r + 1
+   *
+   *     C = (r,r,r)
+   *
+   *     k = max(|x−r|, |y−r|, |z−r|)
+   *
+   * The discrete cube of odd dimension possesses a unique
+   * central position and admits an exact decomposition into
+   * concentric cubic layers.
+   *
+   * Each layer is determined by a constant discrete distance
+   * from the central position.
+   *
+   * ==============================================================================
+   *  II. DOMAIN AND PRECONDITIONS
+   * ==============================================================================
+   *
+   *     r ∈ Z, r >= 0
+   *     B = 2r + 1
+   *
+   *     C_B = {0, ..., B−1}³
+   *
+   *     0 <= x,y,z < B
+   *     0 <= k <= r
+   *
+   * The layer cardinality formula applies for 1 <= k <= r.
+   *
+   * The central position constitutes the degenerate layer:
+   *
+   *     k = 0  =>  S_0 = 1
+   *
+   * Even cubic dimensions are outside the domain of this
+   * theorem because they possess no unique central position.
+   *
+   * ==============================================================================
+   *  III. EXACT LAYER CARDINALITY
+   * ==============================================================================
+   *
+   * Let Q_k denote the concentric cubic region of radius k:
+   *
+   *     Q_k = {(x,y,z) ∈ C_B :
+   *            max(|x−r|, |y−r|, |z−r|) <= k}
+   *
+   *     |Q_k| = (2k+1)³
+   *
+   * For k >= 1, the layer A_k is defined by:
+   *
+   *     A_k = Q_k \ Q_(k−1)
+   *
+   * Consequently:
+   *
+   *     S_k = |A_k|
+   *
+   *     S_k = (2k+1)³ − (2k−1)³
+   *
+   *     S_k = 24k² + 2
+   *
+   * The cardinality of each concentric layer is determined
+   * directly without enumerating its arithmetic positions.
+   *
+   * ==============================================================================
+   *  IV. TELESCOPIC DECOMPOSITION AND VOLUME CONSERVATION
+   * ==============================================================================
+   *
+   *     A_0 = {(r,r,r)}
+   *
+   *     A_i ∩ A_j = ∅, if i ≠ j
+   *
+   *     C_B = ⋃_{k=0}^{r} A_k
+   *
+   *     B³ = Σ_{k=0}^{r} S_k
+   *
+   *     B³ = 1 + Σ_{k=1}^{r}(24k²+2)
+   *
+   * The differences between consecutive concentric volumes
+   * form an exact telescopic sum:
+   *
+   *     1 + Σ_{k=1}^{r}[(2k+1)³ − (2k−1)³]
+   *
+   *         = (2r+1)³
+   *
+   * Every arithmetic position belongs to exactly one layer.
+   *
+   * The decomposition preserves the complete cubic population
+   * without omission or duplication.
+   *
+   * ==============================================================================
+   *  V. ARITHMETIC IMPLEMENTATION
+   * ==============================================================================
+   *
+   *     [01] T.capa       Exact layer cardinality.
+   *     [02] T.capaDe     Exact layer membership.
+   *     [03] T.enDominio  Arithmetic domain validation.
+   *     [04] T.inv        Inverse volumetric addressing.
+   *
+   * T.capa determines the cardinality directly through exact
+   * integer operations:
+   *
+   *     k = 0  =>  S_k = 1
+   *     k >= 1 =>  S_k = 24k² + 2
+   *
+   * T.capaDe recovers the arithmetic coordinates through
+   * T-TAC-01 and determines their maximum absolute deviation
+   * from the unique central position.
+   *
+   * Neither operation requires enumeration of the cubic volume,
+   * graphical coordinates or coordinate lookup tables.
+   *
+   * ==============================================================================
+   *  VI. MATHEMATICAL INVARIANTS
+   * ==============================================================================
+   *
+   *     [01] Arithmetic identity conservation.
+   *     [02] Uniqueness of the central position.
+   *     [03] Uniqueness of layer membership.
+   *     [04] Exact quadratic layer cardinality.
+   *     [05] Pairwise disjointness of concentric layers.
+   *     [06] Exhaustiveness of the layer decomposition.
+   *     [07] Conservation of the complete cubic population.
+   *     [08] Layer invariance under central reflection.
+   *
+   * These invariants are independent of graphical projection,
+   * rendering resolution, camera position and physical capacity.
+   *
+   * ==============================================================================
+   *  VII. VERIFICATION CONTRACT
+   * ==============================================================================
+   *
+   *     T.capa(0) = 1
+   *
+   * For every admissible layer radius k >= 1:
+   *
+   *     T.capa(k) = 24k² + 2
+   *
+   *     T.capa(k) = (2k+1)³ − (2k−1)³
+   *
+   * For every admissible odd dimension B = 2r+1:
+   *
+   *     Σ_{k=0}^{r} T.capa(k) = B³
+   *
+   * For every n within the arithmetic domain:
+   *
+   *     0 <= T.capaDe(L,B,n) <= r
+   *
+   * The central arithmetic identity satisfies:
+   *
+   *     n_c = L + (B³−1)/2
+   *
+   *     T.capaDe(L,B,n_c) = 0
+   *
+   * The outermost layer satisfies:
+   *
+   *     T.capa(r) = T.frontera(B)
+   *
+   *     T.capaDe(L,B,n) = r
+   *
+   * if and only if n belongs to the cubic boundary.
+   *
+   * For every integer outside the arithmetic domain:
+   *
+   *     T.capaDe(L,B,n) = null
+   *
+   * The caller must respect the odd-dimension precondition
+   * and supply a non-negative integer layer radius.
+   *
+   * ==============================================================================
+   *  VIII. THEOREM CO-COUPLING
+   * ==============================================================================
+   *
+   *     T-TAC-01   Exact volumetric addressing.
+   *     T-TAC-03   Cubic boundary and strict interior.
+   *     T-TAC-06   Central symmetry.
+   *
+   * T-TAC-04 generalizes the cubic boundary of T-TAC-03
+   * to every admissible concentric radius.
+   *
+   *     S_k = T.frontera(2k+1)
+   *
+   * Under the central reflection established by T-TAC-06:
+   *
+   *     x' = 2r−x
+   *     y' = 2r−y
+   *     z' = 2r−z
+   *
+   *     n' = 2L + B³ − 1 − n
+   *
+   * Absolute deviations from the centre remain invariant:
+   *
+   *     |x'−r| = |x−r|
+   *     |y'−r| = |y−r|
+   *     |z'−r| = |z−r|
+   *
+   * Therefore:
+   *
+   *     T.capaDe(L,B,n') = T.capaDe(L,B,n)
+   *
+   * Central reflection preserves concentric layer membership.
+   *
+   * ==============================================================================
+   */
   /* T-TAC-04  Capas concéntricas (B = 2r+1 impar):  S_k = (2k+1)³ − (2k−1)³ = 24k² + 2 (k ≥ 1), S_0 = 1 ;
      (2r+1)³ = 1 + Σ_{k=1}^{r} (24k²+2).  Capa de n = máx(|x−r|,|y−r|,|z−r|). */
   T.capa = function (k) { return k === 0n ? 1n : 24n * k * k + 2n; };
   T.capaDe = function (L, B, n) { if (!T.enDominio(L, B, n)) return null; var r = (B - 1n) / 2n, c = T.inv(L, B, n), a = function (v) { v -= r; return v < 0n ? -v : v; }, m = a(c.x); if (a(c.y) > m) m = a(c.y); if (a(c.z) > m) m = a(c.z); return m; };
 
+  /* ==============================================================================
+   *  T-TAC-05 — RECURSIVE CUBIC GROWTH
+   * ==============================================================================
+   *
+   * REFERENCE:           Chapter 8
+   * DEPENDENCY:          T-TAC-01
+   *
+   * ==============================================================================
+   *  I. MATHEMATICAL FOUNDATION
+   * ==============================================================================
+   *
+   *     B_0 = p
+   *
+   *     B_(k+1) = B_k³
+   *
+   *     B_k = p^(3^k)
+   *
+   * The volume of each cubic generation becomes the lateral
+   * dimension of the subsequent generation.
+   *
+   * Recursive cubic growth is governed by an exact arithmetic
+   * law independent of its geometric or physical manifestation.
+   *
+   * ==============================================================================
+   *  II. DOMAIN AND PRECONDITIONS
+   * ==============================================================================
+   *
+   *     p ∈ Z, p >= 2
+   *     k ∈ Z, k >= 0
+   *
+   *     B_k ∈ Z, B_k >= 2
+   *
+   * The initial dimension p is an integer parameter.
+   * Primality is not a precondition of this theorem.
+   *
+   * The generation index k identifies the number of recursive
+   * cubic transformations applied to the initial dimension.
+   *
+   * ==============================================================================
+   *  III. RECURSIVE AND CLOSED FORMULATIONS
+   * ==============================================================================
+   *
+   * Recursive formulation:
+   *
+   *     B_0 = p
+   *     B_1 = p³
+   *     B_2 = p^9
+   *     B_3 = p^27
+   *     B_4 = p^81
+   *
+   * Closed formulation:
+   *
+   *     B_k = p^(3^k)
+   *
+   * Inductive conservation:
+   *
+   *     B_(k+1) = B_k³
+   *
+   *             = (p^(3^k))³
+   *
+   *             = p^(3 * 3^k)
+   *
+   *             = p^(3^(k+1))
+   *
+   * Both formulations determine the same exact integer
+   * dimension for every admissible generation.
+   *
+   * ==============================================================================
+   *  IV. GENERATIONAL VOLUME CONSERVATION
+   * ==============================================================================
+   *
+   * Let V_k denote the volume of generation k:
+   *
+   *     V_k = B_k³
+   *
+   *         = p^(3^(k+1))
+   *
+   * Therefore:
+   *
+   *     V_k = B_(k+1)
+   *
+   * The cardinality of one cubic generation determines
+   * the lateral dimension of the next generation.
+   *
+   * The growth modifies the cardinality of the domain
+   * without modifying the volumetric addressing law.
+   *
+   * ==============================================================================
+   *  V. ARITHMETIC IMPLEMENTATION
+   * ==============================================================================
+   *
+   *     [01] T.crecimiento
+   *
+   *          Evaluates the recursive formulation through
+   *          successive exact cubic exponentiations.
+   *
+   *          B_(k+1) = B_k³
+   *
+   *     [02] T.crecimientoCerrado
+   *
+   *          Evaluates the closed formulation through
+   *          exact integer exponentiation.
+   *
+   *          B_k = p^(3^k)
+   *
+   * Both implementations preserve the dimension as BigInt.
+   *
+   * Neither implementation requires enumeration of the
+   * arithmetic domain, allocation of cubic positions,
+   * graphical coordinates or coordinate lookup tables.
+   *
+   * The closed formulation eliminates the explicit loop
+   * over successive cubic generations.
+   *
+   * This does not eliminate the computational and physical
+   * cost of arbitrary-precision integer exponentiation.
+   *
+   * ==============================================================================
+   *  VI. MATHEMATICAL INVARIANTS
+   * ==============================================================================
+   *
+   *     [01] Exact initial dimension.
+   *     [02] Deterministic generational growth.
+   *     [03] Recursive and closed-form equivalence.
+   *     [04] Exact integer dimension conservation.
+   *     [05] Volume-to-dimension correspondence.
+   *     [06] Strict monotonic growth for p >= 2.
+   *     [07] Invariance of volumetric addressing.
+   *
+   *     B_(k+1) = B_k³ > B_k
+   *
+   * The mathematical growth law is independent of rendering
+   * resolution, graphical capacity and available hardware.
+   *
+   * ==============================================================================
+   *  VII. VERIFICATION CONTRACT
+   * ==============================================================================
+   *
+   * For every admissible initial dimension p:
+   *
+   *     T.crecimiento(p,0) = p
+   *
+   *     T.crecimientoCerrado(p,0) = p
+   *
+   * For every admissible generation k:
+   *
+   *     T.crecimiento(p,k) = T.crecimientoCerrado(p,k)
+   *
+   *     T.crecimiento(p,k+1) = T.crecimiento(p,k)³
+   *
+   *     T.crecimientoCerrado(p,k) = p^(3^k)
+   *
+   * Reference sequence:
+   *
+   *     p = 3
+   *
+   *     B_0 = 3
+   *     B_1 = 27
+   *     B_2 = 19683
+   *     B_3 = 7625597484987
+   *
+   * The caller must supply an admissible initial dimension
+   * and a non-negative integer generation index.
+   *
+   * A successful computation must preserve the complete
+   * integer result without rounding or truncation.
+   *
+   * ==============================================================================
+   *  VIII. THEOREM CO-COUPLING
+   * ==============================================================================
+   *
+   *     T-TAC-01   Volumetric addressing.
+   *     T-TAC-21   Conservative toroidal extension.
+   *
+   * T-TAC-05 recursively applies the cubic cardinality
+   * established by T-TAC-01:
+   *
+   *     |C_(B_k)| = B_k³ = B_(k+1)
+   *
+   * The resulting arithmetic growth establishes the need
+   * to distinguish mathematical domain cardinality from
+   * physical representational capacity.
+   *
+   * T-TAC-21 provides the conservative extension mechanism
+   * through which finite geometric resources can address
+   * an unbounded arithmetic domain.
+   *
+   * Mathematical growth does not impose an obligation
+   * to materialize every position of the generated domain.
+   *
+   * Physical execution limits do not redefine the theorem
+   * or restrict the mathematical validity of its growth law.
+   *
+   * ==============================================================================
+   */
   /* T-TAC-05  Crecimiento cúbico recursivo:  B₀ = p, B_{k+1} = B_k³  ⇒  B_k = p^(3^k). */
   T.crecimiento = function (p, k) { var b = p; for (var i = 0; i < k; i++) b = b ** 3n; return b; };
   T.crecimientoCerrado = function (p, k) { return p ** (3n ** big(k)); };
-
-  /* T-TAC-06  Simetría central:  n′ = 2L + B³ − 1 − n ;  n + n′ = 2L + B³ − 1 ;  B impar: n_c = L + (B³−1)/2. */
+ 
+  /* ==============================================================================
+   *  T-TAC-06 — CENTRAL SYMMETRY
+   * ==============================================================================
+   *
+   * REFERENCE:           Chapter 9, Sections 9.1–9.10
+   * DEPENDENCY:          T-TAC-01
+   *
+   * ==============================================================================
+   *  I. MATHEMATICAL FOUNDATION
+   * ==============================================================================
+   *
+   *     n = L + x + B*y + B²*z
+   *
+   * Central coordinate reflection:
+   *
+   *     x' = B−1−x
+   *     y' = B−1−y
+   *     z' = B−1−z
+   *
+   * Direct arithmetic reflection:
+   *
+   *     n' = 2L + B³ − 1 − n
+   *
+   * Conservation of the symmetric sum:
+   *
+   *     n + n' = 2L + B³ − 1
+   *
+   * Every admissible arithmetic identity determines exactly
+   * one centrally reflected identity within the same domain.
+   *
+   * The reflected identity is determined by mathematics,
+   * independently of its graphical manifestation.
+   *
+   * ==============================================================================
+   *  II. DOMAIN AND PRECONDITIONS
+   * ==============================================================================
+   *
+   *     B ∈ Z, B >= 1
+   *
+   *     C_B = {0, ..., B−1}³
+   *
+   *     D_B = [L, L+B³−1] ∩ Z
+   *
+   *     n ∈ D_B
+   *
+   *     0 <= x,y,z < B
+   *
+   * Central reflection is valid for both odd and even
+   * cubic dimensions.
+   *
+   * Odd dimension is required exclusively for the existence
+   * of a unique discrete central position.
+   *
+   * All arithmetic parameters supplied to the implementation
+   * must preserve exact integer identity as BigInt.
+   *
+   * ==============================================================================
+   *  III. EXACT ARITHMETIC DERIVATION
+   * ==============================================================================
+   *
+   * Substitution into the volumetric addressing identity:
+   *
+   *     n' = L + (B−1−x)
+   *            + B*(B−1−y)
+   *            + B²*(B−1−z)
+   *
+   * Rearrangement:
+   *
+   *     n' = L + (B−1)*(1+B+B²)
+   *            − (x+B*y+B²*z)
+   *
+   * Since:
+   *
+   *     (B−1)*(1+B+B²) = B³−1
+   *
+   *     x+B*y+B²*z = n−L
+   *
+   * Therefore:
+   *
+   *     n' = L + B³−1 − (n−L)
+   *
+   *     n' = 2L+B³−1−n
+   *
+   * The reflected arithmetic identity is recovered directly,
+   * without reconstructing its spatial coordinates.
+   *
+   * ==============================================================================
+   *  IV. INVOLUTION AND DOMAIN CONSERVATION
+   * ==============================================================================
+   *
+   * Define the symmetric constant:
+   *
+   *     A = 2L+B³−1
+   *
+   * Define the reflection:
+   *
+   *     σ(n) = A−n
+   *
+   * Applying the same transformation twice:
+   *
+   *     σ(σ(n)) = A−(A−n)
+   *
+   *             = n
+   *
+   * Consequently:
+   *
+   *     σ : D_B -> D_B
+   *
+   *     σ⁻¹ = σ
+   *
+   * The reflection is bijective and involutive.
+   *
+   * Domain endpoints are exchanged exactly:
+   *
+   *     σ(L)       = L+B³−1
+   *
+   *     σ(L+B³−1)  = L
+   *
+   * No arithmetic position is omitted, duplicated or
+   * transported outside the defined domain.
+   *
+   * ==============================================================================
+   *  V. CENTRAL POSITION AND PARITY
+   * ==============================================================================
+   *
+   * A fixed position satisfies:
+   *
+   *     σ(n_c) = n_c
+   *
+   *     2n_c = 2L+B³−1
+   *
+   *     n_c = L+(B³−1)/2
+   *
+   * ODD DIMENSION:
+   *
+   *     B mod 2 = 1
+   *
+   *     r = (B−1)/2
+   *
+   *     C = (r,r,r)
+   *
+   *     n_c = L+(B³−1)/2
+   *
+   * Exactly one arithmetic identity is fixed by reflection.
+   *
+   * EVEN DIMENSION:
+   *
+   *     B mod 2 = 0
+   *
+   *     C = ((B−1)/2,(B−1)/2,(B−1)/2)
+   *
+   * The geometric centre lies among eight discrete positions
+   * whose coordinates belong to:
+   *
+   *     {B/2−1, B/2}³
+   *
+   * No individual arithmetic identity is fixed by reflection.
+   *
+   * The absence of a unique discrete central identity does
+   * not imply the absence of geometric central symmetry.
+   *
+   * ==============================================================================
+   *  VI. ARITHMETIC IMPLEMENTATION
+   * ==============================================================================
+   *
+   *     [01] T.simetrico
+   *
+   *          Direct arithmetic reflection:
+   *
+   *          n' = 2L+B³−1−n
+   *
+   *          Returns the exact reflected integer as BigInt.
+   *
+   *          Does not require coordinate reconstruction,
+   *          domain enumeration or graphical information.
+   *
+   *     [02] T.centro
+   *
+   *          Exact discrete central identity:
+   *
+   *          B odd  => L+(B³−1)/2
+   *
+   *          B even => null
+   *
+   *          The null result denotes the absence of a unique
+   *          discrete central identity for even dimensions.
+   *
+   *          It does not denote computational failure or
+   *          absence of geometric symmetry.
+   *
+   * Both functions operate directly on exact integer
+   * parameters without floating-point arithmetic.
+   *
+   * ==============================================================================
+   *  VII. MATHEMATICAL INVARIANTS
+   * ==============================================================================
+   *
+   *     [01] Deterministic reflected identity.
+   *     [02] Conservation of arithmetic domain membership.
+   *     [03] Conservation of total domain cardinality.
+   *     [04] Bijective correspondence.
+   *     [05] Exact involutive reversibility.
+   *     [06] Constant symmetric sum.
+   *     [07] Unique fixed position for odd dimensions.
+   *     [08] Absence of fixed positions for even dimensions.
+   *     [09] Conservation of concentric layer membership
+   *          within the domain of T-TAC-04.
+   *
+   *     n + σ(n) = 2L+B³−1
+   *
+   *     σ(σ(n)) = n
+   *
+   * These invariants are independent of graphical projection,
+   * camera orientation, resolution and physical capacity.
+   *
+   * ==============================================================================
+   *  VIII. MODULAR CONSERVATION
+   * ==============================================================================
+   *
+   * From the symmetric sum:
+   *
+   *     n' = 2L+B³−1−n
+   *
+   * Reduction modulo B gives:
+   *
+   *     n' ≡ 2L−1−n (mod B)
+   *
+   * For every prime modulus p:
+   *
+   *     p | n
+   *
+   * if and only if:
+   *
+   *     n' ≡ 2L+B³−1 (mod p)
+   *
+   * In particular, if:
+   *
+   *     2L+B³−1 ≡ 0 (mod p)
+   *
+   * then:
+   *
+   *     p | n  <=>  p | n'
+   *
+   * Divisibility conservation is conditional upon the
+   * corresponding modular relation.
+   *
+   * Central symmetry alone does not establish conservation
+   * of primality, compositeness or least prime factor.
+   *
+   * ==============================================================================
+   *  IX. VERIFICATION CONTRACT
+   * ==============================================================================
+   *
+   * For every admissible n ∈ D_B:
+   *
+   *     s = T.simetrico(L,B,n)
+   *
+   *     T.enDominio(L,B,s) = true
+   *
+   *     n+s = 2L+B³−1
+   *
+   *     T.simetrico(L,B,s) = n
+   *
+   * Coordinate correspondence:
+   *
+   *     a = T.inv(L,B,n)
+   *     b = T.inv(L,B,s)
+   *
+   *     a.x+b.x = B−1
+   *     a.y+b.y = B−1
+   *     a.z+b.z = B−1
+   *
+   * For odd dimensions:
+   *
+   *     c = T.centro(L,B)
+   *
+   *     T.simetrico(L,B,c) = c
+   *
+   *     2c = 2L+B³−1
+   *
+   *     T.simetrico(L,B,n) = n  <=>  n = c
+   *
+   * For even dimensions:
+   *
+   *     T.centro(L,B) = null
+   *
+   *     T.simetrico(L,B,n) != n
+   *
+   * Degenerate dimension:
+   *
+   *     B = 1
+   *
+   *     T.centro(L,1) = L
+   *
+   *     T.simetrico(L,1,L) = L
+   *
+   * The caller must supply admissible integer parameters
+   * and ensure that the reflected input belongs to D_B.
+   *
+   * ==============================================================================
+   *  X. THEOREM CO-COUPLING
+   * ==============================================================================
+   *
+   *     T-TAC-01   Exact volumetric addressing.
+   *     T-TAC-04   Concentric cubic layers.
+   *     T-TAC-07   Volumetric prime incidence.
+   *
+   * T-TAC-01 establishes the arithmetic correspondence
+   * from which central reflection is derived.
+   *
+   * For odd dimensions, T-TAC-04 establishes the layer
+   * determined by:
+   *
+   *     k = max(|x−r|,|y−r|,|z−r|)
+   *
+   * Central reflection preserves these absolute deviations.
+   *
+   * Consequently:
+   *
+   *     T.capaDe(L,B,n) = T.capaDe(L,B,σ(n))
+   *
+   * T-TAC-07 establishes the modular incidence relations
+   * transported between reflected arithmetic positions.
+   *
+   * Reflection determines the corresponding identity.
+   * Arithmetic relations determine its numerical properties.
+   *
+   * Geometry manifests these relations without redefining them.
+   *
+   * ==============================================================================
+   */
   T.simetrico = function (L, B, n) { return 2n * L + B ** 3n - 1n - n; };
   T.centro = function (L, B) { return (B % 2n === 1n) ? L + (B ** 3n - 1n) / 2n : null; };
 
+
+  /* ==============================================================================
+   *  T-TAC-07 — VOLUMETRIC PRIME INCIDENCE
+   * ==============================================================================
+   *
+   * REFERENCE:           Chapter 10, Sections 10.1–10.10
+   * DEPENDENCY:          T-TAC-01
+   *
+   * ==============================================================================
+   *  I. MATHEMATICAL FOUNDATION
+   * ==============================================================================
+   *
+   *     n = L + x + B*y + B²*z
+   *
+   *     p | n  <=>  x+B*y+B²*z ≡ −L (mod p)
+   *
+   * The arithmetic incidence of a prime within the discrete
+   * cubic domain is determined by an exact modular relation.
+   *
+   * Every incident position is determined by this congruence,
+   * without requiring individual divisibility tests over
+   * the complete arithmetic domain.
+   *
+   * ==============================================================================
+   *  II. DOMAIN AND PRECONDITIONS
+   * ==============================================================================
+   *
+   *     p ∈ P
+   *     B ∈ Z, B >= 1
+   *
+   *     D_B = [L, L+B³−1] ∩ Z
+   *
+   *     0 <= x,y,z < B
+   *
+   * All arithmetic parameters must preserve exact integer
+   * identity throughout the computation.
+   *
+   * The primality of p is a premise of T-TAC-07.
+   * These incidence functions do not certify primality.
+   *
+   * The underlying congruence remains valid for every
+   * positive integer modulus, including composite moduli.
+   *
+   * ==============================================================================
+   *  III. CANONICAL ROW RESIDUE
+   * ==============================================================================
+   *
+   * For each fixed pair (y,z), define:
+   *
+   *     A_yz = L+B*y+B²*z
+   *
+   *     r_p = (−A_yz) mod p
+   *
+   * Therefore:
+   *
+   *     r_p = (−L−B*y−B²*z) mod p
+   *
+   *     0 <= r_p < p
+   *
+   * The incidence condition reduces to:
+   *
+   *     x ≡ r_p (mod p)
+   *
+   * A single canonical residue determines every incident
+   * position within the corresponding row.
+   *
+   * The residue must be non-negative, independently of
+   * the sign of the intermediate arithmetic expression.
+   *
+   * ==============================================================================
+   *  IV. EXACT INCIDENT POSITION GENERATION
+   * ==============================================================================
+   *
+   *     x = r_p+k*p
+   *
+   *     k ∈ Z, k >= 0
+   *     x < B
+   *
+   * If r_p >= B, the row contains no incident positions.
+   *
+   * Otherwise:
+   *
+   *     0 <= k <= floor((B−1−r_p)/p)
+   *
+   * Consecutive incident positions satisfy:
+   *
+   *     x_(k+1) − x_k = p
+   *
+   * Every generated position satisfies the original
+   * divisibility relation:
+   *
+   *     p | (L+x+B*y+B²*z)
+   *
+   * Conversely, every position satisfying that relation
+   * belongs to the generated arithmetic progression.
+   *
+   * The progression is exact, ordered, exhaustive and
+   * free of duplicated positions.
+   *
+   * ==============================================================================
+   *  V. EXACT ROW CARDINALITY
+   * ==============================================================================
+   *
+   *     N_p(y,z) = 0, if r_p >= B
+   *
+   *     N_p(y,z) = floor((B−1−r_p)/p)+1,
+   *                if r_p < B
+   *
+   * The cardinality is determined directly from the residue
+   * and the row dimension.
+   *
+   * Counting incidences does not require generating or
+   * storing their individual positions.
+   *
+   * For the complete cubic domain:
+   *
+   *     N_p(C_B) = Σ_z Σ_y N_p(y,z)
+   *
+   *              = A_p(L,L+B³−1)
+   *
+   * By T-TAC-12:
+   *
+   *     A_p(L,U) = floor(U/p)−floor((L−1)/p)
+   *
+   * Consequently, total volumetric incidence can be
+   * determined without enumerating the B² rows.
+   *
+   * ==============================================================================
+   *  VI. RESIDUE TRANSPORT AND STRUCTURAL INVARIANCE
+   * ==============================================================================
+   *
+   * Between consecutive admissible rows:
+   *
+   *     r_p(y+1,z) ≡ r_p(y,z)−B (mod p)
+   *
+   * Between consecutive admissible layers:
+   *
+   *     r_p(y,z+1) ≡ r_p(y,z)−B² (mod p)
+   *
+   * These relations determine the transport of the
+   * incidence structure throughout the cubic domain.
+   *
+   * By T-TAC-22.3, if p | B:
+   *
+   *     B   ≡ 0 (mod p)
+   *     B²  ≡ 0 (mod p)
+   *
+   * Therefore:
+   *
+   *     r_p(y,z) = (−L) mod p
+   *
+   *     p | n  <=>  x ≡ −L (mod p)
+   *
+   * The row residue becomes independent of y and z.
+   *
+   * Under this condition:
+   *
+   *     N_p(C_B) = B² * N_p(0,0)
+   *
+   * The volumetric incidence relation admits an exact
+   * one-dimensional structural reduction.
+   *
+   * ==============================================================================
+   *  VII. ARITHMETIC IMPLEMENTATION
+   * ==============================================================================
+   *
+   *     [01] T.residuoFila
+   *
+   *          Determines the canonical non-negative residue:
+   *
+   *          r_p = (−L−B*y−B²*z) mod p
+   *
+   *          Uses exact BigInt arithmetic and canonical mod.
+   *
+   *     [02] T.contarFila
+   *
+   *          Determines the exact incidence cardinality
+   *          without enumerating the incident positions.
+   *
+   *          Returns zero when r_p >= B.
+   *
+   *          Otherwise evaluates:
+   *
+   *          (B−1−r_p)/p + 1
+   *
+   *          Integer division equals mathematical floor
+   *          because the numerator is non-negative and
+   *          the divisor is strictly positive.
+   *
+   *     [03] T.incidenciaFila
+   *
+   *          Materializes the ordered arithmetic progression:
+   *
+   *          r_p, r_p+p, r_p+2p, ...
+   *
+   *          Stops before reaching the exclusive bound B.
+   *
+   *          Returns an array containing the incident
+   *          coordinates as BigInt values.
+   *
+   *          Its execution and storage requirements depend
+   *          on the number of materialized incidences.
+   *
+   *     [04] T.divide
+   *
+   *          Evaluates the individual incidence predicate:
+   *
+   *          (L+x+B*y+B²*z) mod p = 0
+   *
+   *          Uses the exact volumetric addressing established
+   *          by T-TAC-01.
+   *
+   *          Returns a Boolean divisibility result.
+   *
+   * ==============================================================================
+   *  VIII. MATHEMATICAL INVARIANTS
+   * ==============================================================================
+   *
+   *     [01] Exact arithmetic identity.
+   *     [02] Canonical non-negative modular residue.
+   *     [03] Deterministic incidence membership.
+   *     [04] Constant progression step p.
+   *     [05] Exact row incidence cardinality.
+   *     [06] Exhaustiveness of the generated progression.
+   *     [07] Absence of duplicated incident positions.
+   *     [08] Conservation of total volumetric incidence.
+   *     [09] Modular residue transport between rows.
+   *     [10] Modular residue transport between layers.
+   *     [11] Structural invariance whenever p | B.
+   *
+   * These invariants are independent of graphical projection,
+   * rendering resolution and physical representational capacity.
+   *
+   * ==============================================================================
+   *  IX. INCIDENCE AND ARITHMETIC CLASSIFICATION
+   * ==============================================================================
+   *
+   * Divisibility incidence is not equivalent to membership
+   * in a composite family.
+   *
+   *     p | n
+   *
+   * does not imply:
+   *
+   *     n ∈ F_p
+   *
+   * In particular, n = p satisfies the incidence relation
+   * without being composite.
+   *
+   * Composite-family membership additionally requires:
+   *
+   *     n >= p²
+   *
+   *     spf(n) = p
+   *
+   * Equivalently, under T-TAC-11:
+   *
+   *     n = p*k, k >= p
+   *
+   *     gcd(k,W_p) = 1
+   *
+   * T-TAC-07 determines divisibility incidence.
+   * T-PART determines least-prime-factor family membership.
+   *
+   * The incidence predicate must not be interpreted as
+   * an independent primality certification mechanism.
+   *
+   * ==============================================================================
+   *  X. VERIFICATION CONTRACT
+   * ==============================================================================
+   *
+   * For every admissible pair (y,z):
+   *
+   *     r = T.residuoFila(L,B,p,y,z)
+   *
+   *     0 <= r < p
+   *
+   *     (L+r+B*y+B²*z) mod p = 0
+   *
+   * Let:
+   *
+   *     A = T.incidenciaFila(L,B,p,y,z)
+   *
+   *     N = T.contarFila(L,B,p,y,z)
+   *
+   * Then:
+   *
+   *     BigInt(A.length) = N
+   *
+   * If r >= B:
+   *
+   *     N = 0
+   *     A.length = 0
+   *
+   * Otherwise:
+   *
+   *     A[0] = r
+   *
+   * For every admissible array index i:
+   *
+   *     A[i] = r+BigInt(i)*p
+   *
+   *     0 <= A[i] < B
+   *
+   *     T.divide(L,B,p,A[i],y,z) = true
+   *
+   * For every admissible coordinate x:
+   *
+   *     T.divide(L,B,p,x,y,z) = true
+   *
+   * if and only if:
+   *
+   *     x ≡ r (mod p)
+   *
+   * The total row cardinalities must satisfy:
+   *
+   *     Σ_z Σ_y T.contarFila(L,B,p,y,z)
+   *
+   *         = T.multiplos(p,L,L+B³−1)
+   *
+   * The caller must respect all arithmetic preconditions.
+   *
+   * ==============================================================================
+   *  XI. EXECUTION AND MATERIALIZATION CONTRACT
+   * ==============================================================================
+   *
+   * Residue determination, cardinality calculation and
+   * explicit position generation are distinct operations.
+   *
+   * Counting does not require materialization.
+   *
+   * Explicit generation requires storage proportional
+   * to the number of generated positions.
+   *
+   * T.incidenciaFila currently materializes the complete
+   * progression in an array and does not expose a
+   * resumable cursor or an internal admission mechanism.
+   *
+   * Physical execution must therefore distinguish between
+   * the mathematical existence of the progression and
+   * the capacity required to materialize it.
+   *
+   * Under T-TAC-22.7, an available exact residue must not
+   * be recomputed unnecessarily when its determining
+   * arithmetic parameters remain invariant.
+   *
+   * Physical limitations do not modify the incidence
+   * relation or the arithmetic properties of any integer.
+   *
+   * ==============================================================================
+   *  XII. THEOREM CO-COUPLING
+   * ==============================================================================
+   *
+   *     T-TAC-01     Volumetric addressing.
+   *     T-TAC-08     Modular orientation.
+   *     T-TAC-11     Composite-family periodicity.
+   *     T-TAC-12     Exact modular occupation.
+   *     T-TAC-15     Intersection of prime incidences.
+   *     T-TAC-16     Prime incidence within sections.
+   *     T-TAC-22.3   Structural modular invariance.
+   *     T-TAC-22.7   Mathematical non-reiteration.
+   *     T-PART       Disjoint arithmetic partition.
+   *
+   * T-TAC-07 determines the exact incidence positions.
+   * T-TAC-08 characterizes their modular orientation.
+   * T-TAC-12 determines their total occupation.
+   * T-TAC-15 determines their intersections.
+   * T-TAC-16 restricts incidence to discrete sections.
+   *
+   * T-TAC-22.3 reduces the dimensionality of the relation
+   * whenever its modular invariance conditions are satisfied.
+   *
+   * Arithmetic determines the incidence.
+   * Geometry manifests its spatial organization.
+   * Computation exploits its mathematical invariance.
+   *
+   * ==============================================================================
+   */
   /* T-TAC-07  Incidencia prima volumétrica:  p | n  ⇔  x + B·y + B²·z ≡ −L (mod p).
      Por fila (y,z):  r_p = (−L − B·y − B²·z) mod p ;  x = r_p + k·p < B. */
   T.residuoFila = function (L, B, p, y, z) { return mod(-L - B * y - B * B * z, p); };
@@ -55,6 +1515,430 @@
   T.incidenciaFila = function (L, B, p, y, z) { var r = T.residuoFila(L, B, p, y, z), out = []; for (var x = r; x < B; x += p) out.push(x); return out; };
   T.divide = function (L, B, p, x, y, z) { return mod(T.dir(L, B, x, y, z), p) === 0n; };
 
+
+  /* ==============================================================================
+   *  T-TAC-08 — MODULAR ORIENTATION
+   * ==============================================================================
+   *
+   * REFERENCE:           Chapter 11, Sections 11.1–11.8
+   * DEPENDENCIES:        T-TAC-01, T-TAC-07
+   *
+   * ==============================================================================
+   *  I. MATHEMATICAL FOUNDATION
+   * ==============================================================================
+   *
+   *     n = L + x + B*y + B²*z
+   *
+   * By T-TAC-07:
+   *
+   *     p | n  <=>  x+B*y+B²*z ≡ −L (mod p)
+   *
+   * Define the canonical modular coefficients:
+   *
+   *     b   = B mod p
+   *     b2  = b² mod p
+   *     rhs = (−L) mod p
+   *
+   * Consequently:
+   *
+   *     p | n  <=>  x+b*y+b2*z ≡ rhs (mod p)
+   *
+   * The spatial orientation of prime incidence is determined
+   * by the residue of the cubic dimension modulo p.
+   *
+   * Changing the cubic dimension may change the geometric
+   * organization of incidence without changing the identity
+   * or divisibility of any given integer.
+   *
+   * ==============================================================================
+   *  II. DOMAIN AND PRECONDITIONS
+   * ==============================================================================
+   *
+   *     p ∈ P
+   *     L ∈ Z
+   *     B ∈ Z, B >= 1
+   *
+   *     C_B = {0, ..., B−1}³
+   *
+   *     D_B = [L,L+B³−1] ∩ Z
+   *
+   *     0 <= x,y,z < B
+   *
+   *     0 <= b   < p
+   *     0 <= b2  < p
+   *     0 <= rhs < p
+   *
+   * The primality of p is a premise of T-TAC-08.
+   *
+   * The coefficient reduction itself remains arithmetically
+   * valid for every strictly positive integer modulus.
+   *
+   * The implementation determines modular orientation.
+   * It does not certify the primality of the supplied modulus.
+   *
+   * All arithmetic parameters must preserve exact integer
+   * identity as BigInt.
+   *
+   * ==============================================================================
+   *  III. EXACT MODULAR COEFFICIENT REDUCTION
+   * ==============================================================================
+   *
+   *     B ≡ b (mod p)
+   *
+   *     B² ≡ b² ≡ b2 (mod p)
+   *
+   *     −L ≡ rhs (mod p)
+   *
+   * Therefore:
+   *
+   *     x+B*y+B²*z ≡ −L (mod p)
+   *
+   * if and only if:
+   *
+   *     x+b*y+b2*z ≡ rhs (mod p)
+   *
+   * Reduction of the coefficients preserves the complete
+   * solution set of the original incidence relation.
+   *
+   * No approximation, geometric transformation or
+   * enumeration of arithmetic positions is required.
+   *
+   * ==============================================================================
+   *  IV. MODULAR ORIENTATION CLASSES
+   * ==============================================================================
+   *
+   * [01] PARALLEL PLANES
+   *
+   *      b  = 0
+   *      b2 = 0
+   *
+   *      x ≡ rhs (mod p)
+   *
+   *      The solution set consists of discrete planes:
+   *
+   *          x = c, c ≡ rhs (mod p)
+   *
+   *      These planes are parallel to the face x = 0.
+   *
+   *      Incidence is independent of y and z.
+   *
+   *      Implementation label:
+   *
+   *          'planos paralelos'
+   *
+   * [02] DIAGONAL PLANES
+   *
+   *      b  = 1
+   *      b2 = 1
+   *
+   *      x+y+z ≡ rhs (mod p)
+   *
+   *      The solution set consists of discrete planes:
+   *
+   *          x+y+z = c, c ≡ rhs (mod p)
+   *
+   *      These planes are orthogonal to the main diagonal
+   *      of the cubic coordinate system.
+   *
+   *      Implementation label:
+   *
+   *          'planos diagonales'
+   *
+   * [03] ALTERNATE DIAGONAL PLANES
+   *
+   *      p > 2
+   *      b  = p−1
+   *      b2 = 1
+   *
+   *      Since p−1 ≡ −1 (mod p):
+   *
+   *          x−y+z ≡ rhs (mod p)
+   *
+   *      The solution set consists of discrete planes:
+   *
+   *          x−y+z = c, c ≡ rhs (mod p)
+   *
+   *      Implementation label:
+   *
+   *          'planos diagonales alternos'
+   *
+   * [04] WEIGHTED MODULAR ORIENTATION
+   *
+   *      b ∉ {0,1,p−1}
+   *
+   *      x+b*y+b2*z ≡ rhs (mod p)
+   *
+   *      The incidence relation retains its reduced
+   *      modular coefficient vector:
+   *
+   *          (1,b,b2)
+   *
+   *      Implementation label:
+   *
+   *          'orientación modular ponderada'
+   *
+   * These classes classify the modular incidence relation,
+   * not the arithmetic classification of its integers.
+   *
+   * ==============================================================================
+   *  V. DEGENERATE MODULAR CASE: p = 2
+   * ==============================================================================
+   *
+   *     −1 ≡ 1 (mod 2)
+   *
+   * Consequently:
+   *
+   *     x−y+z ≡ x+y+z (mod 2)
+   *
+   * The diagonal and alternate diagonal classes coincide.
+   *
+   * For p = 2, only two distinct orientation classes exist:
+   *
+   *     b = 0  =>  Parallel planes.
+   *     b = 1  =>  Diagonal planes.
+   *
+   * The implementation resolves this equivalence
+   * deterministically by selecting the diagonal class.
+   *
+   * The alternate diagonal branch is restricted to p > 2.
+   *
+   * ==============================================================================
+   *  VI. STRUCTURAL DIMENSIONAL REDUCTION
+   * ==============================================================================
+   *
+   *     p | B  <=>  b = 0
+   *
+   * Consequently:
+   *
+   *     b2 = 0
+   *
+   *     x+b*y+b2*z ≡ rhs (mod p)
+   *
+   * reduces exactly to:
+   *
+   *     x ≡ rhs (mod p)
+   *
+   * Therefore:
+   *
+   *     p | n  <=>  p | (L+x)
+   *
+   * The three-dimensional incidence relation becomes
+   * independent of both transverse coordinates.
+   *
+   * This is the single-prime structural reduction
+   * established by T-TAC-22.3.
+   *
+   * The reduction concerns the arithmetic relation itself.
+   * It is not an approximation or graphical simplification.
+   *
+   * ==============================================================================
+   *  VII. MODULAR INVARIANCE
+   * ==============================================================================
+   *
+   * For two admissible dimensions B and B':
+   *
+   *     B' ≡ B (mod p)
+   *
+   * implies:
+   *
+   *     b'  = b
+   *     b2' = b2
+   *
+   * Consequently, the modular orientation class is preserved.
+   *
+   * For two admissible origins L and L':
+   *
+   *     L' ≡ L (mod p)
+   *
+   * implies:
+   *
+   *     rhs' = rhs
+   *
+   * If both congruences hold, the complete reduced modular
+   * equation is preserved for the same modulus p.
+   *
+   * This does not imply equality of the finite cubic domains
+   * or equality of their total incidence cardinalities.
+   *
+   * Orientation invariance and population conservation
+   * are distinct mathematical properties.
+   *
+   * ==============================================================================
+   *  VIII. ARITHMETIC IMPLEMENTATION
+   * ==============================================================================
+   *
+   *     [01] T.orientacion(L,B,p)
+   *
+   *          Determines the canonical modular coefficients
+   *          and their corresponding orientation class.
+   *
+   *     [02] mod(B,p)
+   *
+   *          Determines the canonical dimension residue b.
+   *
+   *     [03] mod(b*b,p)
+   *
+   *          Determines the reduced quadratic coefficient b2.
+   *
+   *          B² need not be constructed before reduction.
+   *
+   *     [04] mod(−L,p)
+   *
+   *          Determines the canonical right-hand residue rhs.
+   *
+   *     [05] tipo
+   *
+   *          Selects the orientation class through exact
+   *          comparisons of the reduced dimension residue.
+   *
+   * The returned object contains:
+   *
+   *     {
+   *       b:    BigInt,
+   *       b2:   BigInt,
+   *       rhs:  BigInt,
+   *       tipo: String
+   *     }
+   *
+   * The three BigInt fields define the reduced arithmetic
+   * relation for the supplied modulus.
+   *
+   * The string field identifies its orientation class.
+   *
+   * The function does not return the incident positions,
+   * their total cardinality or a primality certificate.
+   *
+   * ==============================================================================
+   *  IX. MATHEMATICAL INVARIANTS
+   * ==============================================================================
+   *
+   *     [01] Exact arithmetic identity conservation.
+   *     [02] Canonical modular coefficient representation.
+   *     [03] Equivalence of original and reduced incidence.
+   *     [04] Deterministic orientation classification.
+   *     [05] Preservation of the incidence solution set.
+   *     [06] Exhaustiveness of the orientation classes.
+   *     [07] Unambiguous classification for p = 2.
+   *     [08] Dimensional reduction whenever p | B.
+   *     [09] Orientation invariance under B modulo p.
+   *     [10] Right-hand residue invariance under L modulo p.
+   *
+   * These invariants are independent of camera orientation,
+   * rendering resolution and physical representational capacity.
+   *
+   * ==============================================================================
+   *  X. VERIFICATION CONTRACT
+   * ==============================================================================
+   *
+   * Let:
+   *
+   *     o = T.orientacion(L,B,p)
+   *
+   * For every admissible input:
+   *
+   *     0 <= o.b   < p
+   *     0 <= o.b2  < p
+   *     0 <= o.rhs < p
+   *
+   *     o.b   = B mod p
+   *     o.b2  = B² mod p
+   *     o.rhs = (−L) mod p
+   *
+   * For every admissible coordinate (x,y,z):
+   *
+   *     T.divide(L,B,p,x,y,z) = true
+   *
+   * if and only if:
+   *
+   *     (x+o.b*y+o.b2*z−o.rhs) mod p = 0
+   *
+   * Orientation classification:
+   *
+   *     o.b = 0
+   *         => o.tipo = 'planos paralelos'
+   *
+   *     o.b = 1
+   *         => o.tipo = 'planos diagonales'
+   *
+   *     p > 2 AND o.b = p−1
+   *         => o.tipo = 'planos diagonales alternos'
+   *
+   *     Otherwise
+   *         => o.tipo = 'orientación modular ponderada'
+   *
+   * For p = 2:
+   *
+   *     o.b = 1
+   *         => o.tipo = 'planos diagonales'
+   *
+   * The reduced coefficient relation must preserve
+   * incidence membership in both directions.
+   *
+   * The caller must respect the arithmetic preconditions.
+   *
+   * ==============================================================================
+   *  XI. EXECUTION AND CONSERVATION CONTRACT
+   * ==============================================================================
+   *
+   * Modular orientation is determined through a fixed
+   * number of exact arithmetic operations and comparisons.
+   *
+   * Its determination does not require:
+   *
+   *     - Enumeration of the cubic volume.
+   *     - Enumeration of its rows or layers.
+   *     - Materialization of incident positions.
+   *     - Coordinate lookup tables.
+   *     - Graphical information.
+   *
+   * The physical cost of BigInt operations depends on
+   * the bit length of the arithmetic operands.
+   *
+   * Under T-TAC-22.7, an available exact orientation
+   * result remains reusable while its determining
+   * modular parameters remain invariant.
+   *
+   * The complete reduced relation is determined by:
+   *
+   *     (p, B mod p, (−L) mod p)
+   *
+   * Changes in camera orientation or graphical projection
+   * do not require recomputation of this arithmetic relation.
+   *
+   * The function itself does not maintain a result cache.
+   *
+   * Conservation and reuse of previously computed results
+   * belong to the consuming execution architecture.
+   *
+   * ==============================================================================
+   *  XII. THEOREM CO-COUPLING
+   * ==============================================================================
+   *
+   *     T-TAC-01     Volumetric addressing.
+   *     T-TAC-07     Volumetric prime incidence.
+   *     T-TAC-16     Prime incidence within sections.
+   *     T-TAC-22.3   Structural modular invariance.
+   *     T-TAC-22.7   Mathematical non-reiteration.
+   *
+   * T-TAC-01 establishes the arithmetic identity.
+   *
+   * T-TAC-07 establishes its exact incidence relation.
+   *
+   * T-TAC-08 reduces the coefficients and determines
+   * the modular orientation of that relation.
+   *
+   * The parallel class is the single-prime instance
+   * of the structural reduction of T-TAC-22.3.
+   *
+   * The diagonal and alternate diagonal classes are
+   * instances of T-TAC-16 on whole discrete sections.
+   *
+   * Arithmetic determines incidence.
+   * Modular reduction determines its orientation.
+   * Geometry manifests the resulting structure.
+   *
+   * ==============================================================================
+   */
   /* T-TAC-08  Orientación modular según B mod p:  B≡0: x ≡ −L (planos paralelos); B≡1: x+y+z ≡ −L (diagonales);
      B≡−1: x−y+z ≡ −L (diagonales alternos); general: x + b·y + b²·z ≡ −L, b = B mod p (ponderada). */
   T.orientacion = function (L, B, p) {
@@ -62,6 +1946,584 @@
     return { b: b, b2: mod(b * b, p), rhs: mod(-L, p), tipo: tipo };
   };
 
+  /* ==============================================================================
+   *  T-TAC-09 — TORUS–CUBE COUPLING
+   * ==============================================================================
+   *
+   * REFERENCE:           Chapter 12, Sections 12.1–12.10
+   * DEPENDENCY:          T-TAC-01
+   *
+   * ==============================================================================
+   *  I. MATHEMATICAL FOUNDATION
+   * ==============================================================================
+   *
+   * Cubic arithmetic identity:
+   *
+   *     n = L + x + B*y + B²*z
+   *
+   * Toroidal arithmetic identity:
+   *
+   *     n = L + u + B*v
+   *
+   * Domain toroid dimensions:
+   *
+   *     C = B
+   *     H = B²
+   *
+   * Exact forward transformation:
+   *
+   *     u = x
+   *     v = y+B*z
+   *
+   * Exact inverse transformation:
+   *
+   *     x = u
+   *     y = v mod B
+   *     z = floor(v/B)
+   *
+   * The discrete cube and the domain toroid constitute
+   * bijectively coupled representations of the same
+   * arithmetic domain.
+   *
+   * The transformation conserves arithmetic identity,
+   * cardinality and arithmetic classification.
+   *
+   * ==============================================================================
+   *  II. DOMAIN AND PRECONDITIONS
+   * ==============================================================================
+   *
+   *     L ∈ Z
+   *     B ∈ Z, B >= 1
+   *
+   * Arithmetic domain:
+   *
+   *     D_B = [L,L+B³−1] ∩ Z
+   *
+   * Cubic coordinate domain:
+   *
+   *     C_B = {0,...,B−1}³
+   *
+   *     0 <= x,y,z < B
+   *
+   * Toroidal coordinate domain:
+   *
+   *     T_B = {0,...,B−1} × {0,...,B²−1}
+   *
+   *     0 <= u < B
+   *     0 <= v < B²
+   *
+   * Both coordinate domains represent exactly B³
+   * arithmetic identities.
+   *
+   * All arithmetic parameters and coordinates supplied
+   * to the implementation must preserve exact integer
+   * identity as BigInt.
+   *
+   * ==============================================================================
+   *  III. FORWARD TRANSFORMATION
+   * ==============================================================================
+   *
+   * Define:
+   *
+   *     F_B : C_B -> T_B
+   *
+   *     F_B(x,y,z) = (x,y+B*z)
+   *
+   * Since:
+   *
+   *     0 <= x < B
+   *
+   *     0 <= y+B*z
+   *
+   *        <= (B−1)+B*(B−1)
+   *
+   *         = B²−1
+   *
+   * Consequently:
+   *
+   *     0 <= u < B
+   *     0 <= v < B²
+   *
+   * Every admissible cubic position determines exactly
+   * one admissible toroidal position.
+   *
+   * The cubic column coordinate x is preserved as u.
+   *
+   * The remaining coordinates y and z are coupled
+   * into the single toroidal row coordinate v.
+   *
+   * ==============================================================================
+   *  IV. INVERSE TRANSFORMATION
+   * ==============================================================================
+   *
+   * Define:
+   *
+   *     G_B : T_B -> C_B
+   *
+   *     G_B(u,v) = (u,v mod B,floor(v/B))
+   *
+   * By Euclidean division:
+   *
+   *     v = B*floor(v/B) + (v mod B)
+   *
+   *     0 <= v mod B < B
+   *
+   * Since:
+   *
+   *     0 <= v < B²
+   *
+   * it follows that:
+   *
+   *     0 <= floor(v/B) < B
+   *
+   * Therefore:
+   *
+   *     x = u
+   *     y = v mod B
+   *     z = floor(v/B)
+   *
+   * determines a unique admissible cubic position.
+   *
+   * The inverse transformation requires no coordinate
+   * lookup table or geometric reconstruction.
+   *
+   * ==============================================================================
+   *  V. BIJECTIVITY AND EXACT REVERSIBILITY
+   * ==============================================================================
+   *
+   * Forward transformation followed by its inverse:
+   *
+   *     G_B(F_B(x,y,z))
+   *
+   *       = G_B(x,y+B*z)
+   *
+   *       = (x,(y+B*z) mod B,floor((y+B*z)/B))
+   *
+   *       = (x,y,z)
+   *
+   * Inverse transformation followed by the forward map:
+   *
+   *     F_B(G_B(u,v))
+   *
+   *       = F_B(u,v mod B,floor(v/B))
+   *
+   *       = (u,(v mod B)+B*floor(v/B))
+   *
+   *       = (u,v)
+   *
+   * Consequently:
+   *
+   *     G_B = F_B^(-1)
+   *
+   *     G_B ∘ F_B = Id_C
+   *
+   *     F_B ∘ G_B = Id_T
+   *
+   * The transformations are mutually inverse.
+   *
+   * No admissible position is omitted, duplicated
+   * or assigned to multiple arithmetic identities.
+   *
+   * ==============================================================================
+   *  VI. ARITHMETIC IDENTITY CONSERVATION
+   * ==============================================================================
+   *
+   * Substitution of the forward transformation into
+   * the toroidal addressing identity gives:
+   *
+   *     n_T = L+u+B*v
+   *
+   *         = L+x+B*(y+B*z)
+   *
+   *         = L+x+B*y+B²*z
+   *
+   *         = n_C
+   *
+   * Therefore:
+   *
+   *     n_T = n_C = n
+   *
+   * The transformation modifies the coordinate
+   * representation without modifying the integer.
+   *
+   * The arithmetic offset is conserved:
+   *
+   *     n−L = x+B*y+B²*z
+   *
+   *         = u+B*v
+   *
+   * Arithmetic identity is not generated independently
+   * by either geometric representation.
+   *
+   * Both representations address the same integer.
+   *
+   * ==============================================================================
+   *  VII. CARDINALITY CONSERVATION
+   * ==============================================================================
+   *
+   * Cubic cardinality:
+   *
+   *     |C_B| = B³
+   *
+   * Domain toroid cardinality:
+   *
+   *     |T_B| = C*H
+   *
+   *           = B*B²
+   *
+   *           = B³
+   *
+   * Consequently:
+   *
+   *     |C_B| = |T_B| = |D_B|
+   *
+   * Cardinality conservation follows from the bijection,
+   * not merely from equality of the cardinality formulas.
+   *
+   * Every arithmetic identity in D_B occurs exactly once
+   * in each complete logical coordinate domain.
+   *
+   * Logical cardinality must not be confused with the
+   * number of positions physically materialized or rendered.
+   *
+   * ==============================================================================
+   *  VIII. ARITHMETIC CLASSIFICATION CONSERVATION
+   * ==============================================================================
+   *
+   * Since:
+   *
+   *     n_C = n_T
+   *
+   * every arithmetic property of the represented integer
+   * remains invariant under the transformation.
+   *
+   * For every admissible positive modulus q:
+   *
+   *     q | n_C  <=>  q | n_T
+   *
+   * For every composite-family index p:
+   *
+   *     n_C ∈ F_p  <=>  n_T ∈ F_p
+   *
+   * For primality:
+   *
+   *     Prime(n_C)  <=>  Prime(n_T)
+   *
+   * For compositeness:
+   *
+   *     Composite(n_C)  <=>  Composite(n_T)
+   *
+   * The arithmetic classification belongs to the integer,
+   * not to its coordinate representation.
+   *
+   * Changing between cube and toroid does not constitute
+   * a new arithmetic classification problem.
+   *
+   * The coupling does not independently establish or
+   * certify the primality of an integer.
+   *
+   * An available exact arithmetic result remains valid
+   * for the same identity in either representation.
+   *
+   * An unresolved computational classification remains
+   * unresolved until sufficient evidence is obtained.
+   *
+   * ==============================================================================
+   *  IX. LAYER-TO-BAND CORRESPONDENCE
+   * ==============================================================================
+   *
+   * For a fixed admissible cubic layer:
+   *
+   *     z = k
+   *
+   *     0 <= k < B
+   *
+   * the toroidal row coordinate becomes:
+   *
+   *     v = y+B*k
+   *
+   * Since:
+   *
+   *     0 <= y < B
+   *
+   * the corresponding toroidal band is:
+   *
+   *     k*B <= v < (k+1)*B
+   *
+   * Each horizontal cubic layer becomes exactly B
+   * consecutive rows of the domain toroid.
+   *
+   * Column correspondence is preserved:
+   *
+   *     u = x
+   *
+   * Cardinality of each complete band:
+   *
+   *     B columns * B rows = B²
+   *
+   * By T-TAC-02, this equals the cardinality of the
+   * corresponding horizontal cubic section.
+   *
+   * The B disjoint cubic layers correspond to B
+   * disjoint and exhaustive toroidal row bands.
+   *
+   * ==============================================================================
+   *  X. DOMAIN TOROID AND GENERATOR TOROID
+   * ==============================================================================
+   *
+   * DOMAIN TOROID:
+   *
+   *     C = B
+   *     H = B²
+   *
+   *     Cardinality = B³
+   *
+   * Represents every arithmetic identity of D_B.
+   *
+   * The bijection established by T-TAC-09 applies
+   * to this toroidal modality.
+   *
+   * GENERATOR TOROID:
+   *
+   * Represents the known prime identities of an interval.
+   *
+   * Its correspondence with the cube is established
+   * through shared arithmetic identities.
+   *
+   * It is not the complete domain toroid and must not
+   * be assigned the domain toroid cardinality B³.
+   *
+   * T-TAC-09 does not establish a bijection between
+   * the complete cubic domain and the generator toroid.
+   *
+   * The two toroidal modalities must remain distinct.
+   *
+   * ==============================================================================
+   *  XI. ARITHMETIC IMPLEMENTATION
+   * ==============================================================================
+   *
+   *     [01] T.aToroide(L,B,n)
+   *
+   *          Recovers the exact cubic coordinates through:
+   *
+   *              c = T.inv(L,B,n)
+   *
+   *          Applies the forward coupling:
+   *
+   *              u = c.x
+   *              v = c.y+B*c.z
+   *
+   *          Returns:
+   *
+   *              { u: BigInt, v: BigInt }
+   *
+   *     [02] T.deToroide(L,B,u,v)
+   *
+   *          Recovers the arithmetic identity directly:
+   *
+   *              n = L+u+B*v
+   *
+   *          Returns the exact integer as BigInt.
+   *
+   *          Cubic coordinate reconstruction is not
+   *          required to recover the arithmetic identity.
+   *
+   *     [03] T.deToroideCoord(B,u,v)
+   *
+   *          Recovers the cubic coordinates through:
+   *
+   *              x = u
+   *              y = mod(v,B)
+   *              z = fdiv(v,B)
+   *
+   *          Returns:
+   *
+   *              { x: BigInt, y: BigInt, z: BigInt }
+   *
+   *     [04] T.inv
+   *
+   *          Supplies exact inverse volumetric addressing
+   *          according to T-TAC-01.
+   *
+   *     [05] mod
+   *
+   *          Supplies the canonical Euclidean remainder.
+   *
+   *     [06] fdiv
+   *
+   *          Supplies exact mathematical floor division.
+   *
+   * All arithmetic transformations operate independently
+   * of graphical coordinates and floating-point geometry.
+   *
+   * ==============================================================================
+   *  XII. MATHEMATICAL INVARIANTS
+   * ==============================================================================
+   *
+   *     [01] Exact arithmetic identity conservation.
+   *     [02] Conservation of arithmetic offset.
+   *     [03] Exact cubic-to-toroidal correspondence.
+   *     [04] Exact toroidal-to-cubic correspondence.
+   *     [05] Bijectivity.
+   *     [06] Mutual inverse transformations.
+   *     [07] Conservation of logical cardinality.
+   *     [08] Conservation of arithmetic classification.
+   *     [09] Conservation of divisibility relations.
+   *     [10] Conservation of composite-family membership.
+   *     [11] Preservation of column correspondence.
+   *     [12] Exact layer-to-band correspondence.
+   *     [13] Absence of omitted or duplicated identities.
+   *
+   * These invariants are independent of camera orientation,
+   * graphical projection, rendering resolution and physical
+   * representational capacity.
+   *
+   * ==============================================================================
+   *  XIII. VERIFICATION CONTRACT
+   * ==============================================================================
+   *
+   * For every admissible arithmetic identity n:
+   *
+   *     c = T.inv(L,B,n)
+   *
+   *     t = T.aToroide(L,B,n)
+   *
+   * The forward transformation must satisfy:
+   *
+   *     t.u = c.x
+   *
+   *     t.v = c.y+B*c.z
+   *
+   *     0 <= t.u < B
+   *
+   *     0 <= t.v < B²
+   *
+   * Arithmetic identity round trip:
+   *
+   *     T.deToroide(L,B,t.u,t.v) = n
+   *
+   * Cubic coordinate round trip:
+   *
+   *     c' = T.deToroideCoord(B,t.u,t.v)
+   *
+   *     c'.x = c.x
+   *     c'.y = c.y
+   *     c'.z = c.z
+   *
+   * Independent toroidal coordinate round trip:
+   *
+   *     n' = T.deToroide(L,B,u,v)
+   *
+   *     t' = T.aToroide(L,B,n')
+   *
+   *     t'.u = u
+   *     t'.v = v
+   *
+   * Domain endpoint correspondence:
+   *
+   *     T.aToroide(L,B,L)
+   *
+   *         = (0,0)
+   *
+   *     T.aToroide(L,B,L+B³−1)
+   *
+   *         = (B−1,B²−1)
+   *
+   * Degenerate dimension:
+   *
+   *     B = 1
+   *
+   *     C = H = 1
+   *
+   *     T.aToroide(L,1,L) = (0,0)
+   *
+   *     T.deToroide(L,1,0,0) = L
+   *
+   *     T.deToroideCoord(1,0,0) = (0,0,0)
+   *
+   * The caller must ensure arithmetic domain membership
+   * and admissible coordinate bounds.
+   *
+   * The current functions do not independently reject
+   * every input outside their mathematical domain.
+   *
+   * ==============================================================================
+   *  XIV. EXECUTION AND CONSERVATION CONTRACT
+   * ==============================================================================
+   *
+   * The coordinate coupling is determined through exact
+   * integer multiplication, addition and Euclidean division.
+   *
+   * The transformation does not require:
+   *
+   *     - Enumeration of the arithmetic domain.
+   *     - Coordinate lookup tables.
+   *     - Materialization of cubic positions.
+   *     - Materialization of toroidal positions.
+   *     - Graphical projection.
+   *     - Reclassification of arithmetic identities.
+   *
+   * The number of arithmetic operations is independent
+   * of the logical domain cardinality.
+   *
+   * The physical cost of those operations depends on
+   * the bit length of the arithmetic operands.
+   *
+   * Under T-TAC-22.7, available exact arithmetic results
+   * remain reusable when their determining inputs
+   * remain invariant.
+   *
+   * Switching between cubic and toroidal representations
+   * must not invalidate a conserved arithmetic result
+   * solely because its geometric coordinates change.
+   *
+   * Arithmetic classification and coordinate projection
+   * constitute distinct computational responsibilities.
+   *
+   * The coupling functions do not implement graphical
+   * resource admission, result caching or certification.
+   *
+   * These responsibilities belong to the corresponding
+   * consuming architectural components.
+   *
+   * ==============================================================================
+   *  XV. THEOREM CO-COUPLING
+   * ==============================================================================
+   *
+   *     T-TAC-01     Volumetric addressing.
+   *     T-TAC-02     Quadratic section decomposition.
+   *     T-TAC-07     Volumetric prime incidence.
+   *     T-TAC-10     Orbital closure.
+   *     T-TAC-21.5   Extension to every cycle.
+   *     T-TAC-22.1   Plane–cube–toroid co-coupling.
+   *     T-TAC-22.7   Mathematical non-reiteration.
+   *     T-RNAVE      Reversible arithmetic navigation.
+   *
+   * T-TAC-09 factors the volumetric addressing of
+   * T-TAC-01 through a discrete toroidal surface.
+   *
+   * T-TAC-10 establishes orbital relations over
+   * the toroidal arithmetic domain.
+   *
+   * T-TAC-21.5 extends the coupling to every
+   * admissible arithmetic cycle.
+   *
+   * T-TAC-22.1 integrates plane, cube and toroid
+   * through their common arithmetic identity.
+   *
+   * T-TAC-22.7 establishes the reuse of available
+   * exact results under invariant determining inputs.
+   *
+   * T-RNAVE exploits the reversible correspondence
+   * between arithmetic identity and representation.
+   *
+   * One arithmetic identity.
+   * Multiple coupled coordinate representations.
+   * Exact reversible correspondence.
+   * No loss of arithmetic information.
+   *
+   * ==============================================================================
+   */
   /* T-TAC-09  Acoplamiento toroide–cubo:  C = B, H = B² ;  u = x, v = y + B·z ;  x = u, y = v mod B, z = ⌊v/B⌋. */
   T.aToroide = function (L, B, n) { var c = T.inv(L, B, n); return { u: c.x, v: c.y + B * c.z }; };
   T.deToroide = function (L, B, u, v) { return L + u + B * v; };         // n = L + u + B·v  (misma identidad)
