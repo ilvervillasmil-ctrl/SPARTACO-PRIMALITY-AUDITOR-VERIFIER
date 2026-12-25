@@ -103,13 +103,17 @@
 
   /* ===== Estado aritmético exacto (solo se recalcula al cambiar parámetros matemáticos) ===== */
   var M = { L: 1n, B: 7n, p: 7n, j: 3, sel: null, G: 0, indiv: true, cells: 0, K: 0n, sieve: null, scan: false, notes: [] };
+
   /* ===== Estado geométrico / cámara / animación / selección (no tocan la clasificación) ===== */
   var V = { rx: -22, ry: 35, rz: 0, zoom: 0.8, px: 0, py: 0, auto: 0, tauto: 0, playing: true, dir: 1, speed: 20, sync: true, tratio: 1.6, dirty: true, raf: 0, last: 0, user: false, frames: 0, draws: 0, hov: -1, follow: '' };
   var U = { lbl: true, mode: 'mult', view: 'all', sec: 'none', secK: 0, layer: -1, sep: 0, sepMode: 'caras', alpha: 0.55, cube: true, torus: true, axes: true, center: true, conns: true, torKind: 'dom', Ct: 40, Ng: 300, onlyInc: false, rep: 'ind', budgetMB: 0, frameMs: 250 };   /* rep: representación ('ind' = un elemento por entero, resolución adaptativa por píxeles; 'den' = densidad regional, opción explícita). budgetMB: presupuesto de memoria (0 = automático: memoria del dispositivo / 16). Ninguno es una condición aritmética. */
   var tok = 0, pend = 0, pendingRecalc = false, glWant = false;
   var CAS = (typeof self !== 'undefined' && self.TTAC_CAS) || null;   /* T-CAS (ttac_cas.js): todo límite numérico del camino aritmético vive en esa fórmula; esta interfaz no define ninguno */
   var BIG = { SIEVEMAX: 0, VENT: 0 };   /* derivados de T-CAS-2/4 en cada recálculo (refreshBIG); serializables al Worker */
-  function refreshBIG() { BIG.SIEVEMAX = CAS ? CAS.capacidadSPF() : 0; BIG.VENT = CAS ? CAS.ventana(2) : 0; }
+   
+  /* Registers the measured memory with T-CAS, then updates the sieve and window capacities. */
+  function refreshBIG() { if (CAS && CAS.recursos) CAS.recursos(); BIG.SIEVEMAX = CAS ? CAS.capacidadSPF() : 0; BIG.VENT = CAS ? CAS.ventana(2) : 0; }
+  
   function admiteNumber(n) { return !!CAS && CAS.admiteNumber(n); }   /* T-CAS-6: admisión de la ruta con Number, no frontera del dominio */
   refreshBIG();
 
