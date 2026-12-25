@@ -1,5 +1,96 @@
-/* SPARTACO — Pestaña «Teoría Toroidal» (T-TAC v1.1 / T-RNAVE-T).  Interfaz, geometría 3D y experimentos.
-   La representación manifiesta las relaciones del motor aritmético exacto (window.TTAC, BigInt); la primalidad la determinan los proveedores existentes (OM337, certificados, Laboratorio). */
+/*
+ * ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+ * ▓╔════════════════════════════════════════════════════════════════════╗▓
+ * ▓║                                                                    ║▓
+ * ▓║                 OM 3 3 7   /   S P A R T A C O                     ║▓
+ * ▓║            CO-COUPLED TOROIDAL ARITHMETIC THEORY                   ║▓
+ * ▓║          ARITHMETIC REPRESENTATION AND NAVIGATION                 ║▓
+ * ▓║                         T O R _ U I                               ║▓
+ * ▓║                                                                    ║▓
+ * ▓╚════════════════════════════════════════════════════════════════════╝▓
+ * ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+ *
+ * PROJECT:             OMEGA 337 / SPARTACO SECURITY
+ * COMPONENT:           TOROIDAL ARITHMETIC LABORATORY
+ * MODULE:              tor_ui.js
+ * MODULE ID:           TOR_UI
+ * ARCHITECTURE:        CO-COUPLED TOROIDAL ARITHMETIC
+ *
+ * AUTHOR / IP OWNER:   Ilver Villasmil
+ * COPYRIGHT:           (c) 2026 Ilver Villasmil
+ *
+ * THEORY VERSION:      T-TAC v1.1
+ * DEVELOPMENT STATUS:  CONTINUOUS EVOLUTION
+ *
+ * ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+ * ==============================================================================
+ *  II. MATHEMATICAL FOUNDATION
+ * ==============================================================================
+ *
+ * The integer N is the invariant arithmetic identity.
+ *
+ * Cubic, planar and toroidal representations are derived from
+ * the same arithmetic domain through reversible addressing.
+ *
+ * Arithmetic properties are independent of geometric scale,
+ * graphical resolution, computational capacity and execution time.
+ *
+ * Representation does not create, modify or determine arithmetic truth.
+ *
+ * ==============================================================================
+ *  III. ARCHITECTURAL RESPONSIBILITIES
+ * ==============================================================================
+ *
+ *     [01] T-TAC     Exact arithmetic structure and relations.
+ *     [02] T-RNAVE   Reversible addressing and navigation.
+ *     [03] T-RACI    Conservation and incremental arithmetic reuse.
+ *     [04] T-REIM    Structural reduction of arithmetic computation.
+ *     [05] T-CAS     Computational capacity and resource admission.
+ *     [06] L-MARK    Conservation of execution markers and continuity.
+ *     [07] TOR_UI    Geometric representation and execution coordination.
+ *
+ * ==============================================================================
+ *  IV. ARITHMETIC INVARIANCE
+ * ==============================================================================
+ *
+ * Arithmetic identity must remain invariant under changes in
+ * representation, navigation, camera position, scale and resolution.
+ *
+ * Exact integer operations must preserve their mathematical meaning.
+ * Numeric representation must not introduce an arithmetic boundary.
+ *
+ * Resource admission determines execution availability,
+ * never the arithmetic properties of an integer.
+ *
+ * ==============================================================================
+ *  V. EXECUTION AND CONSERVATION CONTRACT
+ * ==============================================================================
+ *
+ * Completed arithmetic results must be preserved and reused
+ * whenever their mathematical validity remains unchanged.
+ *
+ * Suspended computations must preserve their execution markers
+ * together with their corresponding partial accumulators.
+ *
+ * Continuation must not duplicate previously consolidated work.
+ *
+ * Unavailable, pending and suspended computations must never
+ * be interpreted as negative arithmetic results.
+ *
+ * ==============================================================================
+ *  VI. AUTHORITY AND VERIFICATION
+ * ==============================================================================
+ *
+ * The arithmetic engine establishes arithmetic results.
+ * The interface represents and coordinates those results.
+ * The independent verifier evaluates mathematical evidence.
+ *
+ * Graphical representation is not mathematical certification.
+ * External audit reports must remain distinct from canonical
+ * arithmetic classification.
+ *
+ * ==============================================================================
+ */
 (function () {
   'use strict';
   var TT = window.TTAC, VERSION = 'T-TAC v1.1';
@@ -619,7 +710,7 @@
       var R = d.r;
       if (R.done === false) {   /* etapa consolidada con presupuesto concedido agotado: estado conservado y continuación automática desde s0; las regiones no muestran densidad parcial */
         aplicarResultado(R, false); C.prND = false; frontera(); buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); glUpload(); V.dirty = true; request();   /* T605: las celdas consolidadas muestran su color; las pendientes, indisponibilidad */
-        FRZ = { key: [M.L, M.K, M.B, G, p, M.j].join('|'), next: R.next, nextProp: R.nextProp, prND: R.prND, vent0: R.vent0, props: R.props || job.props, acc: { fMult: R.accMult || (FRZ && FRZ.acc && FRZ.acc.fMult) || null, fFam: R.accFam || (FRZ && FRZ.acc && FRZ.acc.fFam) || null, fPr: R.accPr || (FRZ && FRZ.acc && FRZ.acc.fPr) || null, fCo: R.accCo || (FRZ && FRZ.acc && FRZ.acc.fCo) || null } }; M.scanSkip = true;
+        FRZ = { key: [M.L, M.K, M.B, G, p, M.j].join('|'), next: R.next, nextProp: R.nextProp, prND: R.prND, vent0: R.vent0, primS: R.primS !== undefined ? R.primS : job.primS, props: R.props || job.props, acc: { fMult: R.accMult || (FRZ && FRZ.acc && FRZ.acc.fMult) || null, fFam: R.accFam || (FRZ && FRZ.acc && FRZ.acc.fFam) || null, fPr: R.accPr || (FRZ && FRZ.acc && FRZ.acc.fPr) || null, fCo: R.accCo || (FRZ && FRZ.acc && FRZ.acc.fCo) || null } }; M.scanSkip = true;
         job.s0 = '0'; job.s0Prop = R.nextProp || job.s0Prop; job.vent0 = R.vent0; job.accMult = FRZ.acc.fMult; job.accFam = FRZ.acc.fFam; job.accPr = FRZ.acc.fPr; job.accCo = FRZ.acc.fCo; job.props = R.props || job.props; job.primS = FRZ.primS;
         stat(' · ' + Lg('etapa consolidada hasta el entero ', 'stage consolidated up to integer ') + R.next + ' / ' + M.K + ' · ' + Lg('continúa', 'continuing')); ttRunJob(job, onScan); return; }
       FRZ = null; aplicarResultado(R, true);
