@@ -1281,7 +1281,19 @@
       var wc = kd === 'c' ? C.wts : C.wPr, oc = 4 * k; if (mode === 'st') return idvRgb(wc[oc] / wc[oc + 3], wc[oc + 1] / wc[oc + 3], wc[oc + 2] / wc[oc + 3]); ci = wc[oc] > 0.5 ? 0 : wc[oc + 3] > 0.5 ? 3 : wc[oc + 1] > 0.5 ? 1 : 2;
       if (ci === 2 && !(C.low && C.low[k])) ci = idvClase(ni, IDV.num ? xi : BigInt(xi), IDV.num ? C.iy[k] : BigInt(C.iy[k]), IDV.num ? C.iz[k] : BigInt(C.iz[k]), kd === 'c' ? mode : 'pr', kd === 'c' ? 0 : 1);   /* entero individual cuyo resultado regional aún no está: su clase individual por identidad */
       return U.onlyInc && ci !== 0 && ci !== 3 ? -1 : ci; }
-    var n = kd === 'c' ? idvCubo(k, sx, sy) : idvToro(k, sx, sy); IDV.reg++; IDV.nU = n;
+    var n = kd === 'c' &&
+            !(mode === 'pr' &&
+              U.onlyInc &&
+              U.sec === 'none' &&
+              U.view === 'all' &&
+              U.layer < 0 &&
+              IDV.stT * IDV.fr.S / DIST < 2)
+      ? idvCubo(k, sx, sy)
+      : idvToro(k, sx, sy);
+
+    IDV.reg++;
+    IDV.nU = n;
+    
     if (mode === 'st') return idvSt();
     ci = idvClase(n, IDV.xc, IDV.yc, IDV.zc, mode, kd === 'c' ? 0 : 1);
     return U.onlyInc && ci !== 0 && ci !== 3 ? -1 : ci;
@@ -1729,7 +1741,16 @@
     var z = PX.z, acc = PX.acc, id = PX.id, Wd = W, Hd = H, e, qq, x0, y0, x1, y1, xx, yy, p, d, lim, wa, wo, a0, a1, a2, a3, gg, ind = idvActivo(mode);
     z.fill(Infinity); id.fill(-1); if (!ind) acc.fill(0);   /* en la representación individual no se acumulan pesos (no se calcula lo no solicitado) */
     for (e = 0; e < j; e++) { qq = PX.sq[e]; x0 = Math.floor(PX.sx[e] - qq / 2 + 0.5); y0 = Math.floor(PX.sy[e] - qq / 2 + 0.5); x1 = Math.min(Wd, x0 + qq); y1 = Math.min(Hd, y0 + qq); if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; d = PX.sd[e]; gg = PX.gid[e];
-      if (d < z[p]) {z[p] = d; id[p] = gg;} }
+      for (yy = y0; yy < y1; yy++) {
+        p = yy * Wd + x0;
+        for (xx = x0; xx < x1; xx++, p++) {
+          if (d < z[p]) {
+            z[p] = d;
+            id[p] = gg;
+          }
+        }
+      }
+    }
     if (!ind) {
     for (e = 0; e < j; e++) { qq = PX.sq[e]; x0 = Math.floor(PX.sx[e] - qq / 2 + 0.5); y0 = Math.floor(PX.sy[e] - qq / 2 + 0.5); x1 = Math.min(Wd, x0 + qq); y1 = Math.min(Hd, y0 + qq); if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
       lim = PX.sd[e] - PX.ge[e]; gg = PX.gid[e]; wa = wArr(gg, tag); wo = 4 * gBase(gg); a0 = wa[wo]; a1 = wa[wo + 1]; a2 = wa[wo + 2]; a3 = wa[wo + 3];
@@ -1780,15 +1801,20 @@
     gt.forEach(function (q) { var r = q.size * f0 >= LABPX && !(regIndT && q.key === 't') ? sqCollect(q, cap - sqT.length, []) : null; if (r) sqT = sqT.concat(r); else pixT.push(q); });
     LAST = { pixC: pixC, pixT: pixT, sqC: sqC, sqT: sqT };
     REP.cubo = U.cube ? (pixC.length ? 'pixel' : 'celda') : ''; REP.toro = dom ? (pixT.length ? 'pixel' : 'celda') : ''; REP.sC = sz * f0; REP.sT = stT * f0; REP.elems = (U.cube ? C.nvis + (REF.on ? REF.nvis : 0) : 0) + (dom ? C.nvis + (REF.on ? REF.nvis : 0) : 0);
+    
+    
     /* —— toroide de generadores (sin cambios) —— */
     var torPts = [];
     if (U.torus && isPts()) { var sel = selFactors(); TOR.gen.forEach(function (g, gi) { var pt = torusPoint(g.u, g.v, TOR.Ct, TOR.Ht, 0), s = P3(mT, pt[0], pt[1], pt[2]); torPts.push({ s: s, c: g.q === Number(M.p) ? '#ffd24a' : sel[g.q] ? '#ff6bd5' : 'rgba(110,200,255,0.75)', r: (g.q === Number(M.p) || sel[g.q]) ? 5 : 2.2, g: g }); }); torPts.sort(function (a, b) { return b.s[2] - a.s[2]; }); }
     sqT.sort(function (a, b) { return b.s[2] - a.s[2]; });
     function torCirc(it) { var c = rgbaOf(it.g); ctx.fillStyle = colStr(c, 0); ctx.beginPath(); ctx.arc(it.s[0], it.s[1], Math.max(1.5, it.h * 0.85), 0, 6.2832); ctx.fill(); proj.ids.push(it.g); proj.x.push(it.s[0]); proj.y.push(it.s[1]); proj.r.push(Math.max(it.h, 2)); }
     if (U.cube && !GL.on) { torPts.forEach(function (t) { if (t.s[2] > 0) { ctx.fillStyle = t.c; ctx.beginPath(); ctx.arc(t.s[0], t.s[1], t.r, 0, 6.2832); ctx.fill(); } }); sqT.forEach(function (it) { if (it.s[2] > 0) torCirc(it); }); }
+   
     /* —— ejes —— */
     if (U.axes) { var ax3 = axisOrigin(), axE = phiB(M.B - 1n, M.B) + 0.28, o0 = P3(mC, ax3, ax3, ax3);
       [['#ff5d5d', 'x', 0], ['#5dff8a', 'y', 1], ['#5da8ff', 'z', 2]].forEach(function (a) { var q = [ax3, ax3, ax3]; q[a[2]] = axE; var e = P3(mC, q[0], q[1], q[2]); ctx.strokeStyle = a[0]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(o0[0], o0[1]); ctx.lineTo(e[0], e[1]); ctx.stroke(); ctx.fillStyle = a[0]; ctx.font = 'bold 12px ui-monospace,monospace'; ctx.fillText(a[1], e[0] + 4, e[1] - 4); }); }
+   
+      
     /* —— capa de píxeles (cubo y toroide de dominio) —— */
     var needIds = U.lbl && (pixC.some(function (q) { return q.size * f0 >= LABPX; }) || pixT.some(function (q) { return q.size * f0 >= LABPX; }));
     if (pixC.length || pixT.length) {
@@ -1798,17 +1824,22 @@
       if (GL.on && glPixInit()) { try { glPixDraw(pixT, pixC); } catch (e) { GP.ok = false; GP.err = String(e.message || e); } if (needIds) { pxBegin(); if (pixT.length) pxLayer(pixT, 'pr'); if (pixC.length) pxLayer(pixC, U.mode); pxStats(); } }
       if (!GL.on || !GP.ok) { pxBegin(); if (pixT.length) pxLayer(pixT, 'pr'); if (pixC.length) pxLayer(pixC, U.mode); pxPaint(); pxStats(); GL.pixDirty = GL.on ? GL.pixDirty : false; } }
     } else { REP.px = 0; REP.single = 0; REP.regional = 0; }
+   
+    
     /* —— cubo en modo celda (≥ 6 px; translúcido, ordenado por profundidad, como en v1.2.8) —— */
     if (sqC.length) { sqC.sort(function (a, b) { return b.s[2] - a.s[2]; });
       if (!GL.on) sqC.forEach(function (it) { var c = rgbaOf(it.g), h = it.h * (it.kd === 'c' && !M.indiv ? 0.92 : 0.8); ctx.fillStyle = colStr(c, 0); ctx.fillRect(it.s[0] - h, it.s[1] - h, h * 2, h * 2); });
       else { var run = [], rk = null, flush = function () { if (run.length) glDrawItems(run, mC, rk === 'c' ? sz * 0.5 * (M.indiv ? 0.8 : 0.92) : 1 / Bn * 0.8); run = []; };   /* mismo orden de profundidad que Canvas 2D */
         sqC.forEach(function (it) { if (it.kd !== rk) { flush(); rk = it.kd; } run.push(it); }); flush(); }
       sqC.forEach(function (it) { proj.ids.push(it.g); proj.x.push(it.s[0]); proj.y.push(it.s[1]); proj.r.push(Math.max(it.h, 2)); }); }
+  
+      
     /* —— entero seleccionado: posición exacta Φ_B(n) (también dentro de una región no refinada) —— */
     var cSel = null, tSel = null, inDom = M.sel !== null && TT.enDominio(M.L, M.B, M.sel);
     if (inDom && U.cube) { var pS = posN(M.sel, false), sg = selGid(); if (sg >= 0 && sg < C.N && M.indiv) pS = posOf(sg, sp); cSel = P3(mC, pS[0], pS[1], pS[2]); var rr = Math.max(7, (1 / Bn) * cSel[3] * 0.8 + 4); ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeRect(cSel[0] - rr, cSel[1] - rr, rr * 2, rr * 2); ctx.lineWidth = 1.6; ctx.strokeStyle = '#fff'; ctx.strokeRect(cSel[0] - rr, cSel[1] - rr, rr * 2, rr * 2); }
     else if (M.sel !== null && !inDom) { ctx.fillStyle = '#ffd24a'; ctx.font = 'bold 12px ui-monospace,monospace'; ctx.fillText(Lg('n seleccionado fuera del dominio visible (identidad conservada)', 'selected n outside the visible domain (identity kept)'), 10, 18); }
     if (inDom && dom) { var pT = posN(M.sel, true); tSel = P3(mT, pT[0], pT[1], pT[2]); ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.beginPath(); ctx.arc(tSel[0], tSel[1], 8, 0, 6.2832); ctx.stroke(); ctx.lineWidth = 1.6; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(tSel[0], tSel[1], 8, 0, 6.2832); ctx.stroke(); }
+  
     /* centro geométrico */
     if (U.cube && U.center && M.B % 2n === 1n && C.G % 2 === 1) { var cc2 = P3(mC, C.dx[(C.N - 1) / 2] * sp, C.dy[(C.N - 1) / 2] * sp, C.dz[(C.N - 1) / 2] * sp); ctx.strokeStyle = '#ffd24a'; ctx.beginPath(); ctx.moveTo(cc2[0] - 7, cc2[1]); ctx.lineTo(cc2[0], cc2[1] - 7); ctx.lineTo(cc2[0] + 7, cc2[1]); ctx.lineTo(cc2[0], cc2[1] + 7); ctx.closePath(); ctx.stroke(); }
     /* conexiones con significado aritmético: (a) entero seleccionado → sus factores primos en el toroide; (b) primo seleccionado → celdas incidentes (máx. 250) */
@@ -1829,6 +1860,8 @@
       residencia: IDV.max, capacidad: IDV.cap, desalCapacidad: IDV.desalCap, desalFisico: IDV.desalFis, limiteFisico: IDV.fisEventos, excesoResidencia: IDV.excRes || 0, continuacion: IDV.cont ? IDV.cont.lote.length - IDV.cont.h : 0,
       audInformes: IDV.audInformes, certDiscrepancias: IDV.certDisc, reanudaciones: IDV.reanud, transmitidas: IDV.transp, contPerdidas: IDV.contPerdidas, suspEnIdentidad: IDV.susIdent, excesosTiempo: IDV.excesos, opMaxMs: IDV.opMaxMs, prepMs: Math.round(IDV.prepMs) };
   }
+
+  
   /* elementos visibles (capa frontal compuesta) con lado ≥ 6 px: rótulos como en las celdas del Laboratorio */
   function visItems(mC, mT, sp) {
     var seen = {}, out = [], A = W * H, p, g, kd, P, m, s, Bn = Number(M.B), f0 = Math.min(W, H) * 0.34 * V.zoom;
@@ -1837,6 +1870,8 @@
       if (size * f0 < LABPX) continue; P = posOf(g, sp); m = kd === 'c' || kd === 'rc' ? mC : mT; s = P3(m, P[0], P[1], P[2], orgOf(g)); out.push({ g: g, s: s, h: size * 0.5 * s[3], kd: kd, front: true }); }
     out.sort(function (a, b) { return a.s[2] - b.s[2]; }); return out;
   }
+
+  
   /* refinamiento: caja de índices de las regiones en pantalla (cubo); si contiene como máximo un entero por píxel, se clasifica individualmente */
   function refCheck(sqC, mC, sp) {
     var G = C.G, a = [G, -1, G, -1, G, -1], k, j, upd = function (k) { var x = C.ix[k], y = C.iy[k], z = C.iz[k]; if (x < a[0]) a[0] = x; if (x > a[1]) a[1] = x; if (y < a[2]) a[2] = y; if (y > a[3]) a[3] = y; if (z < a[4]) a[4] = z; if (z > a[5]) a[5] = z; };
@@ -1846,6 +1881,8 @@
       if (REF.on) for (i = 0; i < REF.nvis; i++) { j = REF.vis[i]; var P = qpos({ axes: REF.axes }, j), s = P3(mC, P[0], P[1], P[2], REF.org); if (s[0] >= 0 && s[1] >= 0 && s[0] <= W && s[1] <= H) { var c = REF.c; if (c[0] < a[0]) a[0] = c[0]; if (c[1] > a[1]) a[1] = c[1]; if (c[2] < a[2]) a[2] = c[2]; if (c[3] > a[3]) a[3] = c[3]; if (c[4] < a[4]) a[4] = c[4]; if (c[5] > a[5]) a[5] = c[5]; break; } } }
     if (!refAnchor(mC) && a[1] >= 0) refRequest(a);   /* primero la caja anclada en el punto visible bajo el centro (o en n seguido); si no procede, la caja de regiones en pantalla */
   }
+
+  
   /* ===== Rótulos dentro de la escena (solo presentación): coordenadas de los ejes, enteros n y primos.
      n = TT.dir(L,B,x,y,z) (motor); primo = fracción de primos de la celda calculada por el recorrido exacto del dominio (C.fPr, tamiz). ===== */
   function cellXYZ(k) { return [C.aLo[C.ix[k]], C.aLo[C.iy[k]], C.aLo[C.iz[k]]]; }   /* esquina mínima (BigInt) */
@@ -1854,6 +1891,8 @@
     /* solo el resultado canónico T-TAC (Worker 'ids', conservado en IDV.pr) o la clasificación canónica de la selección; ni auditor externo ni certificado clasifican */
     idvSync(); return idvGet(n) === 0 || (M.sel === n && !!M.selCl && M.selCl.st === 'primo');
   }
+
+  
   /* Posición gráfica de la coordenada entera t (índice 0…B−1): (t + ½)/B·2 − 1. Con celdas individuales es el centro de la celda t; con celdas agregadas, la posición de la coordenada t dentro del bloque.
      Los tres ejes nacen en axisOrigin() = posición de la coordenada 0 = (0,0,0); la marca 0 de cada eje está en esa intersección. */
   function axisOrigin() { return phiB(0n, M.B); }
@@ -1873,6 +1912,8 @@
     M.axOrigin = [O[0], O[1]];
     ctx.restore();
   }
+
+  
   function drawLabels(sqC, sqT, vis, mC, mT, sp, cSel, tSel) {
     var mob = W < 560, budget = mob ? 22 : 60, boxes = [], used = 0, i, s, fs = mob ? 10 : 11, ratio = 0.6, cache = {};
     ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineJoin = 'round';
@@ -1886,6 +1927,8 @@
       for (j = 0; j < lines.length; j++) { ctx.font = (j === 0 ? 'bold ' : '') + fs + 'px ui-monospace,monospace'; ctx.fillStyle = j === 0 ? col : '#cfe3ff'; ctx.fillText(lines[j], x + 4, y + 2 + lh * j + lh / 2); }
       boxes.push([x, y, w, h]); return true;
     }
+
+    
     function ring(s, px, col, lw) { ctx.fillStyle = col; ctx.strokeStyle = 'rgba(5,13,26,.95)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(s[0], s[1], lw, 0, 6.2832); ctx.fill(); ctx.stroke(); }
     function xyz(e) { return '(' + e.x + ',' + e.y + ',' + e.z + ')'; }
     /* entero seleccionado: n y (x,y,z) exactos del motor, en el cubo y en el toroide */
@@ -1908,9 +1951,15 @@
       var cz = certDe(ei.n), cl = cz ? '#facc15' : '#4ade80'; if (tag(s, Math.min(px, 6) + 2, ln, cl, false)) { ring(s, px, cl, 3.2); used++; } }
     ctx.restore(); M.lblCount = used;
   }
+
+  
   function certDe(n) { var ad = AD(); return ad && ad.certificadoDe ? ad.certificadoDe(n) : null; }
+  
+  
   /* Selección: la clasificación se calcula UNA vez al cambiar n (no por fotograma). */
   function setSel(n, region) { if (n !== M.sel) V.follow = ''; M.sel = n; M.selRegion = region || null; M.selCl = n === null ? null : classify(n); M.selFac = {}; if (M.selCl) M.selCl.fac.forEach(function (f) { M.selFac[f[0]] = 1; }); if (M.selCl && (M.selCl.st === 'nd' || M.selCl.st === 'rechazada')) resolverSeleccion(n); }
+ 
+  
   /* Solicitud matemática individual independiente de píxeles, zoom y recorrido global. */
   var AUD_PENDING = new Map();
   function resolverSeleccion(n) {   /* la clasificación de la selección la resuelve el Worker 'ids' (T-TAC); el auditor externo se consulta solo para su informe */
@@ -1925,7 +1974,11 @@
       if (M.sel === n) { M.selCl = classify(n); selInfo(); V.dirty = true; request(); }   /* classify solo añade el informe al texto; st sigue siendo T-TAC */
     }, function () {}).finally(function () { AUD_PENDING.delete(key); });
   }
+
+  
   function selFactors() { return M.selFac || {}; }
+
+  
   /* multiplos de p en una caja de enteros: aritmética exacta por fila (progresión aritmética), sin tamiz */
   function multiplosCaja(bx, p, Lp, Bp, B2p, capRows) {
     var ny = bx.y1 - bx.y0, nz = bx.z1 - bx.z0, t, y, z, r, tot;
@@ -1942,6 +1995,8 @@
     }
     return tot;
   }
+
+  
   function request() { if (!V.raf) V.raf = requestAnimationFrame(tick); }
   function tick(ts) {
     V.raf = 0; if (!$('view-tor') || $('view-tor').classList.contains('hidden')) return;
