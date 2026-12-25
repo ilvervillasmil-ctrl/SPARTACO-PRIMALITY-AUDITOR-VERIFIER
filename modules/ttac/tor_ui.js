@@ -871,7 +871,8 @@
     }
     C.dx = dx; C.dy = dy; C.dz = dz; GL.pixDirty = true;
   }
-    var SIGMA = null;        /* sección activa Σ = (L, B, a, k); null = ninguna sección activa */
+  
+  var SIGMA = null;        /* sección activa Σ = (L, B, a, k); null = ninguna sección activa */
   var SIGMA_LOCK = false;  /* fijación: otra selección no sustituye la sección activa */
 
     /*══════════════════════════════════════════════════════════════════════════
