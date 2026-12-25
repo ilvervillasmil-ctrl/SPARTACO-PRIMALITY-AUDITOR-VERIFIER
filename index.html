@@ -2661,7 +2661,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       var adm=vigente();
       if(!adm.ok){stopLab();S.R=null;$('lab-status').textContent='Ruta no disponible / Route unavailable: '+adm.motivo;return;}
       try {
-        var source=(self.TTAC_MOTOR_SRC||'')+'\n'+[intervaloLab,raizLab,baseLab,anchoLab,arregloLab,cribaVentanaLab,omegaVentanaLab,mobiusCapasLab,compute,confrontarLab].map(function(f){return f.toString();}).join('\n')+'\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m,d.w);self.postMessage({result:r});}catch(err){self.postMessage({error:String(err)});}};';
+        var source=(self.TTAC_MOTOR_SRC||'')+'\n'+[intervaloLab,raizLab,baseLab,anchoLab,arregloLab,cribaVentanaLab,omegaVentanaLab,mobiusCapasLab,compute,confrontarLab].map(function(f){return f.toString();}).join('\n')+'\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m,d.w);confrontarLab(r,r.K);self.postMessage({result:r});}catch(err){self.postMessage({error:String(err)});}};';
         url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
         labWorker=new Worker(url);
         labWorker.onerror=function(e){fail(e.message||'Worker');};
