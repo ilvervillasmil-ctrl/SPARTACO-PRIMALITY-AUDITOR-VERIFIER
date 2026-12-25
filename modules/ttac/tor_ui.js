@@ -1287,7 +1287,7 @@
         if (U.sec === 'z') ok = !!secA[C.iz[k]]; else if (U.sec === 'y') ok = !!secA[C.iy[k]]; else if (U.sec === 'x') ok = !!secA[C.ix[k]];
         else if (U.sec === 'xy') ok = ind ? C.ix[k] === C.iy[k] : !!C.meet[C.ix[k] + G * C.iy[k]]; else if (U.sec === 'xz') ok = ind ? C.ix[k] === C.iz[k] : !!C.meet[C.ix[k] + G * C.iz[k]]; else if (U.sec === 'yz') ok = ind ? C.iy[k] === C.iz[k] : !!C.meet[C.iy[k] + G * C.iz[k]]; }
       if (!sqFull && ok && U.layer >= 0) ok = C.layLo[k] <= U.layer && U.layer <= C.layHi[k];                        
-      if (ok && U.onlyInc && !idvActivo(U.mode)) {
+      if (!sqFull && ok && U.onlyInc && !idvActivo(U.mode)) {
         var nm = U.mode;
         var cnt = C.cnt && C.cnt[nm];
         if (cnt && cnt[k] != null && celdaLista(k, nm)) {
@@ -3931,6 +3931,7 @@
         '<button type="button" class="btn secondary mini" id="tt-sq-restore">' + Lg('Restaurar', 'Restore') + '</button>' +
         '<span id="tt-sq-status"></span>' +
       '</div>' +
+      '<label class="tt-f">' + Lg('Capa (−1 = todas)', 'Layer (−1 = all)') + ' <input id="tt-lay" type="number" min="-1" value="-1" style="width:80px"></label>' +
       '<label class="tt-f">' + Lg('Separación', 'Separation') + ' <select id="tt-sepm"><option value="caras">' + Lg('seis caras', 'six faces') + '</option><option value="capasZ">' + Lg('capas z', 'z layers') + '</option><option value="capasY">' + Lg('capas y', 'y layers') + '</option><option value="capasX">' + Lg('capas x', 'x layers') + '</option><option value="conc">' + Lg('capas concéntricas', 'concentric layers') + '</option></select></label>' + sl('tt-sep', '', 0, 1, 0.01, 0) +
       '<label class="tt-f">' + Lg('Toroide', 'Torus') + ' <select id="tt-tk"><option value="gen">' + Lg('generadores (primos)', 'generators (primes)') + '</option><option value="lab">' + Lg('primos del Laboratorio', 'Lab primes') + '</option><option value="uis">' + Lg('primos certificados UIS', 'certified UIS primes') + '</option><option value="prim">' + Lg('residuos primoriales', 'primorial residues') + '</option><option value="dom" selected>' + Lg('dominio completo (u = x, v = y + B·z)', 'full domain (u = x, v = y + B·z)') + '</option></select></label>' + '<label class="tt-f">' + Lg('Certificados UIS', 'UIS certificates') + ' <input id="tt-cf" type="file" accept=".json,application/json" multiple></label><span id="tt-cfs" class="tt-dim"></span>' +
       sl('tt-alpha', Lg('Transparencia', 'Transparency'), 0.05, 1, 0.05, 0.55) + '</div>' +
