@@ -2552,7 +2552,13 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var firstS = String(R.lo + pageOffset), lastS = String(Math.min(R.hi - 1, R.lo + pageOffset + span - 1)), d = lastS.length, p = 0;
     if (firstS.length === d) { while (p < d - 1 && firstS.charAt(p) === lastS.charAt(p)) p++; }
     var k = d - p;
-    if (s < 6) {                             /* modo píxel: exacto (g = 1) o agregado (g > 1) */
+    if (s < 6) {      /* modo píxel: exacto (g = 1) o agregado (g > 1) */
+    var pixelKey = JSON.stringify([
+        W, H, s, g, cols, n, G.P, G.fit, G.agg,
+        pageOffset, S.sel, boostMode
+    ]);
+    if (_bf.R !== R || _bf.key !== pixelKey) {
+        
       if (_bf.cap < n) { _bf.cap = n; _bf.cr = new Uint8Array(n); _bf.cg = new Uint8Array(n); _bf.cb = new Uint8Array(n); _bf.ca = new Float32Array(n); }
       var cr = _bf.cr, cg = _bf.cg, cb = _bf.cb, ca = _bf.ca, c, rg;
       for (i = 0; i < n; i++) {
@@ -2567,7 +2573,10 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         al = Math.round(ca[i] * 255); px = (i % cols) * s; py = Math.floor(i / cols) * s;
         for (v = 0; v < s; v++) for (u = 0; u < s; u++) { o = ((py + v) * W + px + u) * 4; dd[o] = cr[i]; dd[o + 1] = cg[i]; dd[o + 2] = cb[i]; dd[o + 3] = al; }
       }
-      _bf.tctx.putImageData(_bf.img, 0, 0);
+      _bf.tctx.putImageData(_bf.img, 0, 0); 
+      _bf.R = R;
+      _bf.key = pixelKey;
+      }
       ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; ctx.drawImage(_bf.tmp, 0, 0, W, H);
       var mF = minCell(d, ratio), mS = p > 0 ? minCell(k, ratio) : null;
       info = (en ? 'No room to write the number at ' + s + ' px per cell. Minimum cell to write it: ' : 'Sin espacio para escribir el número a ' + s + ' px por celda. Celda mínima para escribirlo: ') +
@@ -2715,7 +2724,10 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       var adm=vigente();
       if(!adm.ok){stopLab();S.R=null;$('lab-status').textContent='Ruta no disponible / Route unavailable: '+adm.motivo;return;}
       try {
-        var source=(self.TTAC_MOTOR_SRC||'')+'\n'+[intervaloLab,raizLab,baseLab,anchoLab,arregloLab,cribaVentanaLab,omegaVentanaLab,esPrimoCertificadoLab,contarOeuLab,tOeuNaturalLab,mobiusCapasLab,compute,confrontarLab].map(function(f){return f.toString();}).join('\n')+'\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m,d.w);self.postMessage({result:r});}catch(err){self.postMessage({error:String(err)});}};';
+        var source=(self.TTAC_MOTOR_SRC||'')+'\n'+
+          [intervaloLab,raizLab,baseLab,anchoLab,arregloLab,cribaVentanaLab,omegaVentanaLab,esPrimoCertificadoLab,contarOeuLab,tOeuNaturalLab,mobiusCapasLab,compute,confrontarLab].map(function(f){return f.toString();}).join('\n')+
+          '\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m,d.w);'+
+          'confrontarLab(r,r.K);self.postMessage({result:r});}catch(err){self.postMessage({error:String(err)});}};';
         url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
         labWorker=new Worker(url);
         labWorker.onerror=function(e){fail(e.message||'Worker');};
