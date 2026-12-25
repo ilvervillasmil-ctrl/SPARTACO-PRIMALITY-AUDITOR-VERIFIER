@@ -760,7 +760,13 @@
         if (U.sec === 'z') ok = !!secA[C.iz[k]]; else if (U.sec === 'y') ok = !!secA[C.iy[k]]; else if (U.sec === 'x') ok = !!secA[C.ix[k]];
         else if (U.sec === 'xy') ok = ind ? C.ix[k] === C.iy[k] : !!C.meet[C.ix[k] + G * C.iy[k]]; else if (U.sec === 'xz') ok = ind ? C.ix[k] === C.iz[k] : !!C.meet[C.ix[k] + G * C.iz[k]]; else if (U.sec === 'yz') ok = ind ? C.iy[k] === C.iz[k] : !!C.meet[C.iy[k] + G * C.iz[k]]; }
       if (ok && U.layer >= 0) ok = C.layLo[k] <= U.layer && U.layer <= C.layHi[k];
-      if (ok && U.onlyInc) ok = metric(k) > 0;
+      if (ok && U.onlyInc && U.rep === 'den') {
+        var nm = U.mode;
+        var cnt = C.cnt && C.cnt[nm];
+        if (cnt && cnt[k] != null && celdaLista(k, nm)) {
+          ok = BigInt(cnt[k]) > 0n;
+        }
+      }
       if (ok) vis[n++] = k; }
     C.vis = vis; C.nvis = n; GL.pixDirty = true; if (REF.on) refVis();
   }
