@@ -871,6 +871,367 @@
     }
     C.dx = dx; C.dy = dy; C.dz = dz; GL.pixDirty = true;
   }
+    var SIGMA = null;        /* sección activa Σ = (L, B, a, k); null = ninguna sección activa */
+  var SIGMA_LOCK = false;  /* fijación: otra selección no sustituye la sección activa */
+
+    /*══════════════════════════════════════════════════════════════════════════
+
+                  A X I A L   S Q U A R E   S E C T I O N S
+
+                  Determination · Isolation · Lock · Navigation
+
+         __________           __________           __________
+        /         /|         /         /|         /         /|
+       /_________/ |        /_________/ |        /_________/ |
+       | ┌─────┐ | |        |         | |        |    |    | |
+       | │ XY  │ | |        |---------|-|        |    | YZ | |
+       | └─────┘ | /        |   XZ    | /        |    |    | /
+       |_________|/         |_________|/         |____|____|/
+
+          z = k                y = k                x = k
+          XY plane             XZ plane             YZ plane
+
+       T-TAC-01   · Reversible arithmetic addressing
+       T-TAC-02   · Geometric sections and cardinality
+       T-TAC-22.6 · Logical and physical representation
+       T-TAC-22.7 · Conservation of arithmetic results
+       T-RNAVE    · Reversible identity navigation
+
+    ══════════════════════════════════════════════════════════════════════════
+
+    01 ── ARITHMETIC DOMAIN
+
+        D(L,B) = {L, L+1, ..., L+B³−1}
+
+        L ∈ ℤ
+        B ∈ ℕ, B ≥ 1
+
+        n = L + x + B·y + B²·z
+
+        0 ≤ x,y,z < B
+
+        |D(L,B)| = B³
+
+
+    02 ── AXIAL SECTION DETERMINATION
+
+        Every identity n₀ ∈ D(L,B) determines three axial sections
+        through its reversible coordinates (x₀, y₀, z₀).
+
+        ┌─────────────┬──────────────┬──────────────────────┐
+        │ Orientation │ Fixed axis   │ Free coordinates     │
+        ├─────────────┼──────────────┼──────────────────────┤
+        │     XY      │   z = z₀     │       (x, y)         │
+        │     XZ      │   y = y₀     │       (x, z)         │
+        │     YZ      │   x = x₀     │       (y, z)         │
+        └─────────────┴──────────────┴──────────────────────┘
+
+        Section descriptor:
+
+            Σ = (L, B, a, k)
+
+            a ∈ {XY, XZ, YZ}
+            0 ≤ k < B
+
+
+    03 ── EXACT ARITHMETIC MEMBERSHIP
+
+        Let t = n − L, with 0 ≤ t < B³.
+
+        XY : n ∈ S_XY(k)  ⇔  ⌊t/B²⌋ = k
+
+        XZ : n ∈ S_XZ(k)  ⇔  ⌊t/B⌋ mod B = k
+
+        YZ : n ∈ S_YZ(k)  ⇔  t mod B = k
+
+        Membership is determined directly from arithmetic identity,
+        without enumerating or materializing the section.
+
+
+    04 ── CARDINALITY AND DOMAIN PARTITION
+
+        |S_XY(k)| = |S_XZ(k)| = |S_YZ(k)| = B²
+
+        Each orientation contains exactly B parallel sections.
+
+              S₀     S₁     S₂                S(B−1)
+             ┌───┐  ┌───┐  ┌───┐             ┌───┐
+             │B² │  │B² │  │B² │    ···      │B² │
+             └───┘  └───┘  └───┘             └───┘
+               └──────────────┬────────────────┘
+                              │
+                         D(L,B) = B³
+                         (cardinality)
+
+        For a fixed orientation, parallel sections are pairwise
+        disjoint and their union reconstructs the complete domain.
+
+            B · B² = B³
+
+        Isolation restricts representation, not arithmetic existence.
+
+
+    05 ── REVERSIBLE SECTION TRANSPORT
+
+        Navigation changes the fixed coordinate:
+
+            k' = k + d
+
+            d ∈ ℤ
+            0 ≤ k+d < B
+
+        ┌─────────────┬────────────────────┬────────────────┐
+        │ Orientation │ Forward transport  │ Inverse        │
+        ├─────────────┼────────────────────┼────────────────┤
+        │     XY      │    n + d·B²        │   n − d·B²     │
+        │     XZ      │    n + d·B         │   n − d·B      │
+        │     YZ      │    n + d           │   n − d        │
+        └─────────────┴────────────────────┴────────────────┘
+
+        τ(a,−d) ∘ τ(a,d) = Id
+
+        |τ(a,d)(S_a(k))| = B²
+
+        An inadmissible displacement must preserve the previous
+        section state without partial modification.
+
+
+    06 ── SECTION STATE ARCHITECTURE
+
+        SIGMA       : Active arithmetic section descriptor.
+        SIGMA_LOCK  : Protection against selection-driven replacement.
+
+
+                        ┌───────────────────┐
+                        │  COMPLETE DOMAIN  │
+                        │        B³         │
+                        └─────────┬─────────┘
+                                  │
+                              DETERMINE
+                                  │
+                        ┌─────────▼─────────┐
+                        │    DESCRIPTOR     │
+                        │  Σ = (L,B,a,k)    │
+                        └─────────┬─────────┘
+                                  │
+                               ISOLATE
+                                  │
+                        ┌─────────▼─────────┐
+                   ┌───►│   ACTIVE SECTION  │◄───┐
+                   │    │        B²         │    │
+                   │    └─────────┬─────────┘    │
+                   │              │              │
+                UNLOCK           LOCK         NAVIGATE
+                   │              │           k → k+d
+                   │    ┌─────────▼─────────┐    │
+                   └────│   LOCKED SECTION  │────┘
+                        │        B²         │
+                        └─────────┬─────────┘
+                                  │
+                               RESTORE
+                                  │
+                        ┌─────────▼─────────┐
+                        │  COMPLETE DOMAIN  │
+                        │        B³         │
+                        └───────────────────┘
+
+
+    07 ── OPERATIONAL CONTRACT
+
+        DETERMINE  · determinar
+            Obtain the section descriptor associated with n₀
+            without modifying the active section state.
+
+        ISOLATE    · aislar
+            Activate the determined section unless the current
+            active section is locked.
+
+        LOCK       · fijar
+            Prevent another identity selection from replacing
+            the active section.
+
+        UNLOCK     · desfijar
+            Release the selection lock while preserving the
+            currently isolated section.
+
+        NAVIGATE   · navegar
+            Modify exclusively the fixed coordinate k of the
+            active descriptor, including when it is locked.
+
+        RESTORE    · restaurar
+            Remove the active section and its associated lock,
+            restoring the complete domain representation.
+
+
+    08 ── DOMAIN CONSISTENCY
+
+        Σ = (LΣ, BΣ, a, k)
+
+        An active section belongs to its original arithmetic domain.
+
+        (L ≠ LΣ) ∨ (B ≠ BΣ)
+                     │
+                     ▼
+            DOMAIN MISMATCH
+
+        A section must never be silently reinterpreted under
+        a different origin or arithmetic base.
+
+        Determination remains independent of the active state.
+        Restoration explicitly removes the previous descriptor.
+
+
+    09 ── ARITHMETIC AND GEOMETRIC INDEPENDENCE
+
+        Arithmetic domain     : D(L,B)
+        Active section        : Σ
+        Selected identity     : nₛ
+        Geometric state       : G
+        Arithmetic class      : C(n)
+
+        Rotation and zoom do not redefine Σ.
+
+        While the section is locked, selecting another identity
+        does not replace Σ.
+
+        Section transport changes the represented identities,
+        not the arithmetic properties of those identities.
+
+        Previously established arithmetic results remain associated
+        with their canonical integer identities.
+
+
+    10 ── FUNDAMENTAL INVARIANTS
+
+        · Exact integer arithmetic.
+        · Reversible identity addressing.
+        · Exact axial membership.
+        · Section cardinality equal to B².
+        · Reversible transport between parallel sections.
+        · Independent isolation and locking states.
+        · Preservation of state on rejected navigation.
+        · No silent reinterpretation across arithmetic domains.
+        · No arithmetic domain materialization.
+        · No modification of arithmetic identity.
+        · No modification of primality through representation.
+        · No dependence of arithmetic cardinality on pixel capacity.
+
+
+    ╔══════════════════════════════════════════════════════════════════════╗
+    ║                                                                      ║
+    ║             ONE DOMAIN · THREE AXIAL ORIENTATIONS                    ║
+    ║                                                                      ║
+    ║                B³ IDENTITIES · B² PER SECTION                        ║
+    ║                                                                      ║
+    ║       ISOLATION RESTRICTS THE REPRESENTATION, NOT THE DOMAIN.        ║
+    ║       NAVIGATION CHANGES THE SECTION, NOT ARITHMETIC TRUTH.          ║
+    ║                                                                      ║
+    ╚══════════════════════════════════════════════════════════════════════╝
+
+    ══════════════════════════════════════════════════════════════════════════*/
+  function seccionCuadrada(op, L, B, n0, a, d) {
+    function enteroExacto(v, nombre) {
+      if (typeof v === 'number') { if (!Number.isSafeInteger(v)) throw new RangeError(nombre + ' no exacto (Number): ' + v); return BigInt(v); }
+      if (typeof v === 'string') { var tx = v.trim(); if (!/^-?[0-9]+$/.test(tx)) throw new RangeError(nombre + ' no exacto (texto): ' + v); return BigInt(tx); }
+      if (typeof v !== 'bigint') throw new TypeError(nombre + ' no exacto: ' + typeof v);
+      return v;
+    }
+    function orientacion(ori) {
+      if (ori !== 'XY' && ori !== 'XZ' && ori !== 'YZ') throw new RangeError('orientación no admitida: ' + ori);
+      return ori;
+    }
+    function kDe(t, Bs, ori) {
+      if (ori === 'XY') return t / (Bs * Bs);
+      if (ori === 'XZ') return (t / Bs) % Bs;
+      return t % Bs;
+    }
+    function eje(ori) { return ori === 'XY' ? 'z' : ori === 'XZ' ? 'y' : 'x'; }
+    function enDominio(n, Ls, Bs) {
+      var t = n - Ls;
+      return Bs >= 1n && t >= 0n && t < Bs * Bs * Bs;
+    }
+    function pertenece(n, S) {
+      n = enteroExacto(n, 'n');
+      if (!enDominio(n, S.L, S.B)) return false;
+      return kDe(n - S.L, S.B, S.a) === S.k;
+    }
+    function copia(S) { return S ? { L: S.L, B: S.B, a: S.a, k: S.k } : null; }
+    function salida(S, extra) {
+      var Bs = S ? S.B : B, B2s = Bs * Bs;
+      var o = {
+        op: op,
+        L: S ? S.L : L,
+        B: Bs,
+        a: S ? S.a : null,
+        k: S ? S.k : null,
+        activa: !!SIGMA,
+        fijada: !!SIGMA_LOCK,
+        aislada: !!SIGMA,
+        seccionActiva: copia(SIGMA),
+        ejeFijo: S ? eje(S.a) : null,
+        cardinalidadSeccion: B2s,
+        cardinalidadDominio: Bs * B2s,
+        seccionesParalelas: Bs,
+        desplazamiento: S ? (S.a === 'XY' ? B2s : S.a === 'XZ' ? Bs : 1n) : null,
+        pertenece: S ? function (n) { return pertenece(n, S); } : null,
+        fuera: false,
+        otroDominio: false
+      };
+      if (extra) Object.keys(extra).forEach(function (e) { o[e] = extra[e]; });
+      return o;
+    }
+    function descriptorDe(n, Ls, Bs, ori) {
+      n = enteroExacto(n, 'n0');
+      if (Bs < 1n) throw new RangeError('B debe ser ≥ 1');
+      if (!enDominio(n, Ls, Bs)) throw new RangeError('identidad fuera del dominio');
+      return { L: Ls, B: Bs, a: ori, k: kDe(n - Ls, Bs, ori) };
+    }
+    if (op !== 'determinar' && op !== 'aislar' && op !== 'fijar' && op !== 'desfijar' && op !== 'navegar' && op !== 'restaurar') throw new RangeError('operación no admitida: ' + op);
+    if (op === 'restaurar') {
+      SIGMA = null; SIGMA_LOCK = false;
+      return { op: op, L: null, B: null, a: null, k: null, activa: false, fijada: false, aislada: false, seccionActiva: null, ejeFijo: null, cardinalidadSeccion: null, cardinalidadDominio: null, seccionesParalelas: null, desplazamiento: null, pertenece: null, fuera: false, otroDominio: false };
+    }
+    L = enteroExacto(L, 'L');
+    B = enteroExacto(B, 'B');
+    if (B < 1n) throw new RangeError('B debe ser ≥ 1');
+    if (SIGMA && (SIGMA.L !== L || SIGMA.B !== B) && op !== 'determinar') {
+      return salida(copia(SIGMA), { otroDominio: true });
+    }
+    if (op === 'determinar') {
+      orientacion(a);
+      return salida(descriptorDe(n0, L, B, a), { activa: !!SIGMA, aislada: !!SIGMA });
+    }
+    if (op === 'aislar') {
+      orientacion(a);
+      var Sa = descriptorDe(n0, L, B, a);
+      if (SIGMA_LOCK && SIGMA) return salida(copia(SIGMA));
+      SIGMA = Sa;
+      return salida(copia(SIGMA));
+    }
+    if (op === 'fijar') {
+      if (!SIGMA) {
+        orientacion(a);
+        SIGMA = descriptorDe(n0, L, B, a);
+      }
+      SIGMA_LOCK = true;
+      return salida(copia(SIGMA));
+    }
+    if (op === 'desfijar') {
+      SIGMA_LOCK = false;
+      return salida(copia(SIGMA));
+    }
+    var dd = enteroExacto(d, 'd');
+    var Sn = SIGMA
+      ? copia(SIGMA)
+      : descriptorDe(n0, L, B, orientacion(a));
+    var kd = Sn.k + dd;
+    if (kd < 0n || kd >= Sn.B)
+      return salida(copia(SIGMA), { fuera: true });
+    Sn.k = kd;
+    SIGMA = Sn;
+    return salida(copia(SIGMA));
+  }
+  
   /* Filtros (frontera, secciones, diagonales, capas) sobre coordenadas ARITMÉTICAS: con G = B coinciden con el índice; con regiones, una región
      se conserva si contiene posiciones de la sección/capa (cotas BigInt) y el refinamiento aplica el filtro exacto a cada entero. */
   function buildVis() {
