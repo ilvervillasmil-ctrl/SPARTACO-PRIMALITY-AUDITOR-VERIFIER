@@ -569,7 +569,14 @@
         job = { t: 'scan', kind: 'win', L: String(M.L), K: String(M.K), B: Bb <= 9007199254740991n ? B : null, Bs: String(M.B), G: G, p: p, ps: String(M.p), j: M.j, memBytes: cap.mproc, prND: cap.prND, wn: cap.wn, baseNivel: !!cap.baseNivel, tMax: Number.isFinite(cap.Tmax) ? Math.max(0, cap.Tmax * 1000) : null, s0: '0', s0Prop: estadoContinuacion(rs0), props: propsFaltantes(rs0) };
         if (job.props.length > 1) job.props = [job.props[0]];   /* una propiedad por recorrido: la visible se consolida y se colorea sin esperar a las demás */
         if (!job.props.length) job = null;
-        else if (rs0) { job.vent0 = rs0.vent0; job.accMult = rs0.acc.fMult; job.accFam = rs0.acc.fFam; job.accPr = rs0.acc.fPr; job.accCo = rs0.acc.fCo; }
+        else if (rs0) {
+            job.vent0 = rs0.vent0;
+            job.accMult = rs0.acc.fMult;
+            job.accFam = rs0.acc.fFam;
+            job.accPr = rs0.acc.fPr;
+            job.accCo = rs0.acc.fCo;
+            job.primS = rs0.primS;
+        }
         M.notes.push(Lg('Recorrido del dominio por etapas (T-CAS): ' + (rs0 ? 'se reanuda desde el estado congelado (entero ' + rs0.next + ' de ' + M.K + '); ' : '') + 'capacidad activa ≈ ' + fmtB(BigInt(cap.wn)) + ' enteros por etapa, estado retenido ≈ ' + Math.round(cap.ret) + ' B (estimaciones, no disponibilidad garantizada), etapas ≈ ' + fmtB(cap.etapas) + '. Si el presupuesto de proceso (si fue concedido) se agota, el estado se congela y se reanuda al recalcular con los mismos parámetros.', 'Domain traversal by stages (T-CAS): ' + (rs0 ? 'resuming from the frozen state (integer ' + rs0.next + ' of ' + M.K + '); ' : '') + 'active capacity ≈ ' + fmtB(BigInt(cap.wn)) + ' integers per stage, retained state ≈ ' + Math.round(cap.ret) + ' B (estimates, not guaranteed availability), stages ≈ ' + fmtB(cap.etapas) + '. If the processing budget (si fue concedido) runs out, the state is frozen and resumes on recomputing with the same parameters.'));
       }
     }
@@ -591,7 +598,15 @@
       if (job.props.length > 1) job.props = [job.props[0]];
       job.s0 = '0';
       job.s0Prop = estadoContinuacion(rs0);
-      if (rs0) { job.accMult = rs0.acc.fMult; job.accFam = rs0.acc.fFam; job.accPr = rs0.acc.fPr; job.accCo = rs0.acc.fCo; job.vent0 = rs0.vent0; }
+      if (rs0) {
+          job.accMult = rs0.acc.fMult;
+          job.accFam = rs0.acc.fFam;
+          job.accPr = rs0.acc.fPr;
+          job.accCo = rs0.acc.fCo;
+          job.vent0 = rs0.vent0;
+          job.primS = rs0.primS;
+      }
+       
       if (!job.props.length) job = null;
       frontera(); buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); glUpload(); V.dirty = true; request();
     }
@@ -605,7 +620,7 @@
       if (R.done === false) {   /* etapa consolidada con presupuesto concedido agotado: estado conservado y continuación automática desde s0; las regiones no muestran densidad parcial */
         aplicarResultado(R, false); C.prND = false; frontera(); buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); glUpload(); V.dirty = true; request();   /* T605: las celdas consolidadas muestran su color; las pendientes, indisponibilidad */
         FRZ = { key: [M.L, M.K, M.B, G, p, M.j].join('|'), next: R.next, nextProp: R.nextProp, prND: R.prND, vent0: R.vent0, props: R.props || job.props, acc: { fMult: R.accMult || (FRZ && FRZ.acc && FRZ.acc.fMult) || null, fFam: R.accFam || (FRZ && FRZ.acc && FRZ.acc.fFam) || null, fPr: R.accPr || (FRZ && FRZ.acc && FRZ.acc.fPr) || null, fCo: R.accCo || (FRZ && FRZ.acc && FRZ.acc.fCo) || null } }; M.scanSkip = true;
-        job.s0 = '0'; job.s0Prop = R.nextProp || job.s0Prop; job.vent0 = R.vent0; job.accMult = FRZ.acc.fMult; job.accFam = FRZ.acc.fFam; job.accPr = FRZ.acc.fPr; job.accCo = FRZ.acc.fCo; job.props = R.props || job.props; if (R.primS !== undefined) job.primS = R.primS;
+        job.s0 = '0'; job.s0Prop = R.nextProp || job.s0Prop; job.vent0 = R.vent0; job.accMult = FRZ.acc.fMult; job.accFam = FRZ.acc.fFam; job.accPr = FRZ.acc.fPr; job.accCo = FRZ.acc.fCo; job.props = R.props || job.props; job.primS = FRZ.primS;
         stat(' · ' + Lg('etapa consolidada hasta el entero ', 'stage consolidated up to integer ') + R.next + ' / ' + M.K + ' · ' + Lg('continúa', 'continuing')); ttRunJob(job, onScan); return; }
       FRZ = null; aplicarResultado(R, true);
       var prev = RESC[resKey] || { cnt: { mult: null, fam: null, pr: null, co: null }, disp: { mult: false, fam: false, pr: false, co: false } };
