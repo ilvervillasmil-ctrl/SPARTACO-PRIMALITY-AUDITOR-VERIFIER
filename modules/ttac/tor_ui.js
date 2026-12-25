@@ -1281,15 +1281,7 @@
       var wc = kd === 'c' ? C.wts : C.wPr, oc = 4 * k; if (mode === 'st') return idvRgb(wc[oc] / wc[oc + 3], wc[oc + 1] / wc[oc + 3], wc[oc + 2] / wc[oc + 3]); ci = wc[oc] > 0.5 ? 0 : wc[oc + 3] > 0.5 ? 3 : wc[oc + 1] > 0.5 ? 1 : 2;
       if (ci === 2 && !(C.low && C.low[k])) ci = idvClase(ni, IDV.num ? xi : BigInt(xi), IDV.num ? C.iy[k] : BigInt(C.iy[k]), IDV.num ? C.iz[k] : BigInt(C.iz[k]), kd === 'c' ? mode : 'pr', kd === 'c' ? 0 : 1);   /* entero individual cuyo resultado regional aún no está: su clase individual por identidad */
       return U.onlyInc && ci !== 0 && ci !== 3 ? -1 : ci; }
-    var n = kd === 'c' &&
-            !(mode === 'pr' &&
-              U.onlyInc &&
-              U.sec === 'none' &&
-              U.view === 'all' &&
-              U.layer < 0 &&
-              IDV.stT * IDV.fr.S / DIST < 2)
-      ? idvCubo(k, sx, sy)
-      : idvToro(k, sx, sy);
+    var n = kd === 'c' ? idvCubo(k, sx, sy) : idvToro(k, sx, sy);
 
     IDV.reg++;
     IDV.nU = n;
