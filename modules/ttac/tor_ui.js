@@ -799,6 +799,7 @@
       dx: null, dy: null, dz: null, vis: null, listo: 0, nvis: 0, rgba: null, wts: null, wPr: null, tx: null, ty: null, tz: null };
     buildSep(); buildTorusDom();
     recuperarConservado(G, N);
+    if (SIGMA) acoplarSigma(); 
     buildVis(); colorize(); buildTorus(); infoPanel(); selInfo(); V.dirty = true; request(); glUpload(); medirBytes(); syncZoomMax();
     function stat(extra) { M.ms = Math.round(performance.now() - t0); $('tt-status').textContent = Lg('Cálculo matemático: ', 'Mathematical computation: ') + M.ms + ' ms · ' + Lg('celdas gráficas: ', 'graphic cells: ') + fmtB(BigInt(N)) + ' ' + Lg('de ', 'of ') + fmtB(M.K) + ' ' + Lg('enteros', 'integers') + (M.indiv ? ' (' + Lg('individual: un elemento por entero en Φ_B(n)', 'individual: one element per integer at Φ_B(n)') + ')' : ' (' + Lg('regional: presupuesto de ', 'regional: budget of ') + (CM < cellMax() ? Lg('proceso ', 'processing ') + U.frameMs + ' ms/' + Lg('fotograma', 'frame') + ' (' + Math.round(REP.nsElem || NS_ELEM0) + ' ns/' + Lg('elemento', 'element') + (REP.nsMedido ? Lg(', medido', ', measured') : Lg(', estimado', ', estimated')) + ', Canvas 2D)' : Lg('memoria ', 'memory ') + Math.round(budgetBytes() / 1048576) + ' MB') + ' → ' + G + '³ ' + Lg('regiones, partición exacta ⌊iB/G⌋; al acercar, la región visible se refina a enteros individuales', 'regions, exact partition ⌊iB/G⌋; zooming in refines the visible region to individual integers') + ')') + (extra || ''); $('tt-notes').innerHTML = M.notes.map(function (s) { return '<div>⚠ ' + esc(s) + '</div>'; }).join(''); }
     var resKey = [M.L, M.B, M.p, M.j, G].join('|'), hitR = RESC[resKey];
@@ -1233,19 +1234,59 @@
     return salida(copia(SIGMA));
   }
   
+  var SIGMA_ORI = null;    /* orientación elegida para aislar: XY, XZ o YZ */
+
+  function secKExacto() {
+    var v = U.secK;
+    if (typeof v === 'bigint') return v < 0n ? 0n : v;
+    if (typeof v === 'string') { var ts = v.trim(); if (!/^[0-9]+$/.test(ts)) return 0n; return BigInt(ts); }
+    var nv = Number(v);
+    if (!isFinite(nv)) return 0n;
+    return BigInt(Math.max(0, Math.floor(nv)));
+  }
+  function ejeSec(a) { return a === 'XY' ? 'z' : a === 'XZ' ? 'y' : 'x'; }
+  function sigmaMismoDominio() { return !!(SIGMA && SIGMA.L === M.L && SIGMA.B === M.B); }
+  function acoplarSigma() {
+    var sel = $('tt-sec'), kin = $('tt-k'), lock = $('tt-sq-lock'), st = $('tt-sq-status');
+    if (SIGMA && !sigmaMismoDominio()) {
+      U.sec = 'none';
+      if (sel) sel.value = 'none';
+      if (st) st.textContent = Lg('otro dominio', 'other domain');
+      if (lock) lock.textContent = SIGMA_LOCK ? Lg('Desfijar', 'Unlock') : Lg('Fijar', 'Lock');
+      return;
+    }
+    if (SIGMA) {
+      U.sec = ejeSec(SIGMA.a);
+      U.secK = SIGMA.k;
+      SIGMA_ORI = SIGMA.a;
+      if (sel) sel.value = U.sec;
+      if (kin) kin.value = String(SIGMA.k);
+      if (st) st.textContent = SIGMA.a + ' · ' + ejeSec(SIGMA.a) + ' = ' + String(SIGMA.k) + (SIGMA_LOCK ? ' · ' + Lg('fijada', 'locked') : '') + ' · B² = ' + String(SIGMA.B * SIGMA.B);
+    } else if (st) st.textContent = SIGMA_ORI ? SIGMA_ORI : '';
+    if (lock) lock.textContent = SIGMA_LOCK ? Lg('Desfijar', 'Unlock') : Lg('Fijar', 'Lock');
+  }
+  function restaurarSigma() {
+    seccionCuadrada('restaurar');
+    SIGMA_ORI = null;
+    U.sec = 'none';
+    if ($('tt-sec')) $('tt-sec').value = 'none';
+    acoplarSigma();
+  }
+  
+  
   /* Filtros (frontera, secciones, diagonales, capas) sobre coordenadas ARITMÉTICAS: con G = B coinciden con el índice; con regiones, una región
      se conserva si contiene posiciones de la sección/capa (cotas BigInt) y el refinamiento aplica el filtro exacto a cada entero. */
   function buildVis() {
-    var N = C.N, vis = new Uint32Array(N), n = 0, k, ok, G = C.G, sk = BigInt(Math.max(0, Math.floor(U.secK))), secA = null, i, ind = M.indiv, msk = REF.on ? C.refMask : null;
+    var N = C.N, vis = new Uint32Array(N), n = 0, k, ok, G = C.G, sk = secKExacto(), secA = null, i, ind = M.indiv, msk = REF.on ? C.refMask : null, sqFull = sigmaMismoDominio();
     if (sk > M.B - 1n) sk = M.B - 1n;
     if (U.sec === 'x' || U.sec === 'y' || U.sec === 'z') { secA = new Uint8Array(G); for (i = 0; i < G; i++) secA[i] = (C.aLo[i] <= sk && sk <= C.aHi[i]) ? 1 : 0; }
     for (k = 0; k < N; k++) { ok = true;
-      if (msk && msk[k]) continue;                                   /* región sustituida por sus enteros individuales (refinamiento) */
-      if (U.view === 'frontera' && !C.bnd[k]) ok = false; if (U.view === 'interior' && !C.inA[C.ix[k]] + !C.inA[C.iy[k]] + !C.inA[C.iz[k]] > 0) ok = false;
+      if (msk && msk[k]) continue;    /* región sustituida por sus enteros individuales (refinamiento) */
+      if (!sqFull && U.view === 'frontera' && !C.bnd[k]) ok = false; if (!sqFull && U.view === 'interior' && !C.inA[C.ix[k]] + !C.inA[C.iy[k]] + !C.inA[C.iz[k]] > 0) ok = false;
       if (ok && U.sec !== 'none') {
         if (U.sec === 'z') ok = !!secA[C.iz[k]]; else if (U.sec === 'y') ok = !!secA[C.iy[k]]; else if (U.sec === 'x') ok = !!secA[C.ix[k]];
         else if (U.sec === 'xy') ok = ind ? C.ix[k] === C.iy[k] : !!C.meet[C.ix[k] + G * C.iy[k]]; else if (U.sec === 'xz') ok = ind ? C.ix[k] === C.iz[k] : !!C.meet[C.ix[k] + G * C.iz[k]]; else if (U.sec === 'yz') ok = ind ? C.iy[k] === C.iz[k] : !!C.meet[C.iy[k] + G * C.iz[k]]; }
-      if (ok && U.layer >= 0) ok = C.layLo[k] <= U.layer && U.layer <= C.layHi[k];
+      if (!sqFull && ok && U.layer >= 0) ok = C.layLo[k] <= U.layer && U.layer <= C.layHi[k];                        
       if (ok && U.onlyInc && !idvActivo(U.mode)) {
         var nm = U.mode;
         var cnt = C.cnt && C.cnt[nm];
@@ -1537,13 +1578,13 @@
   }
   function refAxis(t0, m, B) { var o = { b: new Uint8Array(m), i: new Uint8Array(m), d: new Float64Array(m), t: [] }, i, t, e, B1 = B - 1n; for (i = 0; i < m; i++) { t = t0 + BigInt(i); o.t.push(t); o.b[i] = (t === 0n || t === B1) ? 1 : 0; o.i[i] = (t >= 1n && t <= B - 2n) ? 1 : 0; e = 2n * t - B1; if (e < 0n) e = -e; o.d[i] = Number(e) / 2; } return o; }
   function refVis() {   /* filtros exactos por entero (coordenadas aritméticas) */
-    var nx = REF.nx, ny = REF.ny, nz = REF.nz, X = refAxis(REF.x0, nx, M.B), Y = refAxis(REF.y0, ny, M.B), Z = refAxis(REF.z0, nz, M.B), vis = new Uint32Array(REF.n), n = 0, x, y, z, o = 0, ok, sk = BigInt(Math.max(0, Math.floor(U.secK))), f, mt;
+    var nx = REF.nx, ny = REF.ny, nz = REF.nz, X = refAxis(REF.x0, nx, M.B), Y = refAxis(REF.y0, ny, M.B), Z = refAxis(REF.z0, nz, M.B), vis = new Uint32Array(REF.n), n = 0, x, y, z, o = 0, ok, sk = secKExacto(), f, mt, sqFull = sigmaMismoDominio();
     if (sk > M.B - 1n) sk = M.B - 1n;
     for (z = 0; z < nz; z++) for (y = 0; y < ny; y++) for (x = 0; x < nx; x++, o++) { ok = true;
-      if (U.view === 'frontera') ok = !!(X.b[x] | Y.b[y] | Z.b[z]); else if (U.view === 'interior') ok = !!(X.i[x] & Y.i[y] & Z.i[z]);
+      if (!sqFull && U.view === 'frontera') ok = !!(X.b[x] | Y.b[y] | Z.b[z]); else if (!sqFull && U.view === 'interior') ok = !!(X.i[x] & Y.i[y] & Z.i[z]);                                                                               
       if (ok && U.sec !== 'none') ok = U.sec === 'x' ? X.t[x] === sk : U.sec === 'y' ? Y.t[y] === sk : U.sec === 'z' ? Z.t[z] === sk : U.sec === 'xy' ? X.t[x] === Y.t[y] : U.sec === 'xz' ? X.t[x] === Z.t[z] : Y.t[y] === Z.t[z];
-      if (ok && U.layer >= 0) ok = Math.round(Math.max(X.d[x], Y.d[y], Z.d[z])) === U.layer;
-      if (ok && U.onlyInc) { f = REF.flags[o]; mt = U.mode === 'mult' ? f & 4 : U.mode === 'fam' ? f & 8 : U.mode === 'pr' ? (refPrCl(o, false) === 0 ? 1 : 0) : U.mode === 'co' ? f & 16 : 0; ok = !!mt; }
+      if (!sqFull && ok && U.layer >= 0) ok = Math.round(Math.max(X.d[x], Y.d[y], Z.d[z])) === U.layer;
+      if (!sqFull && ok && U.onlyInc) { f = REF.flags[o]; mt = U.mode === 'mult' ? f & 4 : U.mode === 'fam' ? f & 8 : U.mode === 'pr' ? (refPrCl(o, false) === 0 ? 1 : 0) : U.mode === 'co' ? f & 16 : 0; ok = !!mt; }
       if (ok) vis[n++] = o; }
     REF.vis = vis; REF.nvis = n; GL.pixDirty = true;
   }
@@ -2442,8 +2483,8 @@
       if (Math.abs(dr) < 1e-15) { if (w0 < lo || w0 > hi) { zin = Infinity; break; } continue; }
       t1 = (lo - w0) / dr; t2 = (hi - w0) / dr; if (t1 > t2) { var tt = t1; t1 = t2; t2 = tt; } if (t1 > zin) { zin = t1; ent = i; } if (t2 < zout) zout = t2; }
     var Z; if (zin <= zout && isFinite(zin)) Z = zin; else { var nu = 0, de = 0; for (i = 0; i < 3; i++) { nu += ((T[6 + i] + T[9 + i]) / 2 - T[i]) * T[3 + i]; de += T[3 + i] * T[3 + i]; } Z = de > 0 ? nu / de : 0; ent = -1; }   /* sin corte: punto del rayo más próximo al centro, acotado a la caja */
-    var sec = U.sec, sk = Math.max(0, Math.floor(U.secK)), u, o2, cv, j2;
-    if (IDV.num) { var c3 = IDV.c3; if (sk > Bn - 1) sk = Bn - 1;
+    var sec = U.sec, sk = secKExacto(), u, o2, cv, j2;
+    if (IDV.num) { var c3 = IDV.c3; if (sk > Bn - 1) sk = Bn - 1; if (typeof sk === 'bigint') sk = Number(sk);
       for (i = 0; i < 3; i++) { j2 = ia[i]; var L0 = IDV.aLoF[j2], dim = IDV.aHiF[j2] - L0; u = (T[i] + Z * T[3 + i] - T[6 + i]) / (T[9 + i] - T[6 + i]); if (!(u > 0)) u = 0; o2 = Math.floor(u * dim); if (o2 > dim - 1) o2 = dim - 1; cv = L0 + o2;
         c3[i] = cv; }   /* x = a_lo + ⌊u·(a_hi − a_lo + 1)⌋: identidad de la muestra (centro del píxel) en la caja exacta de la región, T-TAC-22.9 III */
       if (sec === 'x' || sec === 'y' || sec === 'z') { var ax = sec === 'x' ? 0 : sec === 'y' ? 1 : 2; if (sk >= IDV.aLoF[ia[ax]] && sk < IDV.aHiF[ia[ax]]) c3[ax] = sk; }
@@ -2543,8 +2584,8 @@
   function idvToro(k, sx, sy) {   /* identidad visible del píxel en la región k del toroide de dominio: inversión de (θ, φ) por Newton desde el centro de la región, u = ⌊B·θ/2π⌋, v = ⌊B²·φ/2π⌋ */
     var F = IDV.fr, ix = C.ix[k], iy = C.iy[k], iz = C.iz[k];
     if (IDV.stT * F.S / DIST < 2) {   /* elemento de menos de 2 px: el punto dibujado es la posición de la región; su identidad es la del entero central de la región (T-RNAVE: posición ↔ identidad), estable al girar */
-      if (IDV.num) { var xm = Math.floor((IDV.aLoF[ix] + IDV.aHiF[ix] - 1) / 2), ym = Math.floor((IDV.aLoF[iy] + IDV.aHiF[iy] - 1) / 2), zm = Math.floor((IDV.aLoF[iz] + IDV.aHiF[iz] - 1) / 2); IDV.xc = xm; IDV.yc = ym; IDV.zc = zm; return IDV.Lc + xm + IDV.Bc * ym + IDV.Bc * IDV.Bc * zm; }
-      var xb = (C.aLo[ix] + C.aHi[ix]) / 2n, yb0 = (C.aLo[iy] + C.aHi[iy]) / 2n, zb0 = (C.aLo[iz] + C.aHi[iz]) / 2n; IDV.xc = xb; IDV.yc = yb0; IDV.zc = zb0; return M.L + xb + M.B * yb0 + M.B * M.B * zb0; }
+      if (IDV.num) { var xm = Math.floor((IDV.aLoF[ix] + IDV.aHiF[ix] - 1) / 2), ym = Math.floor((IDV.aLoF[iy] + IDV.aHiF[iy] - 1) / 2), zm = Math.floor((IDV.aLoF[iz] + IDV.aHiF[iz] - 1) / 2), sks = secKExacto(); if (U.sec === 'x' && sks >= BigInt(IDV.aLoF[ix]) && sks < BigInt(IDV.aHiF[ix])) xm = Number(sks); else if (U.sec === 'y' && sks >= BigInt(IDV.aLoF[iy]) && sks < BigInt(IDV.aHiF[iy])) ym = Number(sks); else if (U.sec === 'z' && sks >= BigInt(IDV.aLoF[iz]) && sks < BigInt(IDV.aHiF[iz])) zm = Number(sks); IDV.xc = xm; IDV.yc = ym; IDV.zc = zm; return IDV.Lc + xm + IDV.Bc * ym + IDV.Bc * IDV.Bc * zm; }
+      var xb = (C.aLo[ix] + C.aHi[ix]) / 2n, yb0 = (C.aLo[iy] + C.aHi[iy]) / 2n, zb0 = (C.aLo[iz] + C.aHi[iz]) / 2n, skb0 = secKExacto(); if (U.sec === 'x' && skb0 >= C.aLo[ix] && skb0 <= C.aHi[ix]) xb = skb0; else if (U.sec === 'y' && skb0 >= C.aLo[iy] && skb0 <= C.aHi[iy]) yb0 = skb0; else if (U.sec === 'z' && skb0 >= C.aLo[iz] && skb0 <= C.aHi[iz]) zb0 = skb0; IDV.xc = xb; IDV.yc = yb0; IDV.zc = zb0; return M.L + xb + M.B * yb0 + M.B * M.B * zb0; }
     var m = F.mT, Bn = F.Bn, TWO = 2 * Math.PI, th = TWO * IDV.fxT[C.ix[k]], ph = TWO * (IDV.fxT[C.iy[k]] / Bn + IDV.fxT[C.iz[k]] - 0.5 / Bn), tx = sx + 0.5, ty = sy + 0.5, it, j00 = 1, j01 = 0, j10 = 0, j11 = 1, det = 1;
     for (it = 0; it < 4; it++) {
       var ct = Math.cos(th), st = Math.sin(th), cp = Math.cos(ph), sp = Math.sin(ph), w = 2.1 + 0.55 * cp, P0 = w * ct, P1 = 0.55 * sp, P2 = w * st, A0 = -w * st, A2 = w * ct, B0 = -0.55 * sp * ct, B1 = 0.55 * cp, B2 = -0.55 * sp * st;
@@ -2555,8 +2596,8 @@
       var dth = (j11 * ex - j01 * ey) / det, dph = (-j10 * ex + j00 * ey) / det; if (Math.abs(dth) > 0.2) dth = 0.2 * Math.sign(dth); if (Math.abs(dph) > 0.2) dph = 0.2 * Math.sign(dph);   /* paso acotado: permanece en la hoja frontal del elemento */
       th += dth; ph += dph; }
     var fu = th / TWO, fv = ph / TWO; fu -= Math.floor(fu); fv -= Math.floor(fv);
-    var sec = U.sec, sk = Math.max(0, Math.floor(U.secK));
-    if (IDV.num) { var Bc = IDV.Bc, B2 = Bc * Bc, u = Math.floor(fu * Bc), v = Math.floor(fv * B2); if (u > Bc - 1) u = Bc - 1; if (v > B2 - 1) v = B2 - 1; if (sk > Bc - 1) sk = Bc - 1;
+    var sec = U.sec, sk = secKExacto();
+    if (IDV.num) { var Bc = IDV.Bc, B2 = Bc * Bc, u = Math.floor(fu * Bc), v = Math.floor(fv * B2); if (u > Bc - 1) u = Bc - 1; if (v > B2 - 1) v = B2 - 1; if (sk > Bc - 1) sk = Bc - 1; if (typeof sk === 'bigint') sk = Number(sk);
       var y = v % Bc, z = (v - y) / Bc, cl = function (t, i) { return Math.max(IDV.aLoF[i], Math.min(IDV.aHiF[i] - 1, t)); };   /* la identidad pertenece a la región representada por el elemento frontal */
       u = cl(u, ix); y = cl(y, iy); z = cl(z, iz);
       if (sec === 'x') u = cl(sk, ix); else if (sec === 'y') y = cl(sk, iy); else if (sec === 'z') z = cl(sk, iz); else if (sec === 'xy') y = cl(u, iy); else if (sec === 'xz') z = cl(u, iz); else if (sec === 'yz') z = cl(y, iz);
@@ -3372,8 +3413,7 @@
     If the class is still pending, it calls resolverSeleccion.
   */
   /* Selección: la clasificación se calcula UNA vez al cambiar n (no por fotograma). */
-  function setSel(n, region) { if (n !== M.sel) V.follow = ''; M.sel = n; M.selRegion = region || null; M.selCl = n === null ? null : classify(n); M.selFac = {}; if (M.selCl) M.selCl.fac.forEach(function (f) { M.selFac[f[0]] = 1; }); if (M.selCl && (M.selCl.st === 'nd' || M.selCl.st === 'rechazada')) resolverSeleccion(n); }
- 
+  function setSel(n, region) { if (n !== M.sel) V.follow = ''; M.sel = n; M.selRegion = region || null; M.selCl = n === null ? null : classify(n); M.selFac = {}; if (M.selCl) M.selCl.fac.forEach(function (f) { M.selFac[f[0]] = 1; }); if (M.selCl && (M.selCl.st === 'nd' || M.selCl.st === 'rechazada')) resolverSeleccion(n); if (n !== null && SIGMA_ORI && !(SIGMA_LOCK && SIGMA)) { try { seccionCuadrada('aislar', M.L, M.B, n, SIGMA_ORI); acoplarSigma(); if (C) buildVis(); } catch (e) {} } }
   
   /* Solicitud matemática individual independiente de píxeles, zoom y recorrido global. */
   var AUD_PENDING = new Map();
@@ -3879,7 +3919,18 @@
       '<label class="tt-f">' + Lg('Vista', 'View') + ' <select id="tt-view"><option value="all">' + Lg('todo', 'all') + '</option><option value="frontera">' + Lg('solo frontera', 'boundary only') + '</option><option value="interior">' + Lg('solo interior', 'interior only') + '</option></select></label>' +
       '<label class="tt-f">' + Lg('Sección', 'Section') + ' <select id="tt-sec"><option value="none">' + Lg('ninguna', 'none') + '</option><option value="z">z = k</option><option value="y">y = k</option><option value="x">x = k</option><option value="xy">x = y</option><option value="xz">x = z</option><option value="yz">y = z</option></select></label>' +
       '<label class="tt-f">k <input id="tt-k" type="number" min="0" value="0" style="width:80px"></label>' +
-      '<label class="tt-f">' + Lg('Capa (−1 = todas)', 'Layer (−1 = all)') + ' <input id="tt-lay" type="number" min="-1" value="-1" style="width:80px"></label>' +
+      '<label class="tt-f">k <input id="tt-k" type="text" inputmode="numeric" value="0" style="width:80px"></label>' +
+      '<div class="tt-f" id="tt-sq-controls">' +
+        '<button type="button" class="btn secondary mini" id="tt-sq-xy">XY</button>' +
+        '<button type="button" class="btn secondary mini" id="tt-sq-xz">XZ</button>' +
+        '<button type="button" class="btn secondary mini" id="tt-sq-yz">YZ</button>' +
+        '<button type="button" class="btn secondary mini" id="tt-sq-isolate">' + Lg('Aislar', 'Isolate') + '</button>' +
+        '<button type="button" class="btn secondary mini" id="tt-sq-lock">' + Lg('Fijar', 'Lock') + '</button>' +
+        '<button type="button" class="btn secondary mini" id="tt-sq-prev">◀</button>' +
+        '<button type="button" class="btn secondary mini" id="tt-sq-next">▶</button>' +
+        '<button type="button" class="btn secondary mini" id="tt-sq-restore">' + Lg('Restaurar', 'Restore') + '</button>' +
+        '<span id="tt-sq-status"></span>' +
+      '</div>' +
       '<label class="tt-f">' + Lg('Separación', 'Separation') + ' <select id="tt-sepm"><option value="caras">' + Lg('seis caras', 'six faces') + '</option><option value="capasZ">' + Lg('capas z', 'z layers') + '</option><option value="capasY">' + Lg('capas y', 'y layers') + '</option><option value="capasX">' + Lg('capas x', 'x layers') + '</option><option value="conc">' + Lg('capas concéntricas', 'concentric layers') + '</option></select></label>' + sl('tt-sep', '', 0, 1, 0.01, 0) +
       '<label class="tt-f">' + Lg('Toroide', 'Torus') + ' <select id="tt-tk"><option value="gen">' + Lg('generadores (primos)', 'generators (primes)') + '</option><option value="lab">' + Lg('primos del Laboratorio', 'Lab primes') + '</option><option value="uis">' + Lg('primos certificados UIS', 'certified UIS primes') + '</option><option value="prim">' + Lg('residuos primoriales', 'primorial residues') + '</option><option value="dom" selected>' + Lg('dominio completo (u = x, v = y + B·z)', 'full domain (u = x, v = y + B·z)') + '</option></select></label>' + '<label class="tt-f">' + Lg('Certificados UIS', 'UIS certificates') + ' <input id="tt-cf" type="file" accept=".json,application/json" multiple></label><span id="tt-cfs" class="tt-dim"></span>' +
       sl('tt-alpha', Lg('Transparencia', 'Transparency'), 0.05, 1, 0.05, 0.55) + '</div>' +
@@ -3935,8 +3986,71 @@
     q('tt-rend').onchange = function () { setRenderer(q('tt-rend').value); };
     q('tt-mode').onchange = function () { U.mode = q('tt-mode').value; buildVis(); colorize(); buildTorus(); V.dirty = true; request(); if (C && propsFaltantes(null).length && (!scanActive || (scanProps && scanProps.indexOf(propsFaltantes(null)[0]) < 0))) recompute(); };
     q('tt-view').onchange = function () { U.view = q('tt-view').value; buildVis(); V.dirty = true; request(); };
-    q('tt-sec').onchange = function () { U.sec = q('tt-sec').value; buildVis(); V.dirty = true; request(); };
-    q('tt-k').onchange = function () { U.secK = Math.max(0, Number(q('tt-k').value) || 0); buildVis(); V.dirty = true; request(); };
+    q('tt-sec').onchange = function () {
+      var v = q('tt-sec').value;
+      if (SIGMA_LOCK && SIGMA && sigmaMismoDominio()) { acoplarSigma(); buildVis(); V.dirty = true; request(); return; }
+      U.sec = v;
+      if (v === 'none') { seccionCuadrada('restaurar'); SIGMA_ORI = null; }
+      else if (v === 'z' || v === 'y' || v === 'x') {
+        SIGMA_ORI = v === 'z' ? 'XY' : v === 'y' ? 'XZ' : 'YZ';
+        var kk = secKExacto();
+        if (kk >= M.B) kk = M.B - 1n;
+        SIGMA = { L: M.L, B: M.B, a: SIGMA_ORI, k: kk };
+        SIGMA_LOCK = false;
+        U.secK = kk;
+      } else { SIGMA = null; SIGMA_LOCK = false; SIGMA_ORI = null; }
+      acoplarSigma();
+      buildVis(); V.dirty = true; request();
+    };
+    q('tt-k').onchange = function () {
+      var tx = String(q('tt-k').value).trim();
+      if (!/^[0-9]+$/.test(tx)) { q('tt-k').value = String(secKExacto()); return; }
+      var kk = BigInt(tx);
+      U.secK = kk;
+      if (SIGMA && sigmaMismoDominio() && kk < M.B) SIGMA.k = kk;
+      acoplarSigma();
+      buildVis(); V.dirty = true; request();
+    };
+    function sqAplicar(r) {
+      acoplarSigma();
+      if (r && r.fuera && q('tt-sq-status')) q('tt-sq-status').textContent = Lg('fuera del dominio de secciones', 'outside the section range');
+      if (r && r.otroDominio && q('tt-sq-status')) q('tt-sq-status').textContent = Lg('otro dominio', 'other domain');
+      if (C) buildVis();
+      V.dirty = true; request();
+    }
+    function sqOri(ori) {
+      if (SIGMA_LOCK && SIGMA) { acoplarSigma(); return; }
+      SIGMA_ORI = ori;
+      if (M.sel !== null) {
+        try { sqAplicar(seccionCuadrada('aislar', M.L, M.B, M.sel, ori)); }
+        catch (e) { if (q('tt-sq-status')) q('tt-sq-status').textContent = String(e.message || e); }
+      } else acoplarSigma();
+    }
+    q('tt-sq-xy').onclick = function () { sqOri('XY'); };
+    q('tt-sq-xz').onclick = function () { sqOri('XZ'); };
+    q('tt-sq-yz').onclick = function () { sqOri('YZ'); };
+    q('tt-sq-isolate').onclick = function () {
+      if (!SIGMA_ORI || M.sel === null) { if (q('tt-sq-status')) q('tt-sq-status').textContent = Lg('elige XY, XZ o YZ y una identidad', 'choose XY, XZ or YZ and an identity'); return; }
+      try { sqAplicar(seccionCuadrada('aislar', M.L, M.B, M.sel, SIGMA_ORI)); }
+      catch (e) { if (q('tt-sq-status')) q('tt-sq-status').textContent = String(e.message || e); }
+    };
+    q('tt-sq-lock').onclick = function () {
+      try {
+        if (SIGMA_LOCK) sqAplicar(seccionCuadrada('desfijar', M.L, M.B, M.sel, SIGMA_ORI));
+        else sqAplicar(seccionCuadrada('fijar', M.L, M.B, M.sel, SIGMA_ORI || (SIGMA && SIGMA.a)));
+      } catch (e) { if (q('tt-sq-status')) q('tt-sq-status').textContent = String(e.message || e); }
+    };
+    q('tt-sq-prev').onclick = function () {
+      try { sqAplicar(seccionCuadrada('navegar', M.L, M.B, M.sel, SIGMA ? SIGMA.a : SIGMA_ORI, -1n)); }
+      catch (e) { if (q('tt-sq-status')) q('tt-sq-status').textContent = String(e.message || e); }
+    };
+    q('tt-sq-next').onclick = function () {
+      try { sqAplicar(seccionCuadrada('navegar', M.L, M.B, M.sel, SIGMA ? SIGMA.a : SIGMA_ORI, 1n)); }
+      catch (e) { if (q('tt-sq-status')) q('tt-sq-status').textContent = String(e.message || e); }
+    };
+    q('tt-sq-restore').onclick = function () { restaurarSigma(); if (C) buildVis(); V.dirty = true; request(); };
+    
+    
     q('tt-lay').onchange = function () { U.layer = Number(q('tt-lay').value); buildVis(); V.dirty = true; request(); };
     q('tt-sepm').onchange = function () { U.sepMode = q('tt-sepm').value; buildSep(); V.dirty = true; request(); };
     rd('tt-sep', function (v) { U.sep = v; V.dirty = true; request(); });
@@ -3995,6 +4109,7 @@
     document.querySelectorAll('#view-tor input, #view-tor select').forEach(function (e) { if (e.id) st[e.id] = e.type === 'checkbox' ? e.checked : e.value; });
     hideTor(); sec.remove(); $('tab-tor').remove(); built = false; wired = false; build(); wire();
     Object.keys(st).forEach(function (id) { var e = $(id); if (!e) return; if (e.type === 'checkbox') e.checked = st[id]; else e.value = st[id]; var o = $(id + '-o'); if (o) o.textContent = st[id]; });
+    acoplarSigma();
     $('tt-play').textContent = V.playing ? '⏸' : '▶'; subtab = sub;
     document.querySelectorAll('#view-tor .tt-sub button').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-st') === sub); }); ['geo', 'teo', 'exp'].forEach(function (s) { $('tt-' + s).classList.toggle('hidden', s !== sub); });
     glWant = rend; if (visible) { sec.classList.remove('hidden'); $('view-tor').classList.remove('hidden'); $('tab-tor').classList.add('active'); recompute(); showTor(); } else { recompute(); }
