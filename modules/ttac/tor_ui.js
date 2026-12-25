@@ -150,7 +150,7 @@
     if (IDV.selSpf && IDV.selSpf.k === String(k)) sp = IDV.selSpf.q;
     if (cI === undefined || (cI === 1 && !sp)) { loc = idvLocal(k, pre);
       if (loc) { if (cI === undefined) { cI = loc.c; via = Lg('procedimiento canónico del Worker \'ids\' en el hilo principal', 'canonical \'ids\' Worker procedure on the main thread'); if (loc.c === 0 || loc.c === 1 || loc.c === 4) { if (IDV.cap && (!(IDV.max < Infinity) || IDV.pr.size + IDV.vuelo.size < IDV.max) && !IDV.vuelo.has(k) && !IDV.qs.has(k) && !IDV.suspS.has(k)) idvConservar(k, loc.c); } } if (loc.sp) sp = loc.sp; } }
-    if (cI === 1 && sp) fac = idvFacTPART(k, sp, Math.max(0, pre - (performance.now() - t0)));
+    if (cI === 1 && sp) fac = idvFacTPART(k, sp);
     var fmt = function (f) { return f[0] + (f[1] > 1 ? '^' + f[1] : ''); }, pr0 = ' · T-TAC (' + via + ')';
     if (cI === 0) return { st: 'primo', txt: Lg('primo', 'prime') + pr0 + ext, fac: [[typeof k === 'number' ? k : k <= 9007199254740991n ? Number(k) : k, 1]] };
     if (cI === 1) return { st: 'compuesto', txt: Lg('compuesto', 'composite') + (fac ? ' = ' + fac.map(fmt).join(' · ') : '') + (sp ? ' · ' + Lg('familia T-PART F_', 'T-PART family F_') + sp + ' (spf = ' + sp + ')' : '') + pr0 + ext, fac: fac || [] };
@@ -167,17 +167,23 @@
     if (r.hechos < 1) { IDV.localesSusp++; return null; } var f = r.flags[0];
     return { c: f & 1 ? 0 : f & 2 ? 1 : f & 64 ? 2 : 4, sp: r.spf[0] || 0 };
   }
-  function idvFacTPART(k, q0, presu) {   /* T-PART: n = q·k con q = spf(n); se repite sobre el cofactor con el cursor de la base avanzando desde q (L-MARK: sin reinicio).
-       Solo con la base del hilo principal (window.__IDVB) y dentro del presupuesto; si no la cubre o no termina: null (la cadena no se informa, la clase sí). */
-    var IB = window.__IDVB; if (!IB || !IB.nq) return null; var big = typeof k !== 'number', m = k, fac = [], i, q, e, lo = 0, hi = IB.nq - 1, t0 = performance.now(), c = 0;
-    while (lo < hi) { var md = (lo + hi) >> 1; if (IB.q[md] < q0) lo = md + 1; else hi = md; } i = lo;
-    for (; i < IB.nq; i++) { q = IB.q[i];
-      if (big && m <= 9007199254740991n) { big = false; m = Number(m); }
-      if (big) { var qb = BigInt(q); if (qb * qb > m) break; if (m % qb === 0n) { e = 0; while (m % qb === 0n) { m /= qb; e++; } fac.push([q, e]); } }
-      else { if (q * q > m) break; if (m % q === 0) { e = 0; while (m % q === 0) { m /= q; e++; } fac.push([q, e]); } }
-      if ((++c & 65535) === 0 && performance.now() - t0 > presu) return null; }
-    if (i >= IB.nq && (big ? BigInt(IB.lim) * BigInt(IB.lim) < m : IB.lim * IB.lim < m)) return null;   /* la base no cubre el cofactor */
-    if (big ? m > 1n : m > 1) fac.push([m, 1]);
+  function idvFacTPART(k, q0, presu) {
+    var m = BigInt(k), q = BigInt(q0), fac = [];
+    while (m > 1n) {
+      if (q * q > m) {
+        fac.push([m, 1]);
+        break;
+      }
+      if (m % q === 0n) {
+        var e = 0;
+        while (m % q === 0n) {
+          m /= q;
+          e++;
+        }
+        fac.push([q, e]);
+      }
+      q = q === 2n ? 3n : q + 2n;
+    }
     return fac;
   }
 
