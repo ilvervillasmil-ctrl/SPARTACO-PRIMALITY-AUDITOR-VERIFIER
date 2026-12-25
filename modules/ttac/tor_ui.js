@@ -279,7 +279,7 @@
         if (IB.mem !== d.memBytes) { IB.mem = d.memBytes; IB.adm = {}; }
         if (CASw && CASw.baseCabe && rNec > IB.lim && !CASw.baseCabe(rNec, d.memBytes)) {
           var kA = String(rNec); if (IB.adm[kA] !== undefined) rAdm = IB.adm[kA]; else { var aLo = IB.lim > 1 ? IB.lim : 1, aHi = rNec; while (aHi - aLo > 1) { var aMd = Math.floor((aLo + aHi) / 2); if (CASw.baseCabe(aMd, d.memBytes)) aLo = aMd; else aHi = aMd; } rAdm = aLo; IB.adm[kA] = aLo; } }
-        var rMin = Math.floor(Math.sqrt(rNec)) + 1; if (rAdm < rMin) rAdm = rMin;   /* mínimo: primos que criban los pisos del tramo (n^{1/4}); la memoria solo condiciona la ejecución */
+        
         IC.rAdm = rAdm; medirI('admision', tOp, String(rNec)); }
       if (IB.nq === 0) {   /* semilla de la base: motor original (T.raci.primosHasta); cursores L-MARK iniciales: menor múltiplo impar q·t ≥ q² posterior a la semilla */
         tOp = Date.now(); var sm = RC.primosHasta(1000n), ks; IB.q = new Float64Array(sm.length + 64); IB.cur = new Float64Array(sm.length + 64);
