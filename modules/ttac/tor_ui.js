@@ -760,7 +760,7 @@
         if (U.sec === 'z') ok = !!secA[C.iz[k]]; else if (U.sec === 'y') ok = !!secA[C.iy[k]]; else if (U.sec === 'x') ok = !!secA[C.ix[k]];
         else if (U.sec === 'xy') ok = ind ? C.ix[k] === C.iy[k] : !!C.meet[C.ix[k] + G * C.iy[k]]; else if (U.sec === 'xz') ok = ind ? C.ix[k] === C.iz[k] : !!C.meet[C.ix[k] + G * C.iz[k]]; else if (U.sec === 'yz') ok = ind ? C.iy[k] === C.iz[k] : !!C.meet[C.iy[k] + G * C.iz[k]]; }
       if (ok && U.layer >= 0) ok = C.layLo[k] <= U.layer && U.layer <= C.layHi[k];
-      if (ok && U.onlyInc && U.rep === 'den') {
+      if (ok && U.onlyInc && !idvActivo(U.mode)) {
         var nm = U.mode;
         var cnt = C.cnt && C.cnt[nm];
         if (cnt && cnt[k] != null && celdaLista(k, nm)) {
@@ -2331,7 +2331,13 @@
     function b3() { var v = q('tt-B').value.trim(); q('tt-B3').textContent = /^[0-9]+$/.test(v) && BigInt(v) > 0n ? 'B³ = ' + fmtB(BigInt(v) ** 3n) : ''; }
     q('tt-B').addEventListener('input', b3); b3();
     [['tt-Bm', -1n], ['tt-Bp', 1n]].forEach(function (d) { q(d[0]).onclick = function () { var v = q('tt-B').value.trim(); if (!/^[0-9]+$/.test(v)) return; var nb = BigInt(v) + d[1]; if (nb < 1n) return; q('tt-B').value = String(nb); b3(); recompute(); }; });   /* la identidad seleccionada n se conserva (si sale del dominio, se indica) */
-    q('tt-rep').addEventListener('change', function () { U.rep = q('tt-rep').value; colorize(); V.dirty = true; request(); });                       /* cambio gráfico: sin recálculo aritmético */
+    q('tt-rep').addEventListener('change', function () {
+      U.rep = q('tt-rep').value;
+      buildVis();
+      colorize();
+      V.dirty = true;
+      request();
+    });                       /* cambio gráfico: sin recálculo aritmético */
     q('tt-fms').addEventListener('change', function () { U.frameMs = Math.max(10, Number(q('tt-fms').value) || 250); recompute(); });
     q('tt-mem').addEventListener('change', function () { U.budgetMB = Math.max(0, Number(q('tt-mem').value) || 0); recompute(); });                 /* presupuesto físico: cambia la resolución, no la aritmética */
     ['tt-L', 'tt-B', 'tt-p'].forEach(function (id) { q(id).addEventListener('change', function () { recompute(); }); });
