@@ -2553,12 +2553,6 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     if (firstS.length === d) { while (p < d - 1 && firstS.charAt(p) === lastS.charAt(p)) p++; }
     var k = d - p;
     if (s < 6) {      /* modo píxel: exacto (g = 1) o agregado (g > 1) */
-    var pixelKey = JSON.stringify([
-        W, H, s, g, cols, n, G.P, G.fit, G.agg,
-        pageOffset, S.sel, boostMode
-    ]);
-    if (_bf.R !== R || _bf.key !== pixelKey) {
-        
       if (_bf.cap < n) { _bf.cap = n; _bf.cr = new Uint8Array(n); _bf.cg = new Uint8Array(n); _bf.cb = new Uint8Array(n); _bf.ca = new Float32Array(n); }
       var cr = _bf.cr, cg = _bf.cg, cb = _bf.cb, ca = _bf.ca, c, rg;
       for (i = 0; i < n; i++) {
@@ -2574,9 +2568,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         for (v = 0; v < s; v++) for (u = 0; u < s; u++) { o = ((py + v) * W + px + u) * 4; dd[o] = cr[i]; dd[o + 1] = cg[i]; dd[o + 2] = cb[i]; dd[o + 3] = al; }
       }
       _bf.tctx.putImageData(_bf.img, 0, 0); 
-      _bf.R = R;
-      _bf.key = pixelKey;
-      }
+    
       ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; ctx.drawImage(_bf.tmp, 0, 0, W, H);
       var mF = minCell(d, ratio), mS = p > 0 ? minCell(k, ratio) : null;
       info = (en ? 'No room to write the number at ' + s + ' px per cell. Minimum cell to write it: ' : 'Sin espacio para escribir el número a ' + s + ' px por celda. Celda mínima para escribirlo: ') +
