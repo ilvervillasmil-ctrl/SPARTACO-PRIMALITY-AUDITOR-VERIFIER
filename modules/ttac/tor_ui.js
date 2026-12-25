@@ -1068,7 +1068,9 @@
     var T = IDV.t22, r, q; if (!T || !T.tab) return 0;
     if (typeof k === 'number') { if (k < 2) return 0; r = k % T.Q; q = T.tab[r]; return q && k >= q * q ? q : 0; }
     if (typeof k !== 'bigint' || k < 2n) return 0; r = Number(k % T.Qb); q = T.tab[r]; return q && k >= BigInt(q * q) ? q : 0; }
-  function idvActivo(mode) { return U.rep !== 'den'; }   /* todas las modalidades (estructura incluida) por identidad; densidad solo si U.rep = 'den' */
+  function idvActivo(mode) {
+    return U.rep !== 'den' && M.indiv;
+  }  /* todas las modalidades (estructura incluida) por identidad; densidad solo si U.rep = 'den' */
   function idvSync() {   /* dependencias por propiedad: (L, B) direccionamiento; p para múltiplos y familia; j para coprimos; la primalidad no depende de ninguna */
     var dep = [M.L, M.B, M.p, M.j].join('|'); if (dep === IDV.dep) return; IDV.dep = dep;
     var k22 = String(M.L) + '|' + String(M.B); if (!IDV.t22 || IDV.t22.k !== k22) IDV.t22 = idvTabla22(k22);   /* T-TAC-22.3: tabla de residuos por (L, B) */
