@@ -153,7 +153,13 @@
     if (cI === 1 && sp) fac = idvFacTPART(k, sp);
     var fmt = function (f) { return f[0] + (f[1] > 1 ? '^' + f[1] : ''); }, pr0 = ' · T-TAC (' + via + ')';
     if (cI === 0) return { st: 'primo', txt: Lg('primo', 'prime') + pr0 + ext, fac: [[typeof k === 'number' ? k : k <= 9007199254740991n ? Number(k) : k, 1]] };
-    if (cI === 1) return { st: 'compuesto', txt: Lg('compuesto', 'composite') + (fac ? ' = ' + fac.map(fmt).join(' · ') : '') + (sp ? ' · ' + Lg('familia T-PART F_', 'T-PART family F_') + sp + ' (spf = ' + sp + ')' : '') + pr0 + ext, fac: fac || [] };
+    if (cI === 1) return {
+      st: 'compuesto',
+      txt: Lg('compuesto', 'composite') +
+        (fac ? ' = ' + fac.map(fmt).join(' · ') : '') +
+        pr0 + ext,
+      fac: fac || []
+    };
     if (cI === 4) return { st: 'nd', txt: Lg('Clasificación T-TAC pendiente de ejecución (no es una propiedad indeterminada)', 'T-TAC classification pending execution (not an undetermined property)') + ext, fac: [] };
     return { st: 'nd', txt: Lg('Identidad matemática establecida. Clasificación T-TAC pendiente de ejecución: los recursos condicionan cuándo termina, no la clase; se reanuda desde el estado conservado (no es indeterminada).', 'Mathematical identity established. T-TAC classification pending execution: resources condition when it finishes, not the class; it resumes from the conserved state (not undetermined).') + ext, fac: [] };
   }
