@@ -230,16 +230,61 @@
   function hlRGB(mode) { return hsl2rgb(mode === 'co' ? 45 : mode === 'fam' ? 300 : 20, 0.9, 0.62); }
   function pixCols(mode) { return mode === 'pr' ? [COLS.pr, COLS.co, COLS.ot, COLS.ce] : [hlRGB(mode), COLS.dim, COLS.ot, COLS.ce]; }
   function propName(mode) { return mode === 'pr' ? Lg('primos', 'primes') : mode === 'mult' ? Lg('múltiplos de p', 'multiples of p') : mode === 'fam' ? Lg('familia T-PART', 'T-PART family') : mode === 'co' ? Lg('coprimos con P_j', 'coprime to P_j') : Lg('estructura', 'structure'); }
- 
+  
+  /*████████████████████████████████████████████████████████████████████
+    █ P02 — PRIMALITY · scanJob                                      █
+    █ INDIVIDUAL ids PRIMALITY AND REGIONAL COUNT                    █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Run the exact traversal of the domain and return the
+    counts, or the individual classes, requested by the job.
+    MATHEMATICAL RESPONSIBILITY
+    The ids branch resolves individual primality.
+    The regional branch counts primes by cell.
+    The remaining sweep builds spf and counts primes,
+    multiples, the T-PART family and coprimes by cell.
+    This function executes those criteria.
+    An unfinished result is not a composite classification.
+  */
   /* ----- Trabajo pesado en un Worker (hilo separado); cancelable; los resultados obsoletos se descartan ----- */
   function scanJob(d) {
     /* d = { L, B, G, p, j, K, kind:'sieve'|'rows' } — recorrido exacto del dominio; devuelve fracciones por celda */
     var t0 = Date.now(), B = d.B, G = d.G, N = G * G * G, p = d.p, K = d.K, i, k, x, y, z;
+    
+    /*████████████████████████████████████████████████████████████████████
+      █ P04 — PRIMALITY · isq                                          █
+      █ INTEGER SQUARE ROOT floor(sqrt(n))                             █
+      ████████████████████████████████████████████████████████████████████
+      PURPOSE
+      Return the integer square root of n.
+      MATHEMATICAL RESPONSIBILITY
+      If n < 2, return n. Otherwise iterate the integer
+      Newton step until the root no longer decreases.
+      This is an auxiliary root. It does not, by itself,
+      classify an identity.
+    */
+    
     function isq(n) { if (n < 2n) return n; var r = 1n << BigInt(Math.ceil(n.toString(2).length / 2)), t; while ((t = (r + n / r) >> 1n) < r) r = t; return r; }
     /* T605 · proveedores exactos del motor original ttac_motor.js (self.TTAC) */
     var TM = self.TTAC, RC = TM.raci;
-    function primerosM(j) { return TM.primerosN(Number(j)).map(BigInt); }   /* T605 corrección: los j primeros primos los entrega el motor original (T.primerosN), sin recorrido local por división de prueba */
-    if (d.kind === 'ids') {   /* identidades visibles (T-RNAVE: n = L + x + B·y + B²·z, fijada en el hilo principal por inversión exacta del píxel; T-TAC-22.6).
+
+    /*████████████████████████████████████████████████████████████████████
+      █ P02 — PRIMALITY · ids branch of scanJob                        █
+      █ T-TAC-22.3 / T-PART / T-CRIBA · C-1.4                          █
+      ████████████████████████████████████████████████████████████████████
+      PURPOSE
+      Resolve the individual primality of the visible identities.
+      MATHEMATICAL RESPONSIBILITY
+      Apply T-TAC-22.3 for the primes q that divide B:
+      n ≡ L + x (mod q).
+      Then use incidence by residue on the row, and T-PART /
+      T-CRIBA: n is composite if and only if some base prime q
+      with q² ≤ n is incident on n. The first such q is spf(n).
+      n is prime if and only if none is incident, because the
+      base contains every prime ≤ ⌊√n⌋.
+      An unfinished identity stays pending execution.
+      It is not composite.
+      identidades visibles (T-RNAVE: n = L + x + B·y + B²·z, fijada en el hilo principal por inversión exacta del píxel; T-TAC-22.6).
          Primalidad individual por el procedimiento canónico de T-TAC (no por división exhaustiva de cada identidad entre la base):
          (1) T-TAC-22.3: para los primos q | B, n ≡ L + x (mód q): la incidencia depende solo de x; r_q = (−L) mód q se calcula una vez por (L, B) y se conserva (T-TAC-22.7).
          (2) Incidencia por residuo sobre (x, y, z) (motor: T.residuoFila / T.incidenciaFila): en la fila v = y + B·z, q | n ⇔ x ≡ r_q = (−L − B·v) mód q.
@@ -255,7 +300,10 @@
          incidencia de fila y se descartan (tramo; T-TAC-22.7 P3: lo que no puede conservarse no está disponible). La identidad queda «pendiente de ejecución»
          (nunca «no disponible», nunca compuesto ni cero) hasta que el procedimiento termina; el estado alcanzado (piso, primo, marcas) se conserva y se reanuda.
          Presupuesto d.tMax: preparación, pisos de la base y filas se suspenden; lote, cursores (identidad, fila, primo) y marcas se conservan en self.__IDVC;
-         la reanudación ({ cont: id }) no retransmite identidades. Se devuelven solo las clases nuevas [desde, hechos) y spf de los compuestos (0 si no). */
+         la reanudación ({ cont: id }) no retransmite identidades. Se devuelven solo las clases nuevas [desde, hechos) y spf de los compuestos (0 si no).
+    */
+    function primerosM(j) { return TM.primerosN(Number(j)).map(BigInt); }   /* T605 corrección: los j primeros primos los entrega el motor original (T.primerosN), sin recorrido local por división de prueba */
+    if (d.kind === 'ids') { 
       var tI = Date.now(), tMaxI = d.tMax == null ? Infinity : Number(d.tMax), CASw = self.TTAC_CAS, tOp, exI = [], opMaxI = 0, prepI = 0, aisl = !!d.aislado,
         IB = self.__IDVB || (self.__IDVB = { lim: 0, q: new Float64Array(0), cur: new Float64Array(0), nq: 0, mem: -1, adm: {}, pisos: 0, k22: '', D22: [], R22: [] }),
         IC = aisl ? null : (self.__IDVC || null), EST = { filas: 0, r22: 0, rFila: 0, cursor: 0, directa: 0, pisos: 0, pisosTramo: 0, primosTramo: 0 }, MK24 = 16777215n;
@@ -441,6 +489,21 @@
       var lo2 = function (t) { return BigInt(t) * Bb / GBg2; };
       var baseJ = quiereCop ? primerosM(d.j) : [];
       var pPrimo = false;
+
+      /*████████████████████████████████████████████████████████████████████
+        █ PRIMALITY · anonymous test of p                                █
+        █ p PRIME <=> NO PRIME q <= sqrt(p) DIVIDES p                    █
+        ████████████████████████████████████████████████████████████████████
+        PURPOSE
+        Decide whether the parameter p is prime, only when the
+        T-PART family is requested.
+        MATHEMATICAL RESPONSIBILITY
+        If p < 2, p is not prime. If p is 2 or 3, p is prime.
+        If p is even, p is not prime.
+        Otherwise test the primes q ≤ √p delivered by
+        T.raci.primosHasta. If one of them divides p, p is not prime.
+        The family count of a cell is added only when pPrimo is true.
+      */
       if (quiereFam) pPrimo = (function (n) { if (n < 2n) return false; if (n === 2n || n === 3n) return true; if (n % 2n === 0n) return false; var r = isq(n), ps = r >= 2n ? RC.primosHasta(r) : [], iq, qq; for (iq = 0; iq < ps.length; iq++) { qq = BigInt(ps[iq]); if (qq * qq > n) break; if (n % qq === 0n) return false; } return true; })(pb);   /* T605 corrección: p primo ⇔ ningún primo q ≤ √p divide p; solo si se pide la familia */
       var famPrim = [];
       var tMax = (d.tMax !== undefined && d.tMax !== null && isFinite(d.tMax)) ? Number(d.tMax) : null;
@@ -463,6 +526,21 @@
         if (hi - 1n < a0) return c;
         var rr = RC.reim(a0, hi - 1n, baseJ); if (rr.error) throw new Error('T-REIM: ' + rr.error); return c + rr.valor;
       };
+
+      /*████████████████████████████████████████████████████████████████████
+        █ P06 — PRIMALITY · regional block of scanJob                    █
+        █ REGIONAL PRIMALITY · T-CRIBA / L-MARK / T-CCA                  █
+        ████████████████████████████████████████████████████████████████████
+        PURPOSE
+        Count the primes of each regional cell.
+        MATHEMATICAL RESPONSIBILITY
+        When the segmented sieve LIB.ventana is available, discover
+        the primes of the domain by windows and add each prime to
+        its cell. Suspension keeps the linear cursor primS.
+        If that sieve is not used and regional primality is still
+        pending, count by T-CCA on each cell:
+        |D_primos| = |D| − |D ∩ {0,1}| − Σ_q |F_q ∩ D|.
+      */
       /* Primalidad regional: descubrimiento por criba (OM337_TICA, T-CRIBA «completitud de la criba» y L-MARK «consistencia del marcador»); recuento por celda = T-CCA.
          La criba segmentada ya existente del laboratorio (LIB.ventana: tamiz exacto, primos base ≤ √(lo+w)) recorre el dominio por ventanas admitidas por T-CAS (LIB.WIN);
          cada primo se asigna a su celda con i(x) = ⌊((x+1)G − 1)/B⌋ en BigInt. Sin cota fija de dominio: la admisión es la ventana de T-CAS y el tiempo concedido (tMax).
@@ -471,6 +549,19 @@
       var Kdom = Bb * Bb * Bb;
       var cribaPrim = quierePrim && desde.prim < N2 && typeof LIB !== 'undefined' && LIB && typeof LIB.ventana === 'function' && LIB.WIN >= 1;
       if (cribaPrim) {
+        /*████████████████████████████████████████████████████████████████████
+          █ P09 — PRIMALITY · celdaEje                                     █
+          █ CELL OF A DISCOVERED PRIME                                     █
+          ████████████████████████████████████████████████████████████████████
+          PURPOSE
+          Return the cell index, on one axis, of the coordinate xv.
+          MATHEMATICAL RESPONSIBILITY
+          Compute i(xv) = ⌊((xv+1)G − 1)/B⌋ in BigInt, clamp it to
+          [0, G−1], and correct the index against the exact partition.
+          The regional sieve uses this index on x, y and z to place
+          a discovered prime in its cell.
+          This function locates a cell. It does not decide primality.
+        */
         var celdaEje = function (xv) {
           var ii = Number(((xv + 1n) * GBg2 - 1n) / Bb);
           if (ii < 0) ii = 0; if (ii > G - 1) ii = G - 1;
@@ -577,6 +668,23 @@
         for (i = 0; i < G; i++) { var c0 = xs[i], c1 = xs[i + 1]; fMult[i + G * (cy + G * cz)] += Math.floor((c1 - 1 - t) / p) - Math.floor((c0 - 1 - t) / p); } } }
       return fin({ spf: null });
     }
+
+    /*████████████████████████████████████████████████████████████████████
+      █ PRIMALITY · scanJob · final sweep                              █
+      █ spf · BASE PRIMES UP TO ceil(sqrt(L+K)) · T-NNM                █
+      ████████████████████████████████████████████████████████████████████
+      PURPOSE
+      On the remaining path of scanJob, build the smallest prime
+      factor of each integer in [L, L+K) and count primes by cell.
+      MATHEMATICAL RESPONSIBILITY
+      Sieve the base primes up to ⌈√(L+K)⌉, which is sufficient
+      by T-NNM: the least prime factor of a composite n is ≤ √n.
+      spf[i] is the least prime that divides L+i, or 0 when none
+      of those base primes divides it.
+      Count L+i as prime in its cell when spf[i] = 0 and L+i ≥ 2.
+      Count it in the T-PART family of p when spf[i] = p and
+      L+i ≥ p².
+    */
     var Ln = d.L, bp = [], blim = Math.max(1000, Math.ceil(Math.sqrt(Ln + K)) + 1), cc = new Uint8Array(blim + 1), a, q, s, st0, spf = new Uint32Array(K);   /* primos base hasta ⌈√(L+K)⌉ (suficiente por T-NNM: el menor factor de un compuesto n es ≤ √n) */
     for (i = 2; i <= blim; i++) { if (!cc[i]) { bp.push(i); for (var jj = i * i; jj <= blim; jj += i) cc[jj] = 1; } }
     for (a = 0; a < bp.length; a++) { q = bp[a]; if (q * q > Ln + K - 1) break; st0 = Math.max(q * q, Math.ceil(Ln / q) * q); for (s = st0; s < Ln + K; s += q) if (!spf[s - Ln]) spf[s - Ln] = q; }
@@ -786,11 +894,26 @@
       if (ok) vis[n++] = k; }
     C.vis = vis; C.nvis = n; GL.pixDirty = true; if (REF.on) refVis();
   }
+  
   function kcell(k) { return C.dim[C.ix[k]] * C.dim[C.iy[k]] * C.dim[C.iz[k]]; }   /* K_{ijk} = d_i·d_j·d_k exacta (BigInt): cardinalidad de la celda, sin volumen almacenado */
   function fr(a, K) {   /* FRONTERA GRÁFICA: conteo exacto / cardinalidad exacta → Number; el único punto donde la fracción deja de ser un par de enteros */
     if (K === 0n) return 0; var an = typeof a === 'bigint' ? (a <= 9007199254740991n ? Number(a) : null) : a;
     return an !== null && K <= 9007199254740991n ? an / Number(K) : Number((BigInt(a) << 62n) / K) / 4611686018427387904;
   }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P09 — PRIMALITY · frontera                                     █
+    █ REGIONAL PRIME FRACTION                                        █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Form the graphical fraction of each cell from its exact counts.
+    MATHEMATICAL RESPONSIBILITY
+    When the prime count is present, set
+    C.fPr[k] = fr(C.cnt.pr[k], K), where K is the exact
+    cardinality of the cell.
+    This is the graphical boundary of an already obtained count.
+    It does not decide primality.
+  */
   function frontera() { var n = C.N, k, K; C.fMult = new Float32Array(n); C.fFam = new Float32Array(n); C.fPr = new Float32Array(n); C.fCo = new Float32Array(n);
     asegurarCnt();
     for (k = 0; k < n; k++) { K = kcell(k);
@@ -799,6 +922,19 @@
       if (C.cnt.pr) C.fPr[k] = fr(C.cnt.pr[k], K);
       if (C.cnt.co) C.fCo[k] = fr(C.cnt.co[k], K);
     } }
+
+  /*████████████████████████████████████████████████████████████████████
+    █ P09 — PRIMALITY · metric                                       █
+    █ PRIME FRACTION OF ONE CELL                                     █
+    ████████████████████████████████████████████████████████████████████
+    PURPOSE
+    Return the fraction of cell k for the active mode.
+    MATHEMATICAL RESPONSIBILITY
+    In prime mode, return C.fPr[k], the prime fraction already
+    formed by frontera from the exact regional count.
+    This function reads a stored fraction.
+    It does not decide primality.
+  */
   function metric(k) { var m = U.mode; return m === 'mult' ? C.fMult[k] : m === 'fam' ? C.fFam[k] : m === 'pr' ? C.fPr[k] : m === 'co' ? C.fCo[k] : 0; }
   /* Pesos por elemento (w0, w1, w2, w3) = (propiedad, no propiedad, sin clasificación / n < 2, certificado). Un entero individual aporta un vector
      unitario (suma 1); una región aporta sus fracciones exactas con suma 2. Un píxel con suma < 1,5 contiene UN solo entero y toma su color;
