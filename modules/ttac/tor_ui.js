@@ -1937,7 +1937,7 @@
     function xyz(e) { return '(' + e.x + ',' + e.y + ',' + e.z + ')'; }
     /* entero seleccionado: n y (x,y,z) exactos del motor, en el cubo y en el toroide */
     if (M.sel !== null && TT.enDominio(M.L, M.B, M.sel)) { var c0 = TT.inv(M.L, M.B, M.sel), cl0 = M.selCl || { st: '', txt: '' }, ce = certDe(M.sel), col0 = ce && cl0.st === 'primo' ? '#facc15' : cl0.st === 'primo' ? '#4ade80' : '#ffffff', t0 = TT.aToroide(M.L, M.B, M.sel);
-      var ln0 = ['n = ' + fmtB(M.sel), '(x,y,z) = (' + c0.x + ', ' + c0.y + ', ' + c0.z + ')', (ce ? '★ ' + Lg('certificado', 'certified') + ' · ' : cl0.st === 'primo' ? '● ' : '') + String(cl0.txt).slice(0, 34)];
+      var ln0 = ['n = ' + fmtB(M.sel), '(x,y,z) = (' + c0.x + ', ' + c0.y + ', ' + c0.z + ')', (ce ? '★ ' + Lg('certificado', 'certified') + ' · ' : cl0.st === 'primo' ? '● ' : '') + String(cl0.txt)];
       if (cSel) tag(cSel, Math.max(7, cSel[3] / Number(M.B) * 0.8 + 4), ln0, col0, true);
       if (tSel) tag(tSel, 9, ['n = ' + fmtB(M.sel), '(x,y,z) = (' + c0.x + ', ' + c0.y + ', ' + c0.z + ')', '(u,v) = (' + t0.u + ', ' + t0.v + ')'], col0, true); }
     /* elemento bajo el puntero */
