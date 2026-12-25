@@ -1795,9 +1795,20 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     for (var ifam = 0; ifam < totalFam; ifam++) {
       var q = materializar ? prB[ifam] : BigInt(listaP[ifam]);
       var lower = (loB + q - 1n) / q, Lq = lower > q ? lower : q, Uq = (hiB - 1n) / q;
-      var ro = tOeuNaturalLab(loB, hiB, q, listaP, memoOeu);
-      
-      var tcB = ro.valor, est = ro.estados;
+            var tcB = 0n, est = 0n;
+      if (Uq < Lq) {
+        tcB = 0n;
+      } else if (q === 2n) {
+        tcB = Uq - Lq + 1n;
+      } else if (q === 3n) {
+        tcB = (Uq + 1n) / 2n - Lq / 2n;
+      } else {
+        var ro = tOeuNaturalLab(
+          loB, hiB, q, listaP, memoOeu
+        );
+        tcB = ro.valor;
+        est = ro.estados;
+      }
       Otc += tcB; estados += est;
       var qq = q <= 9007199254740991n ? Number(q) : q;
       ocup[qq] = chico ? Number(tcB) : tcB;             /* ocupación primaria de la familia (T-PART + T-REIM), no es la confrontación directa */
