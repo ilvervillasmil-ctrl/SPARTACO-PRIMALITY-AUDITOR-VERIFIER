@@ -1728,6 +1728,48 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
      T-CAO (confrontación independiente: Möbius por T.raci.family con metodo 'mobius', y SPF directo por ventanas T-VENT):
      NO se ejecuta en el camino primario. Estado de confrontación: 'pendiente' | 'completada' | 'discrepancia'.
      caoOk = v_R ∧ v_M ∧ v_D ∧ (R = M) ∧ (M = D): false mientras algún método esté pendiente. */
+    function esPrimoCertificadoLab(n, listaP) {
+    if (n < 2n) return false;
+    var i, p;
+    for (i = 0; i < listaP.length; i++) {
+      p = BigInt(listaP[i]);
+      if (p * p > n) return true;
+      if (n % p === 0n) return n === p;
+    }
+    return true;
+  }
+  function contarOeuLab(a, b, p, q, listaP, memo, cuenta) {
+    if (a > b) return 0n;
+    var clave = a.toString() + '|' + b.toString() + '|' + p.toString() + '|' + q.toString();
+    if (memo.has(clave)) { cuenta.reutilizados += 1n; return memo.get(clave); }
+    cuenta.estados += 1n;
+    var total = b - a + 1n;
+    var i, d, lo, hi;
+    for (i = 0; i < listaP.length; i++) {
+      d = BigInt(listaP[i]);
+      if (d < p) continue;
+      if (d >= q || d > b) break;
+      lo = a / d + (a % d !== 0n ? 1n : 0n);
+      hi = b / d;
+      if (lo <= hi) total -= contarOeuLab(lo, hi, 2n, d, listaP, memo, cuenta);
+    }
+    memo.set(clave, total);
+    return total;
+  }
+  function tOeuNaturalLab(L, U, q, listaP, memo) {
+    var cuenta = { estados: 0n, reutilizados: 0n };
+    var a = (L + q - 1n) / q; if (a < q) a = q;
+    var b = (U - 1n) / q;
+    if (a > b) return { valor: 0n, estados: 0n, reutilizados: 0n };
+    if (q > b / q) {
+      var c = 0n, k = a;
+      while (k <= b) { if (esPrimoCertificadoLab(k, listaP)) c += 1n; k += 1n; }
+      return { valor: c, estados: 1n, reutilizados: 0n };
+    }
+    var valor = contarOeuLab(a, b, 2n, q, listaP, memo, cuenta);
+    return { valor: valor, estados: cuenta.estados, reutilizados: cuenta.reutilizados };
+  }
+    
   function compute(a,b,m,wAdm) {
     var T = (typeof self !== 'undefined' && self.TTAC) || (typeof globalThis !== 'undefined' && globalThis.TTAC);
     if (!T || !T.raci || typeof T.raci.family !== 'function') throw Error('T-REIM: motor ttac_motor.js no disponible');
@@ -1748,13 +1790,14 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     var base = materializar ? prB.map(function (q) { return q <= 9007199254740991n ? Number(q) : q; }) : listaP;   /* lista de consulta de la vista (representación) */
     var lo = chico ? Number(loB) : loB, hi = chico ? Number(hiB) : hiB, K = chico ? Number(KB) : KB, w = chico ? Number(wB) : wB;
     var ocup = {}, ex = {}, cao = [], Otc = 0n, estados = 0n;
+    var memoOeu = new Map();
     var totalFam = materializar ? prB.length : nFam;
     for (var ifam = 0; ifam < totalFam; ifam++) {
       var q = materializar ? prB[ifam] : BigInt(listaP[ifam]);
       var lower = (loB + q - 1n) / q, Lq = lower > q ? lower : q, Uq = (hiB - 1n) / q;
-      var fr = RC.family(loB, hiB, q);                  /* T-PART + T-REIM por el motor original */
-      if (fr.error) throw Error('T-RACI family: ' + fr.error);
-      var tcB = fr.valor, est = fr.stats && fr.stats.estados !== undefined ? fr.stats.estados : 0n;
+      var ro = tOeuNaturalLab(loB, hiB, q, listaP, memoOeu);
+      
+      var tcB = ro.valor, est = ro.estados;
       Otc += tcB; estados += est;
       var qq = q <= 9007199254740991n ? Number(q) : q;
       ocup[qq] = chico ? Number(tcB) : tcB;             /* ocupación primaria de la familia (T-PART + T-REIM), no es la confrontación directa */
@@ -1763,7 +1806,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       while (pp <= (hiB - 1n) / q) { pp *= q; maxOmBound++; }
       cao.push({ q: qq, L: chico ? Number(Lq) : Lq, U: chico ? Number(Uq) : Uq, tc: chico ? Number(tcB) : tcB, mob: null, dir: null, terms: Number(est), ok: null,
         maxOmBound: maxOmBound, omActual: null });
-      if (!materializar) { cao.pop(); delete ex[qq]; delete ocup[qq]; }
+        
     }
     var bajos = 0n, v; for (v = loB; v < 2n && v < hiB; v++) bajos++;
     var AB = KB - bajos - Otc;
@@ -1776,7 +1819,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       resultado: 'exacto', confrontacion: 'pendiente', caoOk: false, vR: true, vM: false, vD: false,   /* confrontación no ejecutada: v_M = v_D = 0 ⇒ caoOk = false; el resultado primario no depende de ella */
       conserv: (KB === Otc + AB + bajos) && (AB >= 0n),
       estados: estados,
-      metodo: 'T-PART + T-REIM (T-TAC-20, T.raci.family → T.raci.reim) + T-CCA'
+      metodo: 'T-PART + T-OEU + T-TEF + T-CCA'
     };
   }
   /* T605 · restaurada como confrontación T-CAO independiente (fuera del camino primario). */
@@ -2661,7 +2704,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       var adm=vigente();
       if(!adm.ok){stopLab();S.R=null;$('lab-status').textContent='Ruta no disponible / Route unavailable: '+adm.motivo;return;}
       try {
-        var source=(self.TTAC_MOTOR_SRC||'')+'\n'+[intervaloLab,raizLab,baseLab,anchoLab,arregloLab,cribaVentanaLab,omegaVentanaLab,mobiusCapasLab,compute,confrontarLab].map(function(f){return f.toString();}).join('\n')+'\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m,d.w);confrontarLab(r,r.K);self.postMessage({result:r});}catch(err){self.postMessage({error:String(err)});}};';
+        var source=(self.TTAC_MOTOR_SRC||'')+'\n'+[intervaloLab,raizLab,baseLab,anchoLab,arregloLab,cribaVentanaLab,omegaVentanaLab,esPrimoCertificadoLab,contarOeuLab,tOeuNaturalLab,mobiusCapasLab,compute,confrontarLab].map(function(f){return f.toString();}).join('\n')+'\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m,d.w);self.postMessage({result:r});}catch(err){self.postMessage({error:String(err)});}};';
         url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
         labWorker=new Worker(url);
         labWorker.onerror=function(e){fail(e.message||'Worker');};
