@@ -2829,6 +2829,158 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 <style id="arch-documentation-style">
 #about-box .ad-hero{text-align:center;padding:24px 12px;border-bottom:1px solid rgba(34,211,238,.25);margin-bottom:20px}#about-box .ad-hero h2{font-size:clamp(1.6rem,4vw,2.4rem);letter-spacing:.08em;margin:8px 0}#about-box .ad-kicker{color:#67d8ef;font-size:.76rem;letter-spacing:.12em;text-transform:uppercase}#about-box .ad-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}#about-box .ad-card{border:1px solid rgba(80,155,190,.28);border-radius:12px;padding:16px;background:rgba(9,24,42,.45);min-width:0}#about-box .ad-card h3{margin:6px 0 10px}#about-box .ad-card p{line-height:1.6}#about-box .ad-eq{overflow-x:auto;padding:10px 4px;border-bottom:1px solid rgba(80,155,190,.13);text-align:center}#about-box .ad-eq .katex-display{margin:.3em 0}#about-box .ad-section{margin:24px 0}#about-box .ad-flow{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}#about-box .ad-flow span{border:1px solid rgba(80,155,190,.35);border-radius:8px;padding:12px;text-align:center}#about-box .ad-flow b{color:#67d8ef}#about-box .ad-card button{margin-top:12px}#about-box .ad-card ul{padding-left:1.2em}#about-box .ad-card li{margin:.5em 0}
 </style>
+<style id="fortaleza-original-arquitectura">
+.fort{
+  position:absolute;top:46%;left:64%;
+  width:clamp(300px,36vw,540px);aspect-ratio:1;
+  transform:translate(-50%,-50%) rotateX(20deg);
+  transform-style:preserve-3d;
+  animation:fortFlota 16s ease-in-out infinite;
+}
+@keyframes fortFlota{
+  0%,100%{transform:translate(-50%,-50%) rotateX(20deg)}
+  50%{transform:translate(-50%,-50%) rotateX(27deg)}
+}
+.fort-shadow{
+  position:absolute;left:50%;bottom:-6%;width:66%;height:10%;
+  transform:translateX(-50%);
+  background:radial-gradient(ellipse at center,rgba(34,211,238,.22),rgba(37,99,235,.09) 55%,transparent 78%);
+  filter:blur(16px);
+}
+.fort-ring{position:absolute;inset:0;transform-style:preserve-3d}
+.fa{transform:translateZ(48px)}
+.fb{transform:translateZ(30px)}
+.fc{transform:translateZ(12px)}
+.fd{transform:translateZ(-10px)}
+.fe{transform:translateZ(-28px)}
+.fort-core{position:absolute;inset:0;transform:translateZ(-44px);display:grid;place-items:center}
+.fort-rotor{position:absolute;inset:0;transform-style:preserve-3d}
+.fort-rotor svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fa .fort-rotor{animation:fortGira 110s linear infinite}
+.fb .fort-rotor{animation:fortGira 83s linear infinite reverse}
+.fc .fort-rotor{animation:fortGira 67s linear infinite}
+.fd .fort-rotor{animation:fortGira 49s linear infinite reverse}
+.fe .fort-rotor{animation:fortGira 37s linear infinite}
+@keyframes fortGira{to{transform:rotate(360deg)}}
+.fort-chips{position:absolute;inset:0;pointer-events:none}
+.fort .chip{
+  position:absolute;display:grid;place-items:center;
+  width:clamp(24px,5.7vmin,42px);height:clamp(16px,3.8vmin,26px);
+  border:1px solid rgba(34,211,238,.55);border-radius:999px;
+  background:linear-gradient(180deg,#0d2540,#081725 72%);
+  box-shadow:0 0 12px rgba(34,211,238,.26),inset 0 1px 0 rgba(232,238,246,.15);
+  color:var(--cyan);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-weight:700;font-size:clamp(8px,1.7vmin,12px);letter-spacing:.04em;
+  transform:translate(-50%,-50%);
+}
+.fa .chip{animation:fortContra 110s linear infinite}
+.fb .chip{animation:fortContraR 83s linear infinite}
+.fc .chip{animation:fortContra 67s linear infinite}
+.fd .chip{animation:fortContraR 49s linear infinite}
+.fe .chip{animation:fortContra 37s linear infinite}
+@keyframes fortContra{
+  from{transform:translate(-50%,-50%) rotate(0deg)}
+  to{transform:translate(-50%,-50%) rotate(-360deg)}
+}
+@keyframes fortContraR{
+  from{transform:translate(-50%,-50%) rotate(0deg)}
+  to{transform:translate(-50%,-50%) rotate(360deg)}
+}
+.fort .lang{grid-area:1/1;text-align:center;transition:opacity .8s ease,filter .8s ease}
+.fort[data-lang="es"] .lang.en{opacity:0;filter:blur(3px)}
+.fort[data-lang="en"] .lang.es{opacity:0;filter:blur(3px)}
+.fort-disc{
+  display:grid;place-items:center;text-align:center;
+  width:18%;aspect-ratio:1;border-radius:22px;
+  border:1px solid rgba(34,211,238,.55);
+  background:
+    radial-gradient(circle at 32% 26%, rgba(232,238,246,.16), transparent 44%),
+    linear-gradient(160deg,#0d2540,#071018 78%);
+  box-shadow:0 0 0 6px rgba(34,211,238,.05),0 0 26px rgba(34,211,238,.35),0 0 60px rgba(37,99,235,.22),inset 0 1px 0 rgba(232,238,246,.15);
+  animation:fortPulso 4.8s ease-in-out infinite;
+}
+@keyframes fortPulso{
+  0%,100%{box-shadow:0 0 0 6px rgba(34,211,238,.05),0 0 18px rgba(34,211,238,.3),0 0 46px rgba(37,99,235,.18),inset 0 1px 0 rgba(232,238,246,.15)}
+  50%{box-shadow:0 0 0 9px rgba(34,211,238,.09),0 0 34px rgba(34,211,238,.5),0 0 82px rgba(37,99,235,.3),inset 0 1px 0 rgba(232,238,246,.15)}
+}
+.fort-ley{
+  color:var(--cyan);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-weight:700;font-size:clamp(10px,1.6vmin,15px);
+  text-shadow:0 0 12px rgba(34,211,238,.6);
+}
+.fort-ley small{
+  display:block;margin-top:4px;color:var(--text2);
+  font-size:.6em;font-weight:600;letter-spacing:.18em;
+}
+@media (max-width:720px){
+  .fort{top:15%;left:79%;width:clamp(210px,54vw,320px)}
+}
+@media (prefers-reduced-motion:reduce){
+  .fort{animation:none}
+  .fa .fort-rotor,.fb .fort-rotor,.fc .fort-rotor,.fd .fort-rotor,.fe .fort-rotor,
+  .fa .chip,.fb .chip,.fc .chip,.fd .chip,.fe .chip,.fort-disc{animation:none}
+  .fort .lang{transition:none}
+}
+
+/* ===============================================================
+ * FORTALEZA v2 - lingotes de plata sobre azul metalizado.
+ * =============================================================== */
+.fort-lb{fill:url(#fortAzul);stroke:rgba(34,211,238,.45);stroke-width:.5}
+.fort-lc{fill:url(#fortPlata);stroke:rgba(10,24,44,.55);stroke-width:.35}
+.fort-lf{fill:rgba(255,255,255,.55)}
+.fort .chip{
+  background:linear-gradient(180deg,rgba(13,37,64,.92),rgba(8,23,37,.92));
+}
+.fort-disc{width:16.5%}
+.fort-ley{line-height:1.25;font-size:clamp(8px,1.25vmin,12px)}
+.fort-ley small{margin:0 0 3px}
+.fort-ley span{display:block;margin-top:3px;color:#e8eef6;font-size:1.1em}
+/* Simetria total: todos los anillos sobre el mismo centro, de frente.
+   La profundidad la da el material (lingotes), no el desplazamiento. */
+.fort{transform:translate(-50%,-50%);animation:none}
+.fort .fort-ring,.fort .fort-core{transform:none}
+.fort-shadow{display:none}
+.fort-lb{filter:drop-shadow(0 1.2px 1.4px rgba(0,0,0,.8))}
+
+/* ===============================================================
+ * FORTALEZA 3D - acabado mecanico del HERO.
+ * El canvas sustituye solamente al emblema circular; no altera el HERO.
+ * =============================================================== */
+.fort3d{
+  position:absolute;top:46%;left:66%;
+  width:clamp(360px,44vw,680px);aspect-ratio:1;
+  transform:translate(-50%,-50%);
+  isolation:isolate;
+}
+.fort3d::before{
+  content:"";position:absolute;inset:7%;z-index:-1;border-radius:50%;
+  background:radial-gradient(circle,
+    rgba(34,211,238,.08) 0 22%,
+    rgba(37,99,235,.06) 40%,
+    rgba(34,211,238,.025) 56%,
+    transparent 74%);
+  filter:blur(18px);
+}
+.fort3d .fort{top:50%;left:50%;width:100%}
+/* Evita el flash del SVG de respaldo mientras Three.js/WebGL se inicializa.
+   El fallback solo aparece si WebGL/import falla de verdad. */
+.fort3d:not([data-montado]) .fort,
+.fort3d[data-montado="cargando"] .fort{opacity:0;visibility:hidden}
+.fort3d[data-montado="respaldo"] .fort{opacity:1;visibility:visible}
+.fort3d-canvas{
+  position:absolute;inset:0;width:100%;height:100%;display:block;
+  transform:translateZ(0);filter:brightness(.88) saturate(.92) contrast(1.04);
+}
+.fort3d.fort3d-vivo .fort{display:none}
+
+/* Colocación en la pestaña Arquitectura. No cambia el dibujo de la fortaleza. */
+#emb-about.fort3d{
+  position:relative;top:auto;left:auto;
+  width:min(680px,92vw);margin:4px auto 10px;transform:none;
+}
+#emb-about .fort{position:absolute;top:50%;left:50%;width:100%}
+
+</style>
 </head>
 <body>
 <div class="layout">
@@ -2939,7 +3091,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 </section>
 <section id="view-about" class="hidden">
 <div class="panel arch">
-<div class="emb emb-lg" id="emb-about" role="img"></div>
+<div class="emb emb-lg fort3d" id="emb-about" role="img"></div>
 <div id="about-box"></div>
 </div>
 </section>
@@ -3102,6 +3254,94 @@ archFoot:'AUDITOR_DESCARTE v0.9.3 · VPSI-CONTRACT-1.0 · © 2026 Ilver Villasmi
 
 /* Emblema: anillos de lingotes. Cada pieza sale de un dato real del auditor. */
 function buildEmblem(uid,chips){
+ if(chips){
+  const fortChip = (par, x, y) =>
+   '<div class="chip" style="left:'+x.toFixed(2)+'%;top:'+y.toFixed(2)+'%">'
+   + '<span class="lang es">'+par[0]+'</span>'
+   + '<span class="lang en">'+par[1]+'</span></div>';
+  const fortAnillo = (pares, R, giro) => {
+   let s = "";
+   pares.forEach(function(par, i){
+    const a = (i * 360 / pares.length + (giro || 0)) * Math.PI / 180;
+    s += fortChip(par, 50 + R * Math.sin(a), 50 - R * Math.cos(a));
+   });
+   return s;
+  };
+  const fortP = (r, a) => {
+   const t = a * Math.PI / 180;
+   return (r * Math.sin(t)).toFixed(2) + " " + (-r * Math.cos(t)).toFixed(2);
+  };
+  const fortArco = (r1, r2, a0, a1) =>
+   "M" + fortP(r2, a0) + " A" + r2 + " " + r2 + " 0 0 1 " + fortP(r2, a1)
+   + " L" + fortP(r1, a1) + " A" + r1 + " " + r1 + " 0 0 0 " + fortP(r1, a0) + " Z";
+  const fortLingotes = (n, r1, r2, hueco) => {
+   let s = "";
+   for(let i = 0; i < n; i++){
+    const c = i * 360 / n, m = 180 / n - hueco / 2;
+    s += '<path class="fort-lb" d="' + fortArco(r1, r2, c - m, c + m) + '"/>'
+       + '<path class="fort-lc" d="' + fortArco(r1 + 1.6, r2 - 1.6, c - m + 0.9, c + m - 0.9) + '"/>'
+       + '<path class="fort-lf" d="' + fortArco(r2 - 2.2, r2 - 1.6, c - m + 0.9, c + m - 0.9) + '"/>';
+   }
+   return s;
+  };
+  const fortPerimetro = [["CV","CV"],["PD","PD"],["EI","EI"],["CD","CD"],["CV","CV"],["PD","PD"],["EI","EI"],["CD","CD"],["CV","CV"]];
+  const fortRecursos = [["FA","FA"],["MO","MO"],["PZ","PZ"],["TD","TD"],["RE","RM"],["TA","TA"],["FA","FA"],["MO","MO"],["PZ","PZ"],["TD","TD"],["RE","RM"],["TA","TA"]];
+  const fortRegistro = [["PZ","PZ"],["PK","PK"],["MP","MP"],["LU","LU"],["PZ","PZ"],["PK","PK"]];
+  const fortNucleo = [["PZ","PZ"],["PK","PK"],["MP","MP"],["LU","LU"],["PZ","PZ"],["PK","PK"],["MP","MP"],["LU","LU"]];
+  const fortLang = (typeof lang === "string" && lang === "en") ? "en" : "es";
+  return `
+    <div class="fort" data-lang="${fortLang}" aria-hidden="true">
+      <div class="fort-shadow"></div>
+      <div class="fort-ring fa"><div class="fort-rotor">
+        <svg viewBox="-100 -100 200 200">
+          <defs>
+            <linearGradient id="fortMetalA" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#eef4fa"/><stop offset="0.4" stop-color="#93a7bd"/>
+              <stop offset="0.72" stop-color="#3b4f66"/><stop offset="1" stop-color="#22d3ee"/>
+            </linearGradient>
+            <linearGradient id="fortMetalB" x1="1" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#22d3ee"/><stop offset="0.5" stop-color="#6f8399"/><stop offset="1" stop-color="#dbe6f0"/>
+            </linearGradient>
+            <linearGradient id="fortAzul" gradientUnits="userSpaceOnUse" x1="-80" y1="-80" x2="80" y2="80">
+              <stop offset="0" stop-color="#2a6cb8"/><stop offset="0.45" stop-color="#123a6b"/>
+              <stop offset="0.75" stop-color="#1d5aa0"/><stop offset="1" stop-color="#0a1f3a"/>
+            </linearGradient>
+            <linearGradient id="fortPlata" gradientUnits="userSpaceOnUse" x1="-70" y1="-90" x2="70" y2="90">
+              <stop offset="0" stop-color="#f4f8fc"/><stop offset="0.3" stop-color="#b9c7d6"/>
+              <stop offset="0.55" stop-color="#7d93ad"/><stop offset="0.8" stop-color="#d3dfeb"/>
+              <stop offset="1" stop-color="#8aa2bd"/>
+            </linearGradient>
+          </defs>
+          <circle r="97" fill="none" stroke="#050d15" stroke-width="2.6" opacity="0.9" transform="translate(0 2.2)"/>
+          <circle r="97" fill="none" stroke="url(#fortMetalA)" stroke-width="1.8"/>
+          <circle r="93.8" fill="none" stroke="rgba(34,211,238,0.3)" stroke-width="0.6" stroke-dasharray="1 6"/>
+        </svg>
+        <div class="fort-chips">${fortAnillo(fortPerimetro, 48.25)}</div>
+      </div></div>
+      <div class="fort-ring fb"><div class="fort-rotor">
+        <svg viewBox="-100 -100 200 200">
+          <circle r="80" fill="none" stroke="#050d15" stroke-width="2.2" opacity="0.9" transform="translate(0 1.8)"/>
+          <circle r="80" fill="none" stroke="url(#fortMetalB)" stroke-width="1.3"/>
+          <circle r="76.4" fill="none" stroke="rgba(34,211,238,0.35)" stroke-width="0.7"/>
+        </svg>
+      </div></div>
+      <div class="fort-ring fc"><div class="fort-rotor">
+        <svg viewBox="-100 -100 200 200">${fortLingotes(12, 52, 70, 2.6)}</svg>
+        <div class="fort-chips">${fortAnillo(fortRecursos, 30.5)}</div>
+      </div></div>
+      <div class="fort-ring fd"><div class="fort-rotor">
+        <svg viewBox="-100 -100 200 200">${fortLingotes(6, 35, 50, 4.5)}</svg>
+        <div class="fort-chips">${fortAnillo(fortRegistro, 21.25)}</div>
+      </div></div>
+      <div class="fort-ring fe"><div class="fort-rotor">
+        <svg viewBox="-100 -100 200 200">${fortLingotes(8, 21, 32, 6.5)}</svg>
+        <div class="fort-chips">${fortAnillo(fortNucleo, 13.25)}</div>
+      </div></div>
+      <div class="fort-core"><div class="fort-disc">
+        <div class="fort-ley"><small>AUDITOR</small>N</div>
+      </div></div>
+    </div>`;
+ }
  const P=(r,a)=>{const t=a*Math.PI/180;return (r*Math.sin(t)).toFixed(2)+' '+(-r*Math.cos(t)).toFixed(2);};
  const arc=(r1,r2,a0,a1)=>'M'+P(r2,a0)+' A'+r2+' '+r2+' 0 0 1 '+P(r2,a1)+' L'+P(r1,a1)+' A'+r1+' '+r1+' 0 0 0 '+P(r1,a0)+' Z';
  const ingots=(n,r1,r2,gap)=>{let s='';for(let i=0;i<n;i++){const c=i*360/n,m=180/n-gap/2;s+=`<path class="emb-lb" d="${arc(r1,r2,c-m,c+m)}" fill="url(#embAzul${uid})" stroke="rgba(34,211,238,.45)" stroke-width=".5"/><path d="${arc(r1+1.6,r2-1.6,c-m+.9,c+m-.9)}" fill="url(#embPlata${uid})" stroke="rgba(10,24,44,.55)" stroke-width=".35"/><path d="${arc(r2-2.2,r2-1.6,c-m+.9,c+m-.9)}" fill="rgba(255,255,255,.55)"/>`;}return s;};
@@ -3169,8 +3409,10 @@ function typeName(x){return (dict[lang].typeNames||{})[x]||x||'?';}
 function ruleName(r){if(!r)return '';return (dict[lang].rules||{})[r]||r;}
 async function bridge(method,arg){const api=window.pywebview&&window.pywebview.api;if(!api||typeof api[method]!=='function')throw Error(t('errBridge'));return arg===undefined?await api[method]():await api[method](arg);}
 function showTab(v){for(const x of ['audit','chain','about']){$('view-'+x).classList.toggle('hidden',x!==v);$('tab-'+x).classList.toggle('active',x===v);}}
+
+    
 /* ---------- static texts ---------- */
-function applyStatic(){document.documentElement.lang=lang;document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n);});document.querySelectorAll('[data-i18n-ph]').forEach(el=>{el.placeholder=t(el.dataset.i18nPh);});document.querySelectorAll('.emb').forEach(e=>{e.dataset.lang=lang;});$('emb-about').setAttribute('aria-label',t('embLabel'));for(const l of ['es','en'])$('lang-'+l).classList.toggle('active',l===lang);}
+function applyStatic(){document.documentElement.lang=lang;document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n);});document.querySelectorAll('[data-i18n-ph]').forEach(el=>{el.placeholder=t(el.dataset.i18nPh);});document.querySelectorAll('.emb').forEach(e=>{e.dataset.lang=lang;});const fortAbout=$('emb-about').querySelector('.fort');if(fortAbout)fortAbout.dataset.lang=lang;$('emb-about').setAttribute('aria-label',t('embLabel'));for(const l of ['es','en'])$('lang-'+l).classList.toggle('active',l===lang);}
 function setLang(v){lang=v;applyStatic();renderAll();}
 function renderAll(){renderFlow();renderIdent();renderChanSeg();renderStepSeg();renderCertStatus();renderResult();renderChain();renderAbout();updateButtons();}
 function renderFlow(){const active=S.last&&S.last.kind==='canal'?S.last.canal:(S.last&&S.last.kind==='cert'?'TANA':null);$('flow').innerHTML=FLOW.map((c,i)=>{const off=c==='PINZA';const name=off?'PINZA':(dict[lang].chanNames[c]);return `<div class="ui3-nodo ${off?'off':''} ${active===c?'on':''}"><span class="rid">0${i+1} / ${off?'—':(lang==='es'?'VÍA':'CHANNEL')}</span><strong>${safe(name)}</strong><span>${safe(dict[lang].chanDescs[c])}</span></div>`;}).join('');}
@@ -3338,6 +3580,559 @@ const aeRR=renderResult;renderResult=function(){aeRR();const r=S.last?.r;if(r?.d
 function aeDivisor(){const r=S.last?.r;if(r?.divisor==null||r.N_str==null)return;const n=r.N_str,d=String(r.divisor);setN(n);S.chan='FACTOR';S.vals['f-factor']=d;revise();renderChanSeg();updateButtons();}
 
 initEmblems();applyStatic();renderAll();window.addEventListener('pywebviewready',initRepo);if(window.pywebview&&window.pywebview.api)initRepo();
+</script>
+<script>
+/* ===============================================================
+ * FORTALEZA 3D - render PBR en tiempo real (Three.js).
+ * Tecnica: MeshPhysicalMaterial metalico + RoomEnvironment (PMREM)
+ * + ACESFilmic + ExtrudeGeometry con bisel. Lingotes de plata sobre
+ * base de azul metalizado. Las etiquetas son sprites: siempre de pie.
+ * Si WebGL o la libreria no cargan, queda el emblema SVG como respaldo.
+ * Presenta. No opera. No importa el motor.
+ * =============================================================== */
+const FORT3D_TRES = "https://esm.sh/three@0.170.0";
+const FORT3D_ENV  = "https://esm.sh/three@0.170.0/examples/jsm/environments/RoomEnvironment.js";
+
+/* Nombres del boceto. La sigla visible son las dos primeras letras
+   del nombre en el idioma activo (los "KG" llevan su K). */
+const FORT3D_NIVELES = [
+  {id:"interfaz", tipo:"anillo", r1:9.25, r2:10.0, prof:0.5, metal:"plata", periodo:110, sentido:1,
+   nombres:[["CV","CV"],["PD","PD"],["EI","EI"]]},
+  {id:"perimetro", tipo:"anillo", r1:8.0, r2:8.65, prof:0.45, metal:"azul", periodo:83, sentido:-1,
+   nombres:[["CV","CV"],["PD","PD"],["EI","EI"],["CD","CD"],["CV","CV"],["PD","PD"]]},
+  {id:"recursos", tipo:"lingotes", r1:5.95, r2:7.55, prof:0.6, hueco:2.6, periodo:67, sentido:1,
+   nombres:[["FA","FA"],["MO","MO"],["PZ","PZ"],["TD","TD"],["RE","RM"],["TA","TA"],
+            ["FA","FA"],["MO","MO"],["PZ","PZ"],["TD","TD"],["RE","RM"],["TA","TA"]]},
+  {id:"registro", tipo:"lingotes", r1:4.15, r2:5.5, prof:0.55, hueco:4.0, periodo:49, sentido:-1,
+   nombres:[["PZ","PZ"],["PK","PK"],["MP","MP"],["LU","LU"],["PZ","PZ"],["PK","PK"]]},
+  {id:"engine", tipo:"lingotes", r1:2.55, r2:3.75, prof:0.5, hueco:6.0, periodo:37, sentido:1,
+   nombres:[["PZ","PZ"],["PK","PK"],["MP","MP"],["LU","LU"],["PZ","PZ"],["PK","PK"],["MP","MP"],["LU","LU"]]}
+];
+
+function fort3dSigla(nombre){
+  const n = String(nombre).toUpperCase();
+  if(/ KG$/.test(n) && !/^KILL/.test(n)) return n.charAt(0) + "K";
+  if(/^KILL DOG/.test(n)) return "KG";
+  return n.replace(/[^A-Z]/g, "").slice(0, 2);
+}
+
+function fort3dRoundRect(g, x, y, w, h, r){
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  g.beginPath();
+  g.moveTo(x + rr, y);
+  g.arcTo(x + w, y, x + w, y + h, rr);
+  g.arcTo(x + w, y + h, x, y + h, rr);
+  g.arcTo(x, y + h, x, y, rr);
+  g.arcTo(x, y, x + w, y, rr);
+  g.closePath();
+}
+
+function fort3dAjustarFuente(g, texto, maxWidth, inicial, minimo, peso){
+  let px = inicial;
+  do{
+    g.font = (peso || 700) + " " + px + "px Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif";
+    if(g.measureText(texto).width <= maxWidth) break;
+    px -= 2;
+  }while(px > minimo);
+  return px;
+}
+
+/* Placa del modulo: reproduce el lenguaje visual del boceto renderizado:
+   marco metalico, cara azul-negra, filo cian, nombre completo y sigla.
+   El texto procede de FORT3D_NIVELES; aqui solo se presenta. */
+function fort3dTexturaPlaca(THREE, nombre, sigla){
+  const c = document.createElement("canvas");
+  c.width = 544; c.height = 176;
+  const g = c.getContext("2d");
+  g.clearRect(0, 0, c.width, c.height);
+
+  /* placa ovalada / capsula: sigue el lenguaje circular de la boveda. */
+  g.save();
+  g.shadowColor = "rgba(34,211,238,.54)";
+  g.shadowBlur = 20;
+  fort3dRoundRect(g, 18, 18, 508, 140, 70);
+  g.strokeStyle = "rgba(34,211,238,.20)";
+  g.lineWidth = 5;
+  g.stroke();
+  g.restore();
+
+  const acero = g.createLinearGradient(0, 18, 0, 158);
+  acero.addColorStop(0, "rgba(241,247,252,.96)");
+  acero.addColorStop(.16, "rgba(138,160,183,.95)");
+  acero.addColorStop(.46, "rgba(41,58,80,.99)");
+  acero.addColorStop(.76, "rgba(183,201,216,.96)");
+  acero.addColorStop(1, "rgba(45,61,82,.99)");
+  fort3dRoundRect(g, 20, 20, 504, 136, 66);
+  g.fillStyle = acero;
+  g.fill();
+
+  const cara = g.createLinearGradient(0, 32, 0, 144);
+  cara.addColorStop(0, "rgba(9,26,48,.99)");
+  cara.addColorStop(.46, "rgba(5,16,31,.995)");
+  cara.addColorStop(1, "rgba(3,10,20,.995)");
+  fort3dRoundRect(g, 34, 33, 476, 110, 56);
+  g.fillStyle = cara;
+  g.fill();
+  g.lineWidth = 2.2;
+  g.strokeStyle = "rgba(63,188,255,.86)";
+  g.stroke();
+
+  const luzSup = g.createLinearGradient(0, 34, 0, 78);
+  luzSup.addColorStop(0, "rgba(255,255,255,.18)");
+  luzSup.addColorStop(1, "rgba(255,255,255,0)");
+  fort3dRoundRect(g, 41, 38, 462, 34, 24);
+  g.fillStyle = luzSup;
+  g.fill();
+
+  const titulo = String(nombre || "").toUpperCase();
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.shadowColor = "rgba(34,211,238,.32)";
+  g.shadowBlur = 7;
+  g.fillStyle = "#f2f7fb";
+  fort3dAjustarFuente(g, titulo, 402, 38, 20, 760);
+  g.fillText(titulo, 272, 76);
+
+  g.shadowBlur = 10;
+  g.shadowColor = "rgba(34,211,238,.52)";
+  fort3dRoundRect(g, 205, 104, 134, 30, 18);
+  g.fillStyle = "rgba(8,33,62,.98)";
+  g.fill();
+  g.lineWidth = 1.8;
+  g.strokeStyle = "rgba(76,193,255,.84)";
+  g.stroke();
+  g.shadowBlur = 5;
+  g.fillStyle = "#78daff";
+  g.font = "700 21px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+  g.fillText(String(sigla || "").toUpperCase(), 272, 119);
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  return t;
+}
+
+function fort3dTexturaNucleo(THREE, es){
+  const c = document.createElement("canvas");
+  c.width = 512; c.height = 512;
+  const g = c.getContext("2d");
+  g.clearRect(0,0,512,512);
+
+  const aro = g.createRadialGradient(212,176,22,256,256,210);
+  aro.addColorStop(0, "rgba(241,247,252,.98)");
+  aro.addColorStop(.24, "rgba(148,170,193,.96)");
+  aro.addColorStop(.55, "rgba(42,61,84,.99)");
+  aro.addColorStop(.82, "rgba(194,210,224,.95)");
+  aro.addColorStop(1, "rgba(45,63,84,.99)");
+  g.save();
+  g.shadowColor = "rgba(34,211,238,.36)";
+  g.shadowBlur = 26;
+  g.beginPath(); g.arc(256,256,146,0,Math.PI*2); g.closePath();
+  g.fillStyle = aro; g.fill();
+  g.restore();
+
+  const cara = g.createLinearGradient(120,120,392,392);
+  cara.addColorStop(0, "#11467f");
+  cara.addColorStop(.42, "#0a315f");
+  cara.addColorStop(.7, "#071a31");
+  cara.addColorStop(1, "#040f1d");
+  g.beginPath(); g.arc(256,256,118,0,Math.PI*2); g.closePath();
+  g.fillStyle = cara; g.fill();
+  g.lineWidth = 4;
+  g.strokeStyle = "rgba(73,191,255,.78)";
+  g.stroke();
+
+  const brillo = g.createLinearGradient(0,138,0,248);
+  brillo.addColorStop(0, "rgba(255,255,255,.22)");
+  brillo.addColorStop(.45, "rgba(255,255,255,.05)");
+  brillo.addColorStop(1, "rgba(255,255,255,0)");
+  g.beginPath(); g.arc(256,232,104,Math.PI*1.05,Math.PI*1.95); g.arc(256,256,78,Math.PI*1.95,Math.PI*1.05,true); g.closePath();
+  g.fillStyle = brillo; g.fill();
+
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.shadowColor = "rgba(34,211,238,.52)";
+  g.shadowBlur = 16;
+  g.fillStyle = "#edf5fb";
+  g.font = "800 160px Inter, ui-sans-serif, system-ui, sans-serif";
+  g.fillText("N", 256, 250);
+  g.fillStyle = "#7ad9ff";
+  g.font = "700 26px ui-monospace, Menlo, Consolas, monospace";
+  g.fillText("AUDITOR", 256, 332);
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function fort3dSector(THREE, r1, r2, a0, a1){
+  const s = new THREE.Shape();
+  s.absarc(0, 0, r2, a0, a1, false);
+  s.lineTo(r1 * Math.cos(a1), r1 * Math.sin(a1));
+  s.absarc(0, 0, r1, a1, a0, true);
+  s.closePath();
+  return s;
+}
+
+function fort3dAnular(THREE, r1, r2){
+  const s = new THREE.Shape();
+  s.absarc(0, 0, r2, 0, Math.PI * 2, false);
+  const h = new THREE.Path();
+  h.absarc(0, 0, r1, 0, Math.PI * 2, true);
+  s.holes.push(h);
+  return s;
+}
+
+function fort3dCurvedLabelGeometry(THREE, ancho, alto, curva, segs){
+  const sx = Math.max(8, segs || 24);
+  const geo = new THREE.PlaneGeometry(ancho, alto, sx, 1);
+  const pos = geo.attributes.position;
+  const radius = ancho / Math.max(0.18, curva || 0.42);
+  for(let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const t = x / radius;
+    pos.setXYZ(i, Math.sin(t) * radius, y, radius * (1 - Math.cos(t)));
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function fort3dNormalizarRotacion(a){
+  let r = a;
+  while(r > Math.PI) r -= Math.PI * 2;
+  while(r < -Math.PI) r += Math.PI * 2;
+  if(r > Math.PI / 2) r -= Math.PI;
+  if(r < -Math.PI / 2) r += Math.PI;
+  return r;
+}
+
+async function spartacoFortaleza3D(host){
+  if(!host || host.dataset.montado) return;
+  host.dataset.montado = "cargando";
+  let THREE, RoomEnvironment;
+  try{
+    THREE = await import(FORT3D_TRES);
+    RoomEnvironment = (await import(FORT3D_ENV)).RoomEnvironment;
+  }catch(e){ host.dataset.montado = "respaldo"; return; }
+
+  const prueba = document.createElement("canvas");
+  if(!(prueba.getContext("webgl2") || prueba.getContext("webgl"))){ host.dataset.montado = "respaldo"; return; }
+
+  const quieto = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true, powerPreference:"high-performance"});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  renderer.setClearColor(0x000000, 0);
+  renderer.domElement.className = "fort3d-canvas";
+  host.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.72;
+  pmrem.dispose();
+
+  const camera = new THREE.PerspectiveCamera(29, 1, 0.1, 200);
+  camera.position.set(0, 0, 40.5);
+
+  /* Iluminacion de producto: llave fria, relleno azul y contraluz cian. */
+  const ambiente = new THREE.HemisphereLight(0xc9e7ff, 0x02060c, 1.05); scene.add(ambiente);
+  const llave = new THREE.DirectionalLight(0xf4f8fc, 2.25); llave.position.set(-8, 11, 15); scene.add(llave);
+  const relleno = new THREE.DirectionalLight(0x6ca8ff, 1.15); relleno.position.set(9, -7, 10); scene.add(relleno);
+  const cian = new THREE.PointLight(0x22d3ee, 118, 40, 1.75); cian.position.set(10, -6, 9); scene.add(cian);
+  const azul = new THREE.PointLight(0x2563eb, 92, 40, 1.8); azul.position.set(-10, -8, 7); scene.add(azul);
+
+  /* PBR. Three.js recomienda environment map con MeshPhysicalMaterial;
+     la anisotropia ayuda al aspecto de metal cepillado. */
+  const aceroCara = new THREE.MeshPhysicalMaterial({
+    color:0xc0cedb, metalness:1, roughness:0.20, clearcoat:0.76,
+    clearcoatRoughness:0.08, anisotropy:0.7, envMapIntensity:1.34
+  });
+  const aceroLado = new THREE.MeshPhysicalMaterial({
+    color:0x263a50, metalness:1, roughness:0.38, clearcoat:0.28,
+    clearcoatRoughness:0.24, anisotropy:0.35, envMapIntensity:0.9
+  });
+  const azulCara = new THREE.MeshPhysicalMaterial({
+    color:0x0a3c72, metalness:0.96, roughness:0.27, clearcoat:0.62,
+    clearcoatRoughness:0.14, anisotropy:0.48, envMapIntensity:1.06
+  });
+  const azulLado = new THREE.MeshPhysicalMaterial({
+    color:0x051221, metalness:0.88, roughness:0.46, envMapIntensity:0.64
+  });
+  const placa = new THREE.MeshPhysicalMaterial({
+    color:0x050d17, metalness:0.68, roughness:0.5, envMapIntensity:0.6
+  });
+  const panel = new THREE.MeshPhysicalMaterial({
+    color:0x040f1c, metalness:0.54, roughness:0.48, clearcoat:0.18,
+    clearcoatRoughness:0.26, envMapIntensity:0.56
+  });
+  const tornilloMat = new THREE.MeshPhysicalMaterial({
+    color:0x75879a, metalness:1, roughness:0.28, envMapIntensity:1.0
+  });
+  const luzCore = new THREE.MeshBasicMaterial({
+    color:0x42d5ff, transparent:true, opacity:0.78,
+    blending:THREE.AdditiveBlending, depthWrite:false, toneMapped:false
+  });
+  const luzHalo = new THREE.MeshBasicMaterial({
+    color:0x157dff, transparent:true, opacity:0.11,
+    blending:THREE.AdditiveBlending, depthWrite:false, toneMapped:false
+  });
+  const luzHalo2 = new THREE.MeshBasicMaterial({
+    color:0x22d3ee, transparent:true, opacity:0.04,
+    blending:THREE.AdditiveBlending, depthWrite:false, toneMapped:false
+  });
+
+  const fortaleza = new THREE.Group();
+  /* casi frontal: conserva el circulo; la profundidad sale del bisel y la luz. */
+  fortaleza.rotation.x = -0.05;
+  fortaleza.rotation.y = 0.016;
+  scene.add(fortaleza);
+
+  /* cuerpo estructural: tres discos escalonados crean profundidad real sin deformar la silueta. */
+  [[10.18,-0.78,0.34],[9.72,-0.60,0.26],[8.92,-0.47,0.20]].forEach(function(pieza){
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(pieza[0], pieza[0], pieza[2], 160), placa);
+    m.rotation.x = Math.PI / 2; m.position.z = pieza[1]; fortaleza.add(m);
+  });
+
+  function aroLuz(r, z, intensidad){
+    const halo2 = new THREE.Mesh(new THREE.TorusGeometry(r, 0.14, 12, 256), luzHalo2);
+    halo2.position.z = z - 0.03; halo2.scale.z = 0.5; fortaleza.add(halo2);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(r, 0.075, 12, 256), luzHalo);
+    halo.position.z = z; fortaleza.add(halo);
+    const core = new THREE.Mesh(new THREE.TorusGeometry(r, 0.025 * (intensidad || 1), 10, 256), luzCore);
+    core.position.z = z + 0.025; fortaleza.add(core);
+  }
+  [8.92,8.76,7.82,7.68,5.78,5.64,4.02,3.90,2.42].forEach(function(r,i){ aroLuz(r, -0.20 + (i%2)*0.018, i%3===0?1.2:1); });
+
+  /* reflejos finos en los bordes internos: eco del marco luminoso de la interfaz. */
+  const rimGlow = new THREE.MeshBasicMaterial({
+    color:0xf2fbff, transparent:true, opacity:0.085,
+    blending:THREE.AdditiveBlending, depthWrite:false, toneMapped:false
+  });
+  [8.84,7.80,5.76,4.00,2.40].forEach(function(r,i){
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.012, 8, 240), rimGlow);
+    rim.position.z = 0.14 + i * 0.008;
+    fortaleza.add(rim);
+  });
+
+  const lang = host.dataset.lang === "en" ? 1 : 0;
+  const rotores = [];
+  const etiquetas = [];
+  const texturaCache = new Map();
+  const geoEtiquetaCache = new Map();
+  const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
+
+  function textura(nombre){
+    const sigla = fort3dSigla(nombre);
+    const clave = nombre + "|" + sigla;
+    if(!texturaCache.has(clave)){
+      const tx = fort3dTexturaPlaca(THREE, nombre, sigla);
+      tx.anisotropy = Math.min(maxAniso, 8);
+      texturaCache.set(clave, tx);
+    }
+    return texturaCache.get(clave);
+  }
+
+  function geoEtiqueta(ancho, alto, curva){
+    const clave = [ancho.toFixed(2), alto.toFixed(2), (curva || 0.42).toFixed(2)].join("|");
+    if(!geoEtiquetaCache.has(clave)) geoEtiquetaCache.set(clave, fort3dCurvedLabelGeometry(THREE, ancho, alto, curva || 0.42, 26));
+    return geoEtiquetaCache.get(clave);
+  }
+
+  function tornillo(rotor, radio, angulo, z){
+    const geo = new THREE.CylinderGeometry(0.052,0.052,0.075,18);
+    const m = new THREE.Mesh(geo,tornilloMat);
+    m.rotation.x = Math.PI/2;
+    m.position.set(radio*Math.cos(angulo),radio*Math.sin(angulo),z);
+    rotor.add(m);
+  }
+
+  function costuraRadial(rotor, angulo, r1, r2, z){
+    const rr=(r1+r2)/2, largo=r2-r1;
+    const core = new THREE.Mesh(new THREE.PlaneGeometry(0.045,largo*0.86),luzCore);
+    core.position.set(rr*Math.cos(angulo),rr*Math.sin(angulo),z);
+    core.rotation.z=angulo-Math.PI/2;
+    rotor.add(core);
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.16,largo*0.94),luzHalo);
+    halo.position.copy(core.position); halo.position.z-=0.02; halo.rotation.z=core.rotation.z;
+    rotor.add(halo);
+  }
+
+  FORT3D_NIVELES.forEach(function(nv, nivelIndex){
+    const rotor = new THREE.Group();
+    fortaleza.add(rotor);
+    const n = nv.nombres.length;
+    const paso = Math.PI * 2 / n;
+    const esAnillo = nv.tipo === "anillo";
+
+    if(esAnillo){
+      /* Los dos niveles exteriores siguen siendo circulos completos. */
+      const geo = new THREE.ExtrudeGeometry(
+        fort3dAnular(THREE,nv.r1,nv.r2),
+        {depth:nv.prof,bevelEnabled:true,bevelThickness:0.12,bevelSize:0.085,bevelSegments:4,curveSegments:128}
+      );
+      const materiales = nv.metal === "plata" ? [aceroCara,aceroLado] : [azulCara,azulLado];
+      rotor.add(new THREE.Mesh(geo,materiales));
+
+      /* placas mecanicas pequenas: detalle estructural, no semantico. */
+      const clamps = nv.id === "interfaz" ? 20 : 18;
+      for(let k=0;k<clamps;k++){
+        const a = k * Math.PI*2/clamps;
+        const rr = (nv.r1+nv.r2)/2;
+        const grp = new THREE.Group();
+        const bloque = new THREE.Mesh(new THREE.BoxGeometry(0.56,0.24,0.19), k%2 ? aceroLado : aceroCara);
+        bloque.position.z=nv.prof+0.05; grp.add(bloque);
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.24,0.035,0.025),luzCore);
+        led.position.set(0,-0.10,nv.prof+0.16); grp.add(led);
+        grp.position.set(rr*Math.cos(a),rr*Math.sin(a),0);
+        grp.rotation.z=a;
+        rotor.add(grp);
+      }
+    }else{
+      const hueco=(nv.hueco||3)*Math.PI/180;
+      for(let i=0;i<n;i++){
+        const c=Math.PI/2-i*paso, m=paso/2-hueco/2;
+        /* chasis azul bajo la pieza */
+        const baseGeo=new THREE.ExtrudeGeometry(
+          fort3dSector(THREE,nv.r1-0.10,nv.r2+0.10,c-m,c+m),
+          {depth:Math.max(0.20,nv.prof*0.48),bevelEnabled:true,bevelThickness:0.07,bevelSize:0.06,bevelSegments:3,curveSegments:64}
+        );
+        const base=new THREE.Mesh(baseGeo,[azulCara,azulLado]); base.position.z=-0.10; rotor.add(base);
+
+        /* marco de acero */
+        const marcoGeo=new THREE.ExtrudeGeometry(
+          fort3dSector(THREE,nv.r1+0.02,nv.r2-0.02,c-m+0.012,c+m-0.012),
+          {depth:nv.prof,bevelEnabled:true,bevelThickness:0.13,bevelSize:0.10,bevelSegments:4,curveSegments:72}
+        );
+        const marco=new THREE.Mesh(marcoGeo,[aceroCara,aceroLado]); marco.position.z=0.02; rotor.add(marco);
+
+        /* cara hundida azul-negra: el detalle que faltaba para parecer una placa mecanica. */
+        const insetGeo=new THREE.ExtrudeGeometry(
+          fort3dSector(THREE,nv.r1+0.25,nv.r2-0.25,c-m+0.043,c+m-0.043),
+          {depth:0.10,bevelEnabled:true,bevelThickness:0.035,bevelSize:0.035,bevelSegments:2,curveSegments:56}
+        );
+        const inset=new THREE.Mesh(insetGeo,panel); inset.position.z=nv.prof-0.015; rotor.add(inset);
+
+        costuraRadial(rotor,c-m,nv.r1+0.03,nv.r2-0.03,nv.prof+0.18);
+        if(i===n-1) costuraRadial(rotor,c+m,nv.r1+0.03,nv.r2-0.03,nv.prof+0.18);
+
+        /* dos cabezas de tornillo por modulo, discretas. */
+        const rb=nv.r2-0.22;
+        tornillo(rotor,rb,c-m*0.78,nv.prof+0.16);
+        tornillo(rotor,rb,c+m*0.78,nv.prof+0.16);
+      }
+    }
+
+    /* Etiquetas curvadas como pequeno arco: siguen la circunferencia y
+       permanecen ancladas al rotor, sin saltos ni reacomodos bruscos. */
+    const rr=(nv.r1+nv.r2)/2;
+    const caraZ=nv.prof+(esAnillo?0.30:0.27);
+    nv.nombres.forEach(function(par,i){
+      const c=Math.PI/2-i*paso;
+      const tex=[textura(par[0]),textura(par[1])];
+      let ancho,alto,curva;
+      if(nv.id==="interfaz"){ancho=2.95;alto=0.86;curva=0.34;}
+      else if(nv.id==="perimetro"){ancho=2.72;alto=0.84;curva=0.38;}
+      else if(nv.id==="recursos"){ancho=2.58;alto=0.80;curva=0.42;}
+      else if(nv.id==="registro"){ancho=2.42;alto=0.76;curva=0.46;}
+      else {ancho=1.82;alto=0.62;curva=0.52;}
+      const geo = geoEtiqueta(ancho, alto, curva);
+      const mat = new THREE.MeshBasicMaterial({map:tex[lang],transparent:true,depthTest:true,depthWrite:false,toneMapped:false,side:THREE.DoubleSide});
+      const placa = new THREE.Mesh(geo, mat);
+      placa.position.set(rr*Math.cos(c),rr*Math.sin(c),caraZ);
+      placa.rotation.z = c - Math.PI/2;
+      placa.renderOrder = 20;
+      placa.userData = {tex:tex};
+      rotor.add(placa);
+      etiquetas.push(placa);
+    });
+
+    rotores.push({g:rotor,w:nv.sentido*Math.PI*2/nv.periodo});
+  });
+
+  /* Nucleo central circular: integrado con la boveda, sin efecto parche. */
+  const nucleoBase = new THREE.Mesh(new THREE.CylinderGeometry(1.52, 1.58, 0.36, 96), azulCara);
+  nucleoBase.rotation.x = Math.PI / 2; nucleoBase.position.z = 0.18; fortaleza.add(nucleoBase);
+  const nucleoAro = new THREE.Mesh(new THREE.TorusGeometry(1.58, 0.08, 14, 180), aceroCara);
+  nucleoAro.position.z = 0.36; fortaleza.add(nucleoAro);
+  const nucleoCara = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.30, 0.14, 96), panel);
+  nucleoCara.rotation.x = Math.PI / 2; nucleoCara.position.z = 0.42; fortaleza.add(nucleoCara);
+  const aroN=new THREE.Mesh(new THREE.TorusGeometry(1.34,0.028,10,180),luzCore);
+  aroN.position.z=0.48; fortaleza.add(aroN);
+  const haloN=new THREE.Mesh(new THREE.TorusGeometry(1.34,0.10,10,180),luzHalo);
+  haloN.position.z=0.45; fortaleza.add(haloN);
+
+  const texN=[fort3dTexturaNucleo(THREE,true),fort3dTexturaNucleo(THREE,false)];
+  texN.forEach(function(tx){tx.anisotropy=Math.min(maxAniso,8);});
+  const leyMat=new THREE.SpriteMaterial({map:texN[lang],depthTest:true,transparent:true,toneMapped:false});
+  const ley=new THREE.Sprite(leyMat);
+  ley.scale.set(2.52,2.52,1); ley.position.z=0.58; ley.renderOrder=30; fortaleza.add(ley);
+
+  /* El idioma obedece unicamente al estado de la portada. */
+  const obsIdioma = new MutationObserver(function(){
+    const l=host.dataset.lang==="en"?1:0;
+    etiquetas.forEach(function(s){s.material.map=s.userData.tex[l];s.material.needsUpdate=true;});
+    ley.material.map=texN[l];ley.material.needsUpdate=true;
+  });
+  obsIdioma.observe(host,{attributes:true,attributeFilter:["data-lang"]});
+
+  function medir(){
+    const w=host.clientWidth||1,h=host.clientHeight||1;
+    renderer.setSize(w,h,false);
+    camera.aspect=w/h;
+    camera.updateProjectionMatrix();
+  }
+  medir();
+  let ro=null;
+  if(typeof ResizeObserver==="function"){ro=new ResizeObserver(medir);ro.observe(host);}
+
+  host.classList.add("fort3d-vivo");
+  host.dataset.montado = "vivo";
+  const reloj=new THREE.Clock();
+
+  function renderFrame(){
+    const t=reloj.getElapsedTime();
+    rotores.forEach(function(r){r.g.rotation.z=r.w*t;});
+    renderer.render(scene,camera);
+  }
+
+  function limpiar(){
+    obsIdioma.disconnect();
+    if(ro) ro.disconnect();
+    scene.traverse(function(o){
+      if(o.geometry && o.geometry.dispose) o.geometry.dispose();
+      if(o.material){
+        const mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(function(m){if(m && m.dispose) m.dispose();});
+      }
+    });
+    texturaCache.forEach(function(t){if(t.dispose)t.dispose();});
+    texN.forEach(function(t){if(t.dispose)t.dispose();});
+    renderer.dispose();
+  }
+
+  function ciclo(){
+    if(!host.isConnected){limpiar();return;}
+    renderFrame();
+    if(!quieto) requestAnimationFrame(ciclo);
+  }
+  ciclo();
+}
+
+if(typeof MutationObserver === "function" && typeof document !== "undefined"){
+  const fort3dVigia = function(){
+    document.querySelectorAll("#emb-about.fort3d:not([data-montado])").forEach(spartacoFortaleza3D);
+  };
+  new MutationObserver(fort3dVigia).observe(document.documentElement, {childList:true, subtree:true});
+  if(document.readyState !== "loading") fort3dVigia();
+  else document.addEventListener("DOMContentLoaded", fort3dVigia);
+}
 </script>
 </body>
 </html>
