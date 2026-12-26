@@ -233,14 +233,61 @@
       return { ok: r.ok === true, motivo: r.motivo, concesion: BigInt(r.concesion), coste: BigInt(r.coste), W: BigInt(r.W || 0), mem1: BigInt(r.mem1 || 0) };   /* W: ancho de ventana de VENT-3 decidido por core */
     } catch (err) { return { ok: false, motivo: String(err) }; }
   }
+  /**
+   * T-CAS + T-VENT — Frontera operativa por capacidad concedida.
+   *
+   * Los límites proceden exclusivamente de la admisión del núcleo.
+   * La capacidad física no restringe el dominio matemático.
+   * El exponente m conserva su elección experimental.
+   * Las magnitudes aritméticas se conservan mediante BigInt.
+   */
   function limiteLab(m, mproc) {
     try {
       recursos();
+
       var r = AARC ? AARC('tcas_lab', { consulta: 'limite', m: String(m) }) : null;
-      if (!r || r.disponible !== true) return { disponible: false, AMAX: 0, BMAX: 0, motivo: r ? (r.motivo || '') : 'core no disponible' };
-      return { disponible: true, AMAX: Number(r.AMAX), BMAX: Number(r.BMAX), motivo: '', baseExacta: BigInt(r.base) };
-    } catch (err) { return { disponible: false, AMAX: 0, BMAX: 0, motivo: String(err) }; }
+
+      if (!r || r.disponible !== true) {
+        return {
+          disponible: false,
+          AMAX: null,
+          BMAX: null,
+          motivo: r ? (r.motivo || '') : 'core no disponible'
+        };
+      }
+
+      return {
+        disponible: true,
+        AMAX: enteroExacto(r.AMAX),
+        BMAX: enteroExacto(r.BMAX),
+        motivo: '',
+        baseExacta: enteroExacto(r.base)
+      };
+
+    } catch (err) {
+      return {
+        disponible: false,
+        AMAX: null,
+        BMAX: null,
+        motivo: String(err)
+      };
+    }
   }
+
+  function enteroExacto(v) {
+    if (typeof v === 'bigint') return v;
+
+    if (typeof v === 'string' && /^\d+$/.test(v)) {
+      return BigInt(v);
+    }
+
+    if (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) {
+      return BigInt(v);
+    }
+
+    throw new Error('Representación entera no exacta');
+  }
+   
   function cpbLab(K, nc, libre, base) {
     var r = AARC ? AARC('tcas_lab', { consulta: 'cpb', K: String(Math.floor(K)), nc: String(nc), libre: String(Math.max(0, Math.floor(libre))), base: String(base) }) : null;
     return r && r.cpb !== null && r.cpb !== undefined ? Number(r.cpb) : null;
