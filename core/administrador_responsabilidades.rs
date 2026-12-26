@@ -3062,21 +3062,44 @@ fn tcas_coste_lab(b: &Nat, m: u64, a: &Nat, m_mem: &Nat) -> Result<(Nat, Nat, Op
     Ok((hi, k, plan))
 }
 
-/// Mayor b ≥ 3 con b^m ≤ 2^53 − 1: frontera de la ruta con Number (condición de ruta, no memoria).
-fn tcas_mayor_b_number(m: u64) -> Nat {
-    let tope = tcas_u(9007199254740991);
-    let cabe = |b: &Nat| !mayor(&tcas_pot(b, m), &tope);
-    let mut lo = Nat(vec![2]);
-    if !cabe(&Nat(vec![3])) { return Nat(vec![2]); }
-    lo = Nat(vec![3]);
-    let mut hi = lo.clone();
-    while cabe(&hi) { lo = hi.clone(); hi = hi.shl1(); }
+
+/// Mayor base b ≥ 3 admitida por la capacidad física concedida.
+/// T-CAS + T-VENT: Mem(a, b, m, 1) ≤ M.
+/// La concesión física no modifica el dominio matemático.
+/// El exponente m conserva su elección experimental.
+/// La búsqueda requiere un coste monótono y una frontera finita.
+fn tcas_mayor_b_capacidad<F>(m: u64, admite: F) -> Option<Nat>
+where
+    F: Fn(&Nat, u64) -> bool,
+{
+    let cabe = |b: &Nat| admite(b, m);
+
+    let mut lo = Nat(vec![3]);
+
+    if !cabe(&lo) {
+        return None;
+    }
+
+    let mut hi = lo.shl1();
+
+    while cabe(&hi) {
+        lo = hi.clone();
+        hi = hi.shl1();
+    }
+
     while mayor(&hi.sub(&lo).unwrap(), &Nat::uno()) {
         let (mid, _) = hi.add(&lo).divmod(&Nat(vec![2]));
-        if cabe(&mid) { lo = mid; } else { hi = mid; }
+
+        if cabe(&mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
     }
-    lo
+
+    Some(lo)
 }
+
 
 fn tcas_u64(c: &BTreeMap<String, String>, clave: &str) -> Result<u64, String> {
     c.get(clave).and_then(|s| s.parse::<u64>().ok()).ok_or_else(|| format!("{clave} no es un entero"))
