@@ -1606,6 +1606,9 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     if (!R || R._ligadoLab) return R;
     R._ligadoLab = true;
     var w = R.w, base = R.base, cacheS = -1, cacheV = null;
+    /* Conservar y consultar: si el Worker entregó la clasificación [lo, hi) (T-CAS la admitió), la ventana única es todo el intervalo:
+       ventanaDe, ventanaLab y primosPagina leen esa memoria y no vuelven a cribar durante el repintado. */
+    if (R.tabla) { w = R.K; cacheS = R.lo; cacheV = R.tabla; }
     function cocienteVentana(n) {
       if (typeof n === 'bigint' || typeof R.lo === 'bigint' || typeof w === 'bigint') return (BigInt(n) - BigInt(R.lo)) / BigInt(w);
       return Math.floor((n - R.lo) / w);
@@ -1836,21 +1839,22 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
   /* T605 · restaurada como confrontación T-CAO independiente (fuera del camino primario). */
   function mobiusCapasLab(Lq, Uq, menores) {
     if (Uq < Lq) return { mob: 0n, estados: 0 };
-    var A0 = Lq - 1n, capas = new Map(), estados = 0;
-    capas.set(A0 + '|' + Uq, 1n);
-    for (var t = 0; t < menores.length; t++) {
+    var capas = new Map(), estados = 0, mob = 0n;
+    capas.set((Lq - 1n) + '|' + Uq, 1n);
+    for (var t = 0; t < menores.length && capas.size; t++) {
       var p = menores[t], sig = new Map();
       capas.forEach(function (coef, key) {
         if (coef === 0n) return;
         var ab = key.split('|'), A = BigInt(ab[0]), B = BigInt(ab[1]);
-        sig.set(key, (sig.get(key) || 0n) + coef);                       /* μ se conserva */
+        if (A === B) return;                                                     /* B − A = 0 se conserva en las capas siguientes (⌊A/p⌋ = ⌊B/p⌋): aporta 0 */
+        if (B < p) { mob += coef * (B - A); estados++; return; }                 /* p' ≥ p > B ⇒ ⌊A/p'⌋ = ⌊B/p'⌋ = 0: la rama «factor adicional» aporta 0; solo queda el término sin dividir */
+        sig.set(key, (sig.get(key) || 0n) + coef);                               /* μ se conserva */
         var k2 = (A / p) + '|' + (B / p);
-        sig.set(k2, (sig.get(k2) || 0n) - coef);                         /* factor p adicional: signo opuesto */
+        sig.set(k2, (sig.get(k2) || 0n) - coef);                                 /* factor p adicional: signo opuesto */
       });
       capas = sig;
     }
-    var mob = 0n;
-    capas.forEach(function (coef, key) { var ab = key.split('|'); mob += coef * (BigInt(ab[1]) - BigInt(ab[0])); estados++; });
+    capas.forEach(function (coef, key) { if (coef === 0n) return; var ab = key.split('|'), d = BigInt(ab[1]) - BigInt(ab[0]); if (d === 0n) return; mob += coef * d; estados++; });
     return { mob: mob, estados: estados };
   }
   /* T605 · T-CAO independiente, fuera del camino primario. Se ejecuta solo cuando se solicita.
@@ -1867,7 +1871,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     if (dirDisp) {
       var lo = Number(loB), hi = Number(hiB), wN = Number(R.w) > 0 ? Number(R.w) : 1, baseN = R.base.map(Number);
       for (var s0 = lo; s0 < hi; s0 += wN) {
-        var e0 = Math.min(s0 + wN, hi), v0 = cribaVentanaLab(s0, e0, baseN), omv = omegaVentanaLab(s0, e0, baseN);
+        var e0 = Math.min(s0 + wN, hi), v0 = R.tabla ? R.tabla.subarray(s0 - lo, e0 - lo) : cribaVentanaLab(s0, e0, baseN), omv = omegaVentanaLab(s0, e0, baseN);   /* con tabla conservada no se vuelve a cribar */
         for (var x0 = s0; x0 < e0; x0++) {
           var q0 = v0[x0 - s0] || x0;
           if (q0 === x0) { if (x0 >= 2) Adir++; }
@@ -2719,7 +2723,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         var source=(self.TTAC_MOTOR_SRC||'')+'\n'+
           [intervaloLab,raizLab,baseLab,anchoLab,arregloLab,cribaVentanaLab,omegaVentanaLab,esPrimoCertificadoLab,contarOeuLab,tOeuNaturalLab,mobiusCapasLab,compute,confrontarLab].map(function(f){return f.toString();}).join('\n')+
           '\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m,d.w);'+
-          'confrontarLab(r,r.K);self.postMessage({result:r});}catch(err){self.postMessage({error:String(err)});}};';
+          'if(d.tabla&&typeof r.lo==="number"){try{r.tabla=cribaVentanaLab(r.lo,r.hi,r.base);}catch(e1){r.tabla=null;}}confrontarLab(r,r.K);self.postMessage({result:r},r.tabla?[r.tabla.buffer]:[]);}catch(err){self.postMessage({error:String(err)});}};';
         url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
         labWorker=new Worker(url);
         labWorker.onerror=function(e){fail(e.message||'Worker');};
@@ -2732,7 +2736,9 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
           try{paint();$('lab-status').textContent='Listo / Ready';}catch(err){$('lab-status').textContent='Error: '+err;}
         };
         labGuard=setInterval(function(){if(epoch!==labEpoch)return;var v=vigente();if(!v.ok){stopLab();S.R=null;$('lab-results').style.display='none';$('lab-status').textContent='Recursos revocados / Resources revoked: '+v.motivo;}},50);
-        labWorker.postMessage({a:S.a,b:S.b,m:S.m,w:String(adm.W),coste:String(adm.coste),concesion:String(adm.concesion)});
+        var iv=intervaloLab(S.a,S.b,S.m), Kb=iv.hi-iv.lo, Ct=window.TTAC_CAS, tabla=false;
+        try{ tabla = !!Ct && iv.hi<=9007199254740991n && Kb*BigInt(anchoLab(Math.ceil(Math.sqrt(Number(iv.hi)))))<=BigInt(Ct.costeLab(S.b,S.m,S.a).spf); }catch(e2){ tabla=false; }
+        labWorker.postMessage({a:S.a,b:S.b,m:S.m,w:String(adm.W),coste:String(adm.coste),concesion:String(adm.concesion),tabla:tabla});
       }catch(err){fail(String(err));}finally{if(url)URL.revokeObjectURL(url);}
     },80);
   }
