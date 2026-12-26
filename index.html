@@ -2722,7 +2722,7 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       try {
         var source=(self.TTAC_MOTOR_SRC||'')+'\n'+
           [intervaloLab,raizLab,baseLab,anchoLab,arregloLab,cribaVentanaLab,omegaVentanaLab,esPrimoCertificadoLab,contarOeuLab,tOeuNaturalLab,mobiusCapasLab,compute,confrontarLab].map(function(f){return f.toString();}).join('\n')+
-          '\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m,d.w);'+
+          '\nself.onmessage=function(e){try{var d=e.data;if(!(BigInt(d.coste)<=BigInt(d.concesion)))throw new Error("ejecucion sin admision de T-CAS");var r=compute(d.a,d.b,d.m,d.w);self.postMessage({fase:1,result:r});'+
           'if(d.tabla&&typeof r.lo==="number"){try{r.tabla=cribaVentanaLab(r.lo,r.hi,r.base);}catch(e1){r.tabla=null;}}confrontarLab(r,r.K);self.postMessage({result:r},r.tabla?[r.tabla.buffer]:[]);}catch(err){self.postMessage({error:String(err)});}};';
         url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
         labWorker=new Worker(url);
@@ -2732,7 +2732,9 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
           if(epoch!==labEpoch)return;
           if(e.data.error){fail(e.data.error);return;}
           var v2=vigente(); if(!v2.ok){stopLab();S.R=null;$('lab-status').textContent='Recursos revocados / Resources revoked: '+v2.motivo;return;}
-          S.R=ligarLab(e.data.result); stopLab(); $('lab-results').style.display='';
+          S.R=ligarLab(e.data.result); $('lab-results').style.display='';
+          if(e.data.fase===1){ovw=null;_cnt=null;try{paint();$('lab-status').textContent='Resultado primario listo · verificación T-CAO en curso / Primary result ready · T-CAO check running…';}catch(err1){$('lab-status').textContent='Error: '+err1;}return;}   /* el Worker sigue: confrontarLab aún no terminó */
+          ovw=null; _cnt=null; stopLab();
           try{paint();$('lab-status').textContent='Listo / Ready';}catch(err){$('lab-status').textContent='Error: '+err;}
         };
         labGuard=setInterval(function(){if(epoch!==labEpoch)return;var v=vigente();if(!v.ok){stopLab();S.R=null;$('lab-results').style.display='none';$('lab-status').textContent='Recursos revocados / Resources revoked: '+v.motivo;}},50);
