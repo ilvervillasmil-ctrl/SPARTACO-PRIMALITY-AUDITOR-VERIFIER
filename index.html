@@ -1546,6 +1546,66 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 ┃                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 */
+
+
+
+/* T-CEFQ: raíz cuadrática entera exacta */
+  function raizEnteraCefqLab(n) {
+    if (n < 2n) return n;
+
+    var x = 1n << BigInt(
+      Math.ceil(n.toString(2).length / 2)
+    );
+
+    for (;;) {
+      var y = (x + n / x) >> 1n;
+      if (y >= x) return x;
+      x = y;
+    }
+  }
+
+  /* T-CEFQ: cierre y exclusión familiar cuadrática.
+     base: primos ordenados y completos hasta la cota. */
+  function tCefqLab(N, base) {
+    if (typeof N === 'number' && !Number.isSafeInteger(N))
+      throw new Error('T-CEFQ: entero inseguro');
+
+    N = BigInt(N);
+    if (N < 4n) return null;
+
+    var n = raizEnteraCefqLab(N);
+    if (n * n !== N) return null;
+
+    var limite = raizEnteraCefqLab(n);
+    var q = n;
+
+    for (var i = 0; i < base.length; i++) {
+      var p = BigInt(base[i]);
+
+      if (p > limite) break;
+
+      if (n % p === 0n) {
+        q = p;
+        break;
+      }
+    }
+
+    var k = n / q;
+
+    return {
+      N: N,
+      n: n,
+      q: q,
+      k: k,
+      limite: limite,
+      nacimiento: q * q,
+      frontera: q ** 4n,
+      cociente: N / q,
+      cuadradoCofactor: N / (q * q),
+      ok: N === q * q * k * k &&
+        (k === 1n || k >= q)
+    };
+  }
   /* ---------- T-VENT versión 2 en la ruta del Laboratorio ----------
      [lo, hi) = [a^m, b^m) se recorre por ventanas W_t = [s_t, e_t), s_0 = lo, s_{t+1} = s_t + w (T-VENT, punto 1).
      w lo decide el core (tcas_lab: VENT-1 … VENT-3 con la memoria M concedida) y llega con la admisión; aquí no se fija ningún ancho.
