@@ -1516,38 +1516,56 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 ◢▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬◣
 ◢  PART 30 — MATERIALIZED LEAST PRIME FACTOR TABLE
 ◥▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬◤
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃  Constructs the full-view factor table over [0, hi).          ┃
-┃  Stores the least prime factor of every composite integer.    ┃
-┃  Preserves zero as the prime marker for integers n >= 2.      ┃
-┃  Uses unsigned 32-bit storage for the recorded factors.       ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-
-┏━━━ T-PART — MINIMAL FACTOR STORAGE ━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃                                                              ┃
-┃  For every composite integer n < hi:                          ┃
-┃                                                              ┃
-┃      q = spf(n)                                              ┃
-┃      q^2 <= n < hi                                           ┃
-┃                                                              ┃
-┃  Under the safe integer admission of the full-view route:     ┃
-┃                                                              ┃
-┃      hi <= 2^53 - 1                                          ┃
-┃      q < 2^27                                                ┃
-┃                                                              ┃
-┃  Therefore every recorded least prime factor fits Uint32.     ┃
-┃                                                              ┃
-┃  Storage convention for n >= 2:                               ┃
-┃                                                              ┃
-┃      spf[n] = 0        if n is prime                         ┃
-┃      spf[n] = q        if n is composite                     ┃
-┃                                                              ┃
-┃  Entries 0 and 1 are outside the primality classification.    ┃
-┃                                                              ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-*/
 
 
+/* ============================================================================
+ * T-CEFQ — TEOREMA DE CIERRE Y EXCLUSIÓN FAMILIAR CUADRÁTICA
+ * ============================================================================
+ * Autor: Ilver Villasmil
+ * Marco: Co-Coupled Toroidal Arithmetic Theory (T-TAC)
+ * Dependencias: P-IA, T-PART, T-CU.
+ * Naturaleza: determinista, exacta e invariante.
+ *
+ * Sea n ∈ ℕ, n ≥ 2, N = n² y q = spf(n).
+ *
+ * I. IDENTIDAD FAMILIAR CUADRÁTICA
+ *    spf(N) = spf(n) = q.
+ *
+ * II. DESCOMPOSICIÓN ESTRUCTURAL POR SPF
+ *    n = q·k
+ *    N = q²·k²
+ *    N/q = q·k²
+ *    N/q² = k²
+ *
+ * III. CIERRE EXCLUYENTE DEL COFACTOR
+ *    k = 1 ∨ k ≥ q.
+ *
+ * IV. FRONTERAS DE EXCLUSIÓN CUADRÁTICA
+ *    N = q² ∨ N ≥ q⁴.
+ *    N/q = q ∨ N/q ≥ q³.
+ *    N/q² = 1 ∨ N/q² ≥ q².
+ *
+ * V. LOCALIZACIÓN FAMILIAR
+ *    q ∈ [2, ⌊⁴√N⌋] ∪ {√N}.
+ *
+ * VI. NACIMIENTO PRIMO
+ *    n primo ⇔ N = q² ⇔ N/q = q ⇔ N/q² = 1.
+ *
+ * VII. INVARIANCIA ARITMÉTICA
+ *    La elevación cuadrática conserva el menor factor primo
+ *    y duplica las multiplicidades de la factorización.
+ *    Las fronteras son independientes de la magnitud del entero
+ *    y de su representación geométrica o computacional.
+ *
+ * CONTRATO DE IMPLEMENTACIÓN:
+ *    - Aritmética entera exacta mediante BigInt.
+ *    - Raíces enteras sin aproximaciones.
+ *    - Base prima ordenada y completa hasta la cota requerida.
+ *    - Conservación del SPF y de las identidades estructurales.
+ *    - Rechazo de entradas numéricas inseguras.
+ *    - Sin sustitución de T-PART, T-OEU, T-TEF ni T-CAO.
+ * ============================================================================
+ */
 
 /* T-CEFQ: raíz cuadrática entera exacta */
   function raizEnteraCefqLab(n) {
@@ -1606,6 +1624,38 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
         (k === 1n || k >= q)
     };
   }
+
+ /* ----- 
+┏━━━ PART 30.1 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  Constructs the full-view factor table over [0, hi).          ┃
+┃  Stores the least prime factor of every composite integer.    ┃
+┃  Preserves zero as the prime marker for integers n >= 2.      ┃
+┃  Uses unsigned 32-bit storage for the recorded factors.       ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+┏━━━ T-PART — MINIMAL FACTOR STORAGE ━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃                                                              ┃
+┃  For every composite integer n < hi:                         ┃
+┃                                                              ┃
+┃      q = spf(n)                                              ┃
+┃      q^2 <= n < hi                                           ┃
+┃                                                              ┃
+┃  Under the safe integer admission of the full-view route:    ┃
+┃                                                              ┃
+┃      hi <= 2^53 - 1                                          ┃
+┃      q < 2^27                                                ┃
+┃                                                              ┃
+┃  Therefore every recorded least prime factor fits Uint32.    ┃
+┃                                                              ┃
+┃  Storage convention for n >= 2:                              ┃
+┃                                                              ┃
+┃      spf[n] = 0        if n is prime                         ┃
+┃      spf[n] = q        if n is composite                     ┃
+┃                                                              ┃
+┃  Entries 0 and 1 are outside the primality classification.   ┃
+┃                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+*/
   /* ---------- T-VENT versión 2 en la ruta del Laboratorio ----------
      [lo, hi) = [a^m, b^m) se recorre por ventanas W_t = [s_t, e_t), s_0 = lo, s_{t+1} = s_t + w (T-VENT, punto 1).
      w lo decide el core (tcas_lab: VENT-1 … VENT-3 con la memoria M concedida) y llega con la admisión; aquí no se fija ningún ancho.
