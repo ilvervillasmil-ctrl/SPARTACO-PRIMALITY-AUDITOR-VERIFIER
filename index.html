@@ -2150,17 +2150,30 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     });
       
     $('lab-b').addEventListener('input', function () {
-      var lim = LIMITS[S.m];
-      S.b = +this.value; normalizar();
+      S.b = BigInt(this.value);
+      if (!normalizar()) return;
+
       if (S.unit) S.unit = false;
-      S.sel = null; render();
+      S.sel = null;
+      render();
     });
+      
     $('lab-unit').addEventListener('change', function () {
-      S.unit = this.checked; if (S.unit) { S.b = S.a + 1; normalizar(); }
-      S.sel = null; render();
+      S.unit = this.checked;
+
+      if (S.unit) {
+        S.b = BigInt(S.a) + 1n;
+        if (!normalizar()) return;
+      }
+
+      S.sel = null;
+      render();
     });
+      
     $('lab-reset').addEventListener('click', function () {
-      var igual = S.a === DEF_M[S.m].a && S.b === DEF_M[S.m].b && !S.unit;   /* T605 corrección (T-TAC-22.7): si (a, b, m) ya son los predeterminados, S.R sigue válido y se conserva */
+      var igual = BigInt(S.a) === BigInt(DEF_M[S.m].a) &&
+                  BigInt(S.b) === BigInt(DEF_M[S.m].b) &&
+                  !S.unit;
       S.a = DEF_M[S.m].a; S.b = DEF_M[S.m].b; S.unit = false; S.sel = null; render(igual && !!S.R);
     });
 
@@ -2901,7 +2914,8 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     $('lab-bo').textContent = 'b = ' + b + '  →  b' + sup + ' = ' + fmt(R.hi);
 
     var sat = (R.O_tc / R.K * 100).toFixed(2) + ' %';
-    var capFactor = (b - a) ? (R.K / (b - a)) : 0;
+    var capFactor = BigInt(R.K) / (BigInt(b) - BigInt(a));
+    
     $('lab-kpi').innerHTML = [
       [t.interval, '[' + fmt(R.lo) + ', ' + fmt(R.hi) + ')'],
       [t.kCap, fmt(R.K) + ' = ' + (b - a) + ' × ' + fmt(capFactor)],
