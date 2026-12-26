@@ -1125,12 +1125,18 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
 ┃  Unit expansion:    b = a + 1                                ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 */
-  /* invariante 2 ≤ a < b ≤ BMAX(m) en todo momento, con BMAX(m) = mayor b con b^m ≤ 2^53 − 1 (frontera de la ruta con Number);
-     la admisión por memoria se decide para cada (a, b, m) en admiteLab → core (T-VENT, P2: M ≥ Mem(1)). false si la ruta no está disponible */
+
+    
   function normalizar() {
-    var l = LIMITS[S.m]; if (!l.disponible) return false;
-    S.b = Math.min(l.BMAX, Math.max(3, Math.floor(S.b))); S.a = Math.max(2, Math.min(Math.floor(S.a), S.b - 1));
-    return true;
+      var a = BigInt(S.a);
+      var b = BigInt(S.b);
+
+      if (a < 2n || b <= a) return false;
+
+      S.a = a;
+      S.b = b;
+
+      return true;
   }
   /*
 ◢▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬◣
@@ -2127,11 +2133,22 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
       render();
     });
     $('lab-a').addEventListener('input', function () {
-      var lim = LIMITS[S.m];
-      S.a = Math.max(2, Math.min(+this.value, lim.AMAX));
-      if (S.unit || S.b <= S.a) S.b = S.a + 1; normalizar();
-      S.sel = null; render();
+        var a = BigInt(this.value);
+
+        if (a < 2n) return;
+
+        S.a = a;
+
+        if (S.unit || BigInt(S.b) <= S.a) {
+            S.b = S.a + 1n;
+        }
+
+        if (!normalizar()) return;
+
+        S.sel = null;
+        render();
     });
+      
     $('lab-b').addEventListener('input', function () {
       var lim = LIMITS[S.m];
       S.b = +this.value; normalizar();
@@ -2237,18 +2254,27 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
     window.addEventListener('resize', function () { if (!$('view-lab').classList.contains('hidden')) drawMap(); });
   }
 /*
-┏━━━ 39.3 T-CAS — INTERACTIVE ADMISSION SYNCHRONIZATION ━━━━━━━━━━━━━┓
-┃  Retrieves the boundaries of the selected execution route.    ┃
-┃  Synchronizes the lower and upper interactive controls.       ┃
-┃  Preserves the ordering required by the power interval.       ┃
-┃  Applies the current resource-dependent configuration.        ┃
+┏━━━ 39.3 T-CAS — INTERACTIVE ADMISSION SYNCHRONIZATION ━━━━━━━┓
+┃  Retrieves the boundaries of the selected execution route.   ┃
+┃  Synchronizes the lower and upper interactive controls.      ┃
+┃  Preserves the ordering required by the power interval.      ┃
+┃  Applies the current resource-dependent configuration.       ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 */
   function applyLimits() {
-    var lim = LIMITS[S.m];
-    $('lab-a').max = lim.AMAX; $('lab-b').max = lim.BMAX; $('lab-a').disabled = $('lab-b').disabled = !lim.disponible;
-    $('lab-b').min = S.a + 1;
+      var lim = LIMITS[S.m];
+
+      $('lab-a').disabled = !lim.disponible;
+      $('lab-b').disabled = !lim.disponible;
+
+      if (!lim.disponible) return;
+
+      $('lab-a').max = String(lim.AMAX);
+      $('lab-b').max = String(lim.BMAX);
+
+      $('lab-b').min = String(BigInt(S.a) + 1n);
   }
+
 
   function typeset() {
     var el = $('lab-th'); if (!el) return;
