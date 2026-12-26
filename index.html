@@ -2733,7 +2733,11 @@ input::placeholder,textarea::placeholder{color:#5b6b82}
           if(e.data.error){fail(e.data.error);return;}
           var v2=vigente(); if(!v2.ok){stopLab();S.R=null;$('lab-status').textContent='Recursos revocados / Resources revoked: '+v2.motivo;return;}
           S.R=ligarLab(e.data.result); $('lab-results').style.display='';
-          if(e.data.fase===1){ovw=null;_cnt=null;try{paint();$('lab-status').textContent='Resultado primario listo · verificación T-CAO en curso / Primary result ready · T-CAO check running…';}catch(err1){$('lab-status').textContent='Error: '+err1;}return;}   /* el Worker sigue: confrontarLab aún no terminó */
+          if(e.data.fase===1){
+              $('lab-results').style.display='none';
+              $('lab-status').textContent='Resultado primario listo · verificación T-CAO en curso / Primary result ready · T-CAO check running…';
+              return;
+          }
           ovw=null; _cnt=null; stopLab();
           try{paint();$('lab-status').textContent='Listo / Ready';}catch(err){$('lab-status').textContent='Error: '+err;}
         };
