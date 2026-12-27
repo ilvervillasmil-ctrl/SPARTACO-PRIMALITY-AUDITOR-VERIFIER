@@ -1,0 +1,152 @@
+{
+  "esquema": "OMEGA337-CANON-1",
+  "schema": "OMEGA337-CANON-1",
+  "titulo": "Certificado OMEGA 337 — Primo de 1000 bits",
+  "title": "OMEGA 337 Certificate — 1000-bit prime",
+  "emisor": "Certificado por OMEGA 337",
+  "issuer": "Certified by OMEGA 337",
+  "nombre": "OM337_prime_1000bits_263751296aef9952",
+  "name": "OM337_prime_1000bits_263751296aef9952",
+  "archivo": "OM337_prime_1000bits_263751296aef9952.json",
+  "file": "OM337_prime_1000bits_263751296aef9952.json",
+  "identidad": {
+    "bits_N": 1000,
+    "sha256_N": "263751296aef995297226ffe9262ae615165f5aef81d79fbb8b215735a532d67",
+    "algoritmo_sha256_N": "SHA256-ASCII-DECIMAL-v1",
+    "algorithm_sha256_N": "SHA256-ASCII-DECIMAL-v1",
+    "sha256_arbol": "1e40eb4e0f5e0d01704bc964b5187632ea3e00d452a3f7694673800fd739cb2c",
+    "sha256_tree": "1e40eb4e0f5e0d01704bc964b5187632ea3e00d452a3f7694673800fd739cb2c",
+    "algoritmo_sha256_arbol": "OM337-JSON-SORTED-UTF8-v1",
+    "algorithm_sha256_tree": "OM337-JSON-SORTED-UTF8-v1"
+  },
+  "identity": {
+    "$ref": "#/identidad"
+  },
+  "certificado": {
+    "N": "6630176857574088465149698197076441952297947029242529934412054457495952099867001004184846735966558319461028159708485366059659120157803667517018686324640694422523433767585737631145095892571635439148102440480783818924641592202275793774442616156577815675109672779752054754252168558807330941221990520473231",
+    "mecanismo": "T-MA1 HEX (acoplamiento general F = P·∏q_j), construcción del motor",
+    "mechanism": "T-MA1 HEX (acoplamiento general F = P·∏q_j), construcción del motor",
+    "arbol": [
+      {
+        "n": "2148200507",
+        "tipo": "pinza",
+        "type": "pinza",
+        "regla": "hoja (cierre de la Pinza)",
+        "rule": "hoja (cierre de la Pinza)"
+      },
+      {
+        "n": "2455427958867208331",
+        "tipo": "pock",
+        "type": "pock",
+        "F": "2148200507",
+        "u": "1143016190",
+        "a": "2",
+        "regla": "escalera T-C1(+)",
+        "rule": "escalera T-C1(+)"
+      },
+      {
+        "n": "2896537843778750866134698437903002989",
+        "tipo": "pock",
+        "type": "pock",
+        "F": "2455427958867208331",
+        "u": "1179646844583070148",
+        "a": "2",
+        "regla": "escalera T-C1(+)",
+        "rule": "escalera T-C1(+)"
+      },
+      {
+        "n": "3854002341048769015652529486911745558439774539572055281433106864709823967",
+        "tipo": "pock",
+        "type": "pock",
+        "F": "2896537843778750866134698437903002989",
+        "u": "1330554803323727302023891948357587094",
+        "a": "2",
+        "regla": "escalera T-C1(+)",
+        "rule": "escalera T-C1(+)"
+      },
+      {
+        "n": "2420313470178626941829788517780576210700178410851250716739991111037769451277",
+        "tipo": "pock",
+        "type": "pock",
+        "F": "3854002341048769015652529486911745558439774539572055281433106864709823967",
+        "u": "628",
+        "a": "2",
+        "regla": "escalera T-C1(+)",
+        "rule": "escalera T-C1(+)"
+      },
+      {
+        "n": "2149405871",
+        "tipo": "pinza",
+        "type": "pinza",
+        "regla": "hoja (cierre de la Pinza)",
+        "rule": "hoja (cierre de la Pinza)"
+      },
+      {
+        "n": "2479089292207398953",
+        "tipo": "pock",
+        "type": "pock",
+        "F": "2149405871",
+        "u": "1153383512",
+        "a": "2",
+        "regla": "escalera T-C1(+)",
+        "rule": "escalera T-C1(+)"
+      },
+      {
+        "n": "3003365359980144436241304885589445873",
+        "tipo": "pock",
+        "type": "pock",
+        "F": "2479089292207398953",
+        "u": "1211479299846407024",
+        "a": "2",
+        "regla": "escalera T-C1(+)",
+        "rule": "escalera T-C1(+)"
+      },
+      {
+        "n": "4028242576363241344288765870600298014097027382643024340346238190823682283",
+        "tipo": "pock",
+        "type": "pock",
+        "F": "3003365359980144436241304885589445873",
+        "u": "1341242937019781196031594914559076234",
+        "a": "2",
+        "regla": "escalera T-C1(+)",
+        "rule": "escalera T-C1(+)"
+      },
+      {
+        "n": "1264868168978057782106672483368493576426466598149909642868718791918636236863",
+        "tipo": "pock",
+        "type": "pock",
+        "F": "4028242576363241344288765870600298014097027382643024340346238190823682283",
+        "u": "314",
+        "a": "2",
+        "regla": "escalera T-C1(+)",
+        "rule": "escalera T-C1(+)"
+      },
+      {
+        "n": "6630176857574088465149698197076441952297947029242529934412054457495952099867001004184846735966558319461028159708485366059659120157803667517018686324640694422523433767585737631145095892571635439148102440480783818924641592202275793774442616156577815675109672779752054754252168558807330941221990520473231",
+        "tipo": "multi_pock",
+        "type": "multi_pock",
+        "ancestros": [
+          {
+            "q": "2420313470178626941829788517780576210700178410851250716739991111037769451277",
+            "a": "2"
+          },
+          {
+            "q": "1264868168978057782106672483368493576426466598149909642868718791918636236863",
+            "a": "2"
+          }
+        ],
+        "ancestors": {
+          "$ref": "#/certificado/arbol/10/ancestros"
+        },
+        "regla": "T-MA1 HEX",
+        "rule": "T-MA1 HEX"
+      }
+    ],
+    "tree": {
+      "$ref": "#/certificado/arbol"
+    }
+  },
+  "certificate": {
+    "$ref": "#/certificado"
+  }
+}
