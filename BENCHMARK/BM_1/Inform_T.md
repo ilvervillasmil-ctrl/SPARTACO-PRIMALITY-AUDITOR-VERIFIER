@@ -247,7 +247,7 @@ $$T_{\text{CPU}}(N) = T_{\text{user}}(N) + T_{\text{sys}}(N)$$
 
 The total cost of the documented operations is:
 
-$$T_{\text{CPU\_total}} = \sum T_{\text{CPU}}(N_i)$$
+$$T_{\mathrm{CPU\_total}} = \sum T_{\mathrm{CPU}}(N_i)$$
 
 Binary magnitude is a cost variable, but it does not by itself determine the complexity of a construction. Cost also depends on:
 
