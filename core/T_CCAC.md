@@ -371,61 +371,40 @@ Observation must distinguish process resident memory, system memory, shared memo
 
 The administrative cycle operates exclusively on the responsibility contract, physical capacity observations, and state transitions. It is independent of whether the underlying operation is a square root, a prime search, a cryptographic transformation, or a geometric computation.
 
-```text
-                        +-----------------------------+
-                        |   Current State Q_k         |
-                        |   (I, s_k, sigma_k)         |
-                        +--------------+--------------+
-                                       |
-                                       v
-                        +-----------------------------+
-                        | Pending L_k = N - s_k       |
-                        +--------------+--------------+
-                                       |
-                         +-------------+-------------+
-                         |                           |
-                    L_k == 0                     L_k > 0
-                         |                           |
-                         v                           v
-          +-----------------------------+  +-----------------------------+
-          | Verify Result(Q_K) = F(N)   |  | Compute admissible set      |
-          |     TERMINATION             |  | A_k = {(n,v) : D <= C_k}    |
-          +-----------------------------+  +--------------+--------------+
-                                                        |
-                                         +--------------+--------------+
-                                         |                             |
-                                    A_k non-empty                 A_k empty
-                                         |                             |
-                                         v                             v
-                          +-----------------------------+  +-----------------------------+
-                          | Select (n_k, v_k)           |  | Conservative Suspension     |
-                          | (e.g., maximize n)          |  | Z_k = Phi(Q_k)              |
-                          +--------------+--------------+  | Release redundant resources |
-                                         |                 | Wait / re-observe C(t)      |
-                                         v                 +--------------+--------------+
-                          +-----------------------------+                  |
-                          | Execute transition          |                  |
-                          | Q_{k+1} = T_{v_k}(Q_k, n_k) |                  |
-                          +--------------+--------------+                  |
-                                         |                                 |
-                                         v                                 |
-                          +-----------------------------+                  |
-                          | Consolidate frontier        |                  |
-                          | s_{k+1} = s_k + n_k         |                  |
-                          | Preserve I and sigma_{k+1}  |                  |
-                          +--------------+--------------+                  |
-                                         |                                 |
-                                         v                                 |
-                          +-----------------------------+                  |
-                          | Release non-required        |                  |
-                          | physical resources          |                  |
-                          +--------------+--------------+                  |
-                                         |                                 |
-                                         +---------------------------------+
-                                         |
-                                         v                               (Next cycle on Q_{k+1})
+```mermaid
+flowchart TD
+    A["Current State Q_k<br/>(I, s_k, σ_k)"] --> B["Pending L_k = N − s_k"]
+    B --> C{"L_k == 0 ?"}
 
-'''
+    C -- "Yes" --> D["Verify Result(Q_K) = F(N)<br/>TERMINATION"]
+    C -- "No" --> E["Compute admissible set<br/>A_k = {(n,v) : D ⪯ C_k}"]
+
+    E --> F{"A_k non-empty ?"}
+
+    F -- "Yes" --> G["Select (n_k, v_k)<br/>e.g. maximize n"]
+    F -- "No" --> H["Conservative Suspension<br/>Z_k = Φ(Q_k)<br/>Release redundant resources<br/>Wait / re-observe C(t)"]
+
+    G --> I["Execute transition<br/>Q_{k+1} = T_{v_k}(Q_k, n_k)"]
+    I --> J["Consolidate frontier<br/>s_{k+1} = s_k + n_k<br/>Preserve I and σ_{k+1}"]
+    J --> K["Release non-required<br/>physical resources"]
+    K --> A
+
+    H -.-> L["Re-observe capacity C(t)"]
+    L -.-> E
+
+    style A fill:#1f6feb,stroke:#0d419d,color:#ffffff
+    style B fill:#1f6feb,stroke:#0d419d,color:#ffffff
+    style C fill:#8250df,stroke:#552098,color:#ffffff
+    style D fill:#2da44e,stroke:#1a7f37,color:#ffffff
+    style E fill:#1f6feb,stroke:#0d419d,color:#ffffff
+    style F fill:#8250df,stroke:#552098,color:#ffffff
+    style G fill:#2da44e,stroke:#1a7f37,color:#ffffff
+    style H fill:#bf8700,stroke:#7d4e00,color:#ffffff
+    style I fill:#1f6feb,stroke:#0d419d,color:#ffffff
+    style J fill:#2da44e,stroke:#1a7f37,color:#ffffff
+    style K fill:#2da44e,stroke:#1a7f37,color:#ffffff
+    style L fill:#bf8700,stroke:#7d4e00,color:#ffffff
+```
                                
 **T-ACIC-06 — Continuity Without Repetition of Consolidated Work**
 
