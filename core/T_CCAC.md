@@ -423,8 +423,10 @@ The administrative cycle operates exclusively on the responsibility contract, ph
                                          |                                 |
                                          +---------------------------------+
                                          |
-                                         v
-                               (Next cycle on Q_{k+1})
+                                         v                               (Next cycle on Q_{k+1})
+
+'''
+                               
 **T-ACIC-06 — Continuity Without Repetition of Consolidated Work**
 
 Recovery of a valid frontier enables the responsibility to resume from its consolidated mathematical coverage.
