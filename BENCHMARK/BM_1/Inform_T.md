@@ -490,7 +490,7 @@ Git transfer uses compression and deltas. Therefore, the transferred size does n
 
 The cryptographic identity of the integer is defined by:
 
-$$H_N = \text{SHA256}(\text{ASCII\_DECIMAL}(N))$$
+$$H_N = \mathrm{SHA256}(\mathrm{ASCII\_DECIMAL}(N))$$
 
 Binary magnitude is determined by:
 
