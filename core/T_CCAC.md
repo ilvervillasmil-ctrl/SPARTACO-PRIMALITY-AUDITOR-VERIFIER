@@ -366,6 +366,65 @@ $$
 
 Observation must distinguish process resident memory, system memory, shared memory, caches, and other retained resources.
 
+
+### 05.10. The Universal Conservative Administrative Cycle
+
+The administrative cycle operates exclusively on the responsibility contract, physical capacity observations, and state transitions. It is independent of whether the underlying operation is a square root, a prime search, a cryptographic transformation, or a geometric computation.
+
+```text
+                        +-----------------------------+
+                        |   Current State Q_k         |
+                        |   (I, s_k, sigma_k)         |
+                        +--------------+--------------+
+                                       |
+                                       v
+                        +-----------------------------+
+                        | Pending L_k = N - s_k       |
+                        +--------------+--------------+
+                                       |
+                         +-------------+-------------+
+                         |                           |
+                    L_k == 0                     L_k > 0
+                         |                           |
+                         v                           v
+          +-----------------------------+  +-----------------------------+
+          | Verify Result(Q_K) = F(N)   |  | Compute admissible set      |
+          |     TERMINATION             |  | A_k = {(n,v) : D <= C_k}    |
+          +-----------------------------+  +--------------+--------------+
+                                                        |
+                                         +--------------+--------------+
+                                         |                             |
+                                    A_k non-empty                 A_k empty
+                                         |                             |
+                                         v                             v
+                          +-----------------------------+  +-----------------------------+
+                          | Select (n_k, v_k)           |  | Conservative Suspension     |
+                          | (e.g., maximize n)          |  | Z_k = Phi(Q_k)              |
+                          +--------------+--------------+  | Release redundant resources |
+                                         |                 | Wait / re-observe C(t)      |
+                                         v                 +--------------+--------------+
+                          +-----------------------------+                  |
+                          | Execute transition          |                  |
+                          | Q_{k+1} = T_{v_k}(Q_k, n_k) |                  |
+                          +--------------+--------------+                  |
+                                         |                                 |
+                                         v                                 |
+                          +-----------------------------+                  |
+                          | Consolidate frontier        |                  |
+                          | s_{k+1} = s_k + n_k         |                  |
+                          | Preserve I and sigma_{k+1}  |                  |
+                          +--------------+--------------+                  |
+                                         |                                 |
+                                         v                                 |
+                          +-----------------------------+                  |
+                          | Release non-required        |                  |
+                          | physical resources          |                  |
+                          +--------------+--------------+                  |
+                                         |                                 |
+                                         +---------------------------------+
+                                         |
+                                         v
+                               (Next cycle on Q_{k+1})
 **T-ACIC-06 — Continuity Without Repetition of Consolidated Work**
 
 Recovery of a valid frontier enables the responsibility to resume from its consolidated mathematical coverage.
@@ -449,6 +508,46 @@ Resources with $b_j=0$ require only verification of their fixed demand. If all v
 This formulation constitutes the quantitative expression of dynamic administrative capacity for affine demands.
 
 The number of segments, their distribution, and their magnitude may emerge from the observed physical conditions rather than necessarily constituting predetermined parameters.
+
+### 06.1. Conceptual Linear Laboratory
+
+For a responsibility of magnitude $N$ with fixed retained state $S$ and linear demand per unit $b$, the physical demand model reduces to:
+
+$$
+D(n) = S + b \cdot n
+$$
+
+Given granted memory $M$, the maximum admissible magnitude per stage is:
+
+$$
+\boxed{n_{\max} = \max\left(0,\ \left\lfloor \frac{M - S}{b} \right\rfloor\right)}
+$$
+
+And, provided $n_{\max} > 0$, the required number of stages is:
+
+$$
+\boxed{K = \left\lceil \frac{N}{n_{\max}} \right\rceil}
+$$
+
+**Conceptual Example:**
+
+| Parameter | Value |
+| :--- | :--- |
+| Global responsibility ($N$) | 20 million units |
+| Granted memory ($M$) | 8 GB |
+| Retained state and auxiliaries ($S$) | 1 GB |
+| Demand per million units ($b$) | 1 GB |
+| Maximum magnitude per stage ($n_{\max}$) | 7 M |
+| Derived stages ($K$) | 3 |
+| Automatically obtained segmentation | 7 M + 7 M + 6 M = 20 M |
+| Planned coverage | 100 % |
+| Modeled maximum occupancy | 8 GB |
+
+The number of segments is not an initial configuration parameter; it is a direct consequence of the physical relations:
+
+$$
+n_{\max} = \left\lfloor \frac{8 - 1}{1} \right\rfloor = 7 \text{ M}, \qquad K = \left\lceil \frac{20}{7} \right\rceil = 3
+$$
 
 ## 07. Principle of Dynamic Administrative Scalability — PEAD
 
