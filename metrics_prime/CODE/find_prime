@@ -1,0 +1,720 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                                                                              ║
+# ║              ██████╗ ███╗   ███╗██████╗ ██████╗ ███████╗                     ║
+# ║             ██╔═══██╗████╗ ████║╚════██╗╚════██╗╚════██║                     ║
+# ║             ██║   ██║██╔████╔██║ █████╔╝ █████╔╝    ██╔╝                     ║
+# ║             ██║   ██║██║╚██╔╝██║ ╚═══██╗ ╚═══██╗   ██╔╝                      ║
+# ║             ╚██████╔╝██║ ╚═╝ ██║██████╔╝██████╔╝   ██║                       ║
+# ║              ╚═════╝ ╚═╝     ╚═╝╚═════╝ ╚═════╝    ╚═╝                       ║
+# ║                                                                              ║
+# ║                   PRIME GENERATOR WITH METRICS v2.1                          ║
+# ║                                                                              ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Usage: find_prime <bits> <ancestors> [motor] [metricas] [seed=N] [error_relativo=E]
+#
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ Arguments                                                                   │
+# ├─────────────────────────────────────────────────────────────────────────────┤
+# │ bits       Requested bit length                                             │
+# │ ancestors  Requested number of ancestral nodes                              │
+# │ motor      Engine: uis (default), hexagonal, tica                           │
+# │ metricas   Generate full evidence report                                    │
+# │ seed=N     Search seed (default 337); semilla=N or 5th argument also work   │
+# │ error_relativo=E  Cost calibration error, passed unchanged to the engine   │
+# └─────────────────────────────────────────────────────────────────────────────┘
+# ═════════════════════════════════════════════════════════════════════════════
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ Examples                                                                    │
+# ├─────────────────────────────────────────────────────────────────────────────┤
+# │ find_prime 256 2                                                            │
+# │ find_prime 256 5 hexagonal metricas                                         │
+# │ find_prime 1024 3 uis metrics                                               │
+# │ find_prime 500 3 tica metricas seed=338                                     │
+# └─────────────────────────────────────────────────────────────────────────────┘
+# ═════════════════════════════════════════════════════════════════════════════
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ Output                                                                      │
+# ├─────────────────────────────────────────────────────────────────────────────┤
+# │ Terminal              Prime certificate + visual analysis                   │
+# │ metrics_prime/        README.md, certificate.json, timing.txt, stderr.txt   │
+# │ memoria_om337/        Canonized JSON files                                  │
+# │ bin_certificates/     Binary files created by the run                       │
+# └─────────────────────────────────────────────────────────────────────────────┘
+# ═════════════════════════════════════════════════════════════════════════════
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │ Process                                                                     │
+# ├─────────────────────────────────────────────────────────────────────────────┤
+# │ 1. Execute UIS motor to construct the prime                                 │
+# │ 2. Capture timing metrics                                                   │
+# │ 3. Generate visual analysis report (12 sections)                            │
+# │ 4. Save all outputs to repository                                           │
+# │ 5. Commit and push to origin/main                                           │
+# └─────────────────────────────────────────────────────────────────────────────┘
+# ═════════════════════════════════════════════════════════════════════════════
+
+
+set -euo pipefail
+set -o noclobber
+SCRIPT_DIR="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
+RAIZ="$(cd "$SCRIPT_DIR/../.." && pwd)"
+cd "$SCRIPT_DIR"
+
+METRICS_DIR="$SCRIPT_DIR/metrics_prime"
+MEMORIA_DIR="$SCRIPT_DIR/memoria_om337"
+BIN_DIR="$MEMORIA_DIR/bin_certificates"
+mkdir -p "$METRICS_DIR" "$MEMORIA_DIR" "$BIN_DIR"
+
+SEED=337
+CALIB=""
+ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    seed=*|semilla=*) SEED="${arg#*=}" ;;
+    error_relativo=*) CALIB="$arg" ;;
+    *) ARGS+=("$arg") ;;
+  esac
+done
+set -- ${ARGS[@]+"${ARGS[@]}"}
+if [ -n "${5:-}" ]; then SEED="$5"; fi
+
+BITS="${1:?missing bits}"
+ANC="${2:?missing ancestors}"
+MOTOR="${3:-uis}"
+TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+EXP_DIR="$(mktemp -d "$METRICS_DIR/prime_${BITS}_${ANC}_${MOTOR}_${TIMESTAMP}_XXXXXX")"
+chmod 755 "$EXP_DIR"
+
+JSON_FILE="$EXP_DIR/certificate.json"
+TIME_FILE="$EXP_DIR/timing.txt"
+ERR_FILE="$EXP_DIR/stderr.txt"
+MD_FILE="$EXP_DIR/README.md"
+
+extra=""
+if [ "${4:-}" = "metricas" ] || [ "${4:-}" = "metrics" ] || [ "${4:-}" = "1" ]; then extra="metricas=1"; fi
+if [ -n "$CALIB" ]; then extra="$extra $CALIB"; fi
+
+declare -A BIN_BEFORE=()
+for f in "$MEMORIA_DIR"/*.bin; do
+  if [ -e "$f" ]; then BIN_BEFORE["$f"]=1; fi
+done
+
+echo "=== Executing motor ==="
+status=0
+TIMEFORMAT=$'wall=%R\nuser=%U\nsys=%S'
+{ time { ./uis_crt_json motor construir "$BITS" "$SEED" motor="$MOTOR" ancestros="$ANC" $extra > "$JSON_FILE" 2> "$ERR_FILE"; }; } > /dev/null 2> "$TIME_FILE" || status=$?
+
+cat "$JSON_FILE"
+
+if [ "$status" -ne 0 ]; then
+  cat "$ERR_FILE" "$TIME_FILE" >&2
+  echo "=== Motor failed with exit code $status: $EXP_DIR ===" >&2
+  exit "$status"
+fi
+
+# Move a binary file only if its content is the certificate captured in this run
+MOVED=()
+KEPT=()
+for f in "$MEMORIA_DIR"/*.bin; do
+  if [ -e "$f" ] && [ -z "${BIN_BEFORE[$f]:-}" ]; then
+    if python3 - "$JSON_FILE" "$f" << 'SAME'
+import sys
+out = open(sys.argv[1], "rb").read().strip()
+body = open(sys.argv[2], "rb").read().strip()
+same = body.endswith(b"}") and len(body) > 1 and (out == body or out.startswith(body[:-1] + b","))
+sys.exit(0 if same else 1)
+SAME
+    then
+      dest="$BIN_DIR/$(basename "$f")"
+      if ln "$f" "$dest" 2>/dev/null; then
+        rm "$f"
+        MOVED+=("$dest")
+      else
+        echo "Warning: could not move $f to $dest; left in place" >&2
+        KEPT+=("$f")
+      fi
+    else
+      echo "Warning: $f does not match this run's certificate; left in place" >&2
+      KEPT+=("$f")
+    fi
+  fi
+done
+
+if [ -n "$extra" ]; then
+python3 - "$JSON_FILE" "$TIME_FILE" "$ERR_FILE" "$MD_FILE" "$BITS" "$ANC" "$MOTOR" "$SEED" << 'PY'
+import sys, json, os, re
+
+def c(code, text):
+    return f"\033[{code}m{text}\033[0m" if os.isatty(1) else text
+
+BOLD, CYAN, GREEN = "1", "36", "32"
+MISSING = "not supplied"
+
+json_file, time_file, err_file, md_file = sys.argv[1:5]
+bits, anc, motor, seed = sys.argv[5:9]
+
+# Every value keeps its original JSON text. Paths are tuples of segments.
+class Obj:
+    def __init__(self, raw, items): self.raw, self.items = raw, items
+class Arr:
+    def __init__(self, raw, items): self.raw, self.items = raw, items
+class Val:
+    def __init__(self, raw): self.raw = raw
+
+NUM = re.compile(r'-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|NaN|-?Infinity|true|false|null')
+dec = json.JSONDecoder()
+
+def ws(s, i):
+    while i < len(s) and s[i] in ' \t\r\n': i += 1
+    return i
+
+def parse(s, i):
+    i = ws(s, i)
+    ch = s[i:i+1]
+    if ch == '"':
+        _, j = dec.raw_decode(s, i)
+        return Val(s[i:j]), j
+    if ch == '{':
+        items, seen, j = [], {}, ws(s, i + 1)
+        if s[j:j+1] == '}': return Obj(s[i:j+1], items), j + 1
+        while True:
+            j = ws(s, j)
+            if s[j:j+1] != '"': raise ValueError(f"invalid JSON at {j}")
+            k, j = dec.raw_decode(s, j)
+            j = ws(s, j)
+            if s[j:j+1] != ':': raise ValueError(f"invalid JSON at {j}")
+            node, j = parse(s, j + 1)
+            n = seen.get(k, 0); seen[k] = n + 1
+            items.append(((k, n), node))
+            j = ws(s, j)
+            if s[j:j+1] == ',': j += 1; continue
+            if s[j:j+1] == '}': return Obj(s[i:j+1], items), j + 1
+            raise ValueError(f"invalid JSON at {j}")
+    if ch == '[':
+        items, j = [], ws(s, i + 1)
+        if s[j:j+1] == ']': return Arr(s[i:j+1], items), j + 1
+        while True:
+            node, j = parse(s, j)
+            items.append((len(items), node))
+            j = ws(s, j)
+            if s[j:j+1] == ',': j += 1; continue
+            if s[j:j+1] == ']': return Arr(s[i:j+1], items), j + 1
+            raise ValueError(f"invalid JSON at {j}")
+    m = NUM.match(s, i)
+    if not m: raise ValueError(f"invalid JSON at {i}")
+    return Val(m.group(0)), m.end()
+
+def read(path):
+    with open(path, "rb") as f: b = f.read()
+    try: return b.decode("utf-8"), True
+    except UnicodeDecodeError: return repr(b), False
+
+raw, ok = read(json_file)
+if not ok: sys.exit("Output is not valid UTF-8; original kept in " + json_file)
+start = raw.find('{')
+if start < 0: sys.exit("No JSON object found in " + json_file)
+try: data, end = parse(raw, start)
+except ValueError as e: sys.exit(f"{e}; original kept in {json_file}")
+before, after = raw[:start], raw[end:]
+
+def P(*keys): return tuple((k, 0) for k in keys)
+
+def fmt(path):
+    out = ""
+    for seg in path:
+        if isinstance(seg, int): out += f"[{seg}]"
+        else:
+            out += "[" + json.dumps(seg[0], ensure_ascii=False) + "]"
+            if seg[1]: out += f"#{seg[1] + 1}"
+    return out or "(root)"
+
+def kind(node):
+    if isinstance(node, Obj): return "object"
+    if isinstance(node, Arr): return "array"
+    t = node.raw
+    if t.startswith('"'): return "string"
+    if t in ("true", "false"): return "boolean"
+    if t == "null": return "null"
+    return "number"
+
+def cell(s):
+    # Table layout only: line breaks between JSON tokens become spaces; '|' is escaped.
+    return str(s).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+
+LABELS = {
+    "ms": "Time (ms)", "ms_construccion": "Construction time (ms)", "ms_verificacion": "Verification time (ms)",
+    ("construccion", "ms"): "Construction time (ms)", ("verificacion", "ms"): "Verification time (ms)",
+    "engine": "Verifier engine", "version": "Version", "ok": "OK", "N": "N", "n": "N", "bits": "Bits",
+    "bits_N": "Bits of N", "nodos": "Nodes", "rama_uis": "UIS branch", "generador_certificado": "Generator certified",
+    "tc2": "T-C2 relation", "relacion_tc2": "T-C2 relation", "primalidad_N": "Primality of N", "divisor_N": "Divisor of N",
+    "estructura_UIS": "UIS structure", "certificado_integral": "Integral certificate", "fallos": "Failures",
+    "semilla": "Seed", "mecanismo": "Mechanism", "aristas": "Edges", "profundidad": "Depth",
+    "criterio": "Criterion", "L": "L (bound)", "rho": "Rho", "delta": "Delta",
+    "premisas_verificadas": "Premises verified", "cierre_efectivo": "Effective closure",
+    "tipo": "Type", "regla": "Rule", "ancestros": "Ancestors", "dependencias": "Dependencies",
+    "identidad_exacta": "Exact identity", "suma_log2_q": "Sum log2 q",
+    "log2_abs_epsilon_aprox": "log2 abs epsilon (approx.)", "acoplamiento_exacto": "Exact coupling",
+    "conservacion": "Conservation", "operaciones_estimadas_verificacion": "Operations",
+    "W_construccion": "W construction", "W_verificacion": "W verification", "W_canonizacion": "W canonization",
+    "W_registro": "W registry", "trabajo": "Work", "costes": "Calibrated cost",
+    ("metricas", "administrador_SO", "p"): "Processing units", "memoria_libre": "Free memory", "tcrc": "TCRC version",
+    "estado_capacidad": "Capacity status", "cpu": "CPU", "mem": "Memory", "origen": "Origin",
+    "verificada": "Verified", "cpu_nominal": "Nominal CPU", "mem_nominal": "Nominal memory",
+    "fuentes": "Sources", "metrica": "Metric", "estado": "State", "valor": "Value",
+    "causas_indeterminacion": "Causes of indetermination",
+    "reserva_mem": "Memory reserve", "respaldo_cpu": "CPU fallback", "respaldo_mem": "Memory fallback",
+    "desconocida": "Unknown", "activos": "Active", "en_espera": "Waiting",
+    "enviadas": "Submitted", "admitidas": "Admitted", "denegadas": "Denied", "invalidas": "Invalid",
+    "completadas": "Completed", "esperas": "Waits", "esperas_agotadas": "Exhausted waits",
+    "enviadas=admitidas+denegadas+invalidas+en_espera": "Submitted = admitted + denied + invalid + waiting",
+    "admitidas=completadas+activos": "Admitted = completed + active",
+    "por_modulo": "Per module", "violaciones_en_admision": "Admission violations",
+    "rho_cpu": "Rho CPU", "rho_mem": "Rho memory", "eta_cpu": "Eta CPU", "eta_mem": "Eta memory",
+    "rho_admision": "Admission rho", "rho_denegacion": "Denial rho", "rho_finalizacion": "Completion rho",
+    "rho_invalidas": "Invalid rho", "tcrc_alcance": "TCRC scope", "uso": "Usage", "pico": "Peak",
+    "cierre_matematico": "Mathematical closure", "peso_nodo": "Node weight",
+    "ancestros_externos": "External ancestors", "incidencias": "Incidences",
+    "W_aceptado": "W accepted", "W_descartado": "W discarded", "aprovechamiento": "Constructive efficiency",
+    "T_secuencial": "T sequential", "T_paralelo_cota": "T parallel bound", "W": "W", "S": "S",
+    ("metricas", "trabajo", "p"): "Processors (p)", ("metricas", "administrador", "p"): "Processing units",
+    "frecuencia_efectiva": "Effective frequency", "memoria_disponible": "Available memory",
+    "memoria_utilizada": "Used memory", "pico_memoria": "Memory peak", "ancho_banda": "Bandwidth",
+    "latencia": "Latency", "T_a": "T administration", "T_io": "T input/output", "memoria_viable": "Memory viable",
+}
+
+def keyname(path): return tuple(s[0] if isinstance(s, tuple) else s for s in path)
+
+def label(path, depth=1):
+    names = keyname(path)
+    if names in LABELS: return LABELS[names]
+    return " / ".join(LABELS.get(n, n) if isinstance(n, str) else f"[{n}]" for n in names[len(names) - depth:])
+
+def find(node, path):
+    for seg in path:
+        if not isinstance(node, (Obj, Arr)): return None
+        node = dict(node.items).get(seg)
+        if node is None: return None
+    return node
+
+def occurrences(path):
+    # All occurrences of a path, including repeated keys at any level.
+    cur = [((), data)]
+    for seg in path:
+        nxt = []
+        for p, node in cur:
+            if isinstance(node, Obj):
+                nxt += [(p + (s,), n) for s, n in node.items if s[0] == seg[0]]
+        cur = nxt
+    return cur
+
+def leaves(path, node):
+    if isinstance(node, Obj) and node.items:
+        for s, n in node.items: yield from leaves(path + (s,), n)
+    else:
+        yield path, node
+
+shown = set()
+opened = set()
+# Display only: long integers show their first three digits. The full value stays in certificate.json.
+LONG = re.compile(r'(?<![0-9.])([0-9]{3})[0-9]{18,}')
+def brief(text): return LONG.sub(r'\1...', text)
+
+def emit(path, node):
+    shown.add(path)
+    return brief(node.raw)
+
+def duplicates(path, node):
+    if isinstance(node, (Obj, Arr)):
+        for s, n in node.items:
+            if isinstance(s, tuple) and s[1]: yield path + (s,)
+            yield from duplicates(path + (s,), n)
+
+lines = []
+def add(s=""): lines.append(s)
+def section(title): add("## " + title); add()
+
+def table(note, head, rows):
+    add("> How to read: " + note); add()
+    add("| " + " | ".join(cell(h) for h in head) + " |")
+    add("|" + "|".join("---" for _ in head) + "|")
+    for r in rows: add("| " + " | ".join(cell(x) for x in r) + " |")
+    add()
+
+def block(text):
+    fence = "```"
+    while fence in text: fence += "`"
+    add(fence + "text"); add(text); add(fence); add()
+
+def rows_for(path, depth=1):
+    found = occurrences(path)
+    if not found: return [(label(path, depth), MISSING, "-", fmt(path))]
+    return [(label(p, depth + len(p) - len(q)), emit(p, n), kind(n), fmt(p)) for q, node in found for p, n in leaves(q, node)]
+
+def fields(note, paths, head="Field"):
+    rows = []
+    for p in paths: rows += rows_for(p)
+    table(note, [head, "Value", "Type", "Source"], rows)
+
+def group(note, base, head="Field", skip=()):
+    found = occurrences(base)
+    if not found: return fields(note, [base], head)
+    rows = []
+    for q, node in found:
+        if isinstance(node, Obj) and node.items:
+            for s, n in node.items:
+                if s[0] in skip: continue
+                rows += [(label(p, len(p) - len(q)), emit(p, n), kind(n), fmt(p)) for p, n in leaves(q + (s,), n)]
+        else:
+            rows.append((label(q), emit(q, node), kind(node), fmt(q)))
+    if rows: table(note, [head, "Value", "Type", "Source"], rows)
+
+def grid(note, records, name="Row", single="Value"):
+    # records: list of (index, [(relative path, absolute path, node)] or None)
+    cols = []
+    for _, rec in records:
+        for rel, _, _ in rec or []:
+            if rel not in cols: cols.append(rel)
+    rows = []
+    for i, rec in records:
+        m = {rel: (p, n) for rel, p, n in rec or []}
+        rows.append([str(i)] + [emit(*m[k]) if k in m else MISSING for k in cols])
+    if () in cols and len(cols) > 1:
+        # Records without fields are listed apart, so the table has no phantom column.
+        whole = [(i, rec[0][1], rec[0][2]) for i, rec in records if rec and len(rec) == 1 and rec[0][0] == ()]
+        part = [(i, rec) for i, rec in records if not (rec and len(rec) == 1 and rec[0][0] == ())]
+        grid(note, part, name, single)
+        table(f"{single} recorded without fields.", [name, single, "Source"], [(str(i), n.raw if not isinstance(n, Val) else brief(n.raw), fmt(p)) for i, p, n in whole])
+        return
+    table(note, [name] + [f"{label(k, len(k))} {fmt(k)}" if k else single for k in cols], rows)
+
+def rec(path, node, skip=()):
+    if isinstance(node, Obj) and node.items:
+        return [(p[len(path):], p, n) for s, ch in node.items if s[0] not in skip for p, n in leaves(path + (s,), ch)]
+    return [((), path, node)]
+
+def listing(note, path, name="Row"):
+    found = occurrences(path)
+    if not found: return fields(note, [path])
+    for q, node in found:
+        if isinstance(node, Arr) and node.items:
+            opened.add(q)
+            grid(f"{note} Source: {fmt(q)}[row][column].", [(i, rec(q + (i,), n)) for i, n in node.items], name)
+        else:
+            table(note, ["Field", "Value", "Type", "Source"], [(label(q), emit(q, node), kind(node), fmt(q))])
+
+T0, T1 = P("metricas", "tcrc_inicio"), P("metricas", "tcrc_fin")
+
+def pair(note, paths, head="Field"):
+    rows = []
+    for rel in paths:
+        side = []
+        for t in (T0, T1):
+            side.append({p[len(t):]: (p, n) for q, node in occurrences(t + rel) for p, n in leaves(q, node)})
+        keys = list(side[0]) + [k for k in side[1] if k not in side[0]]
+        for k in keys or [rel]:
+            depth = len(k) - len(rel) + (1 if len(paths) > 1 or len(k) == len(rel) else 0)
+            vals = [emit(*s[k]) if k in s else MISSING for s in side]
+            types = " / ".join(dict.fromkeys(kind(s[k][1]) for s in side if k in s)) or "-"
+            rows.append((label(k, depth), vals[0], vals[1], types, fmt(k)))
+    table(note + ' Source paths are relative to ["metricas"]["tcrc_inicio"] and ["metricas"]["tcrc_fin"].',
+          [head, "Initial", "Final", "Type", "Source"], rows)
+
+def keys_of(rel):
+    out = []
+    for t in (T0, T1):
+        for _, node in occurrences(t + rel):
+            if isinstance(node, Obj):
+                out += [s[0] for s, _ in node.items if s[0] not in out]
+    return out
+
+def arg(s): return s
+
+wall = next((line.partition("=")[2] for line in read(time_file)[0].splitlines() if line.startswith("wall=")), MISSING)
+run_date = os.path.basename(os.path.dirname(json_file)).split("_")[4]
+run_date = f"{run_date[:4]}-{run_date[4:6]}-{run_date[6:8]}"
+add(f"# {bits} bits — {wall} sg — {run_date}"); add()
+
+add("## OM337 — Integral Analysis v2.1"); add()
+add('**Interpretación integral de las métricas / Integral interpretation of metrics**'); add()
+add('**English:** This analysis characterizes prime number construction and certification through OM337 across mathematical, computational and operational dimensions. The metrics describe prime magnitude, ancestral structure, dependency relationships, mathematical coverage, closure conditions, conservation of algebraic identities and coupling between components. Timing measurements distinguish construction, verification and complete process execution. Operation counts represent mathematical work estimated by the analyzer, while cost, capacity and administration metrics describe available resources, their restrictions, allocations and recorded utilization. Together, these metrics enable the study of the relationship between the mathematical structure of the certificate, computational cost and physical hardware capacity.'); add()
+add('**Español:** Este análisis caracteriza la construcción y certificación de números primos mediante OM337 desde las dimensiones matemática, computacional y operativa. Las métricas describen la magnitud del primo, su estructura ancestral, las relaciones de dependencia, la cobertura matemática, las condiciones de cierre, la conservación de las identidades algebraicas y el acoplamiento entre componentes. Los tiempos distinguen la construcción, la verificación y la ejecución completa del proceso. Los contadores de operaciones representan el trabajo matemático estimado por el analizador, mientras que las métricas de coste, capacidad y administración describen los recursos disponibles, sus restricciones, asignaciones y utilización registrada. El conjunto permite estudiar la relación entre la estructura matemática del certificado, el coste computacional y la capacidad física del hardware.'); add()
+add('**Integridad de los datos / Data integrity:** Los valores son los datos RAW originales de sus respectivas fuentes, sin cálculos adicionales ni modificaciones. / Values are the original RAW data from their respective sources, without additional calculations or modifications.'); add()
+add('**Formato / Format:** Las cadenas conservan sus comillas; los números, booleanos y null no. Los enteros de más de 20 dígitos muestran sus tres primeros dígitos seguidos de `...`. / Strings keep their quotes; numbers, booleans and null do not. Integers longer than 20 digits show their first three digits followed by `...`.'); add()
+add('**Trazabilidad / Traceability:** Los valores completos permanecen en certificate.json. `not supplied` indica un campo ausente; `null` es un valor nulo explícitamente registrado; `#2` identifica una clave repetida. Las rutas corresponden a certificate.json salvo indicación contraria. / Full values remain in certificate.json. `not supplied` indicates an absent field; `null` is an explicitly recorded null value; `#2` identifies a repeated key. Source paths refer to certificate.json unless otherwise specified.'); add()
+add("---"); add()
+dups = list(duplicates((), data))
+if dups:
+    table("Keys repeated inside the same object. Every occurrence is kept.", ["Repeated key"], [(fmt(d),) for d in dups])
+
+section("1. Time and Performance")
+fields("Times recorded by the engine, each with its own source.",
+       [P("construccion", "ms"), P("metricas", "ms_construccion"), P("verificacion", "ms"), P("metricas", "ms_verificacion")], "Measurement")
+timing, _ = read(time_file)
+tmap = {}
+for l in timing.splitlines():
+    k, sep, val = l.partition("=")
+    if sep: tmap.setdefault(k, []).append(val)
+names = (("wall", "Wall time (s)"), ("user", "User CPU (s)"), ("sys", "System CPU (s)"))
+table("Times captured by the shell for the whole engine process.", ["Measurement", "Value", "Source"],
+      [(n, val, f"timing.txt:{k}") for k, n in names for val in tmap.get(k, [MISSING])])
+errs, eok = read(err_file)
+if errs:
+    add("Standard error of the engine (stderr.txt" + ("" if eok else ", raw bytes") + "):"); add(); block(errs)
+if before.strip():
+    add("Output recorded before the JSON in certificate.json:"); add(); block(before)
+if after.strip():
+    add("Output recorded after the JSON in certificate.json:"); add(); block(after)
+
+section("2. Result and Verification")
+for k in ("primalidad_N", "certificado_integral"):
+    for q, node in occurrences(P("verificacion", k)) or [(P("verificacion", k), None)]:
+        add(f"**{label(q)}: {node.raw if node else MISSING}**"); add()
+group("Verdict and fields issued by the verifier, in their original form.", P("verificacion"), skip=("ms",))
+
+section("3. Identification")
+
+# 3.1. Execution Identity
+add("### 3.1. Execution Identity"); add()
+
+execution_id = os.path.basename(os.path.dirname(json_file))
+execution_parts = execution_id.split("_")
+execution_date = execution_parts[4]
+execution_time = execution_parts[5]
+
+table(
+    "Temporal and documentary identity of the experiment.",
+    ["Parameter", "Value", "Source"],
+    [
+        ("Execution ID", execution_id, "Execution directory"),
+        ("Execution date", f"{execution_date[:4]}-{execution_date[4:6]}-{execution_date[6:8]}", "TIMESTAMP"),
+        ("Execution time", f"{execution_time[:2]}:{execution_time[2:4]}:{execution_time[4:6]}", "TIMESTAMP"),
+        ("Certificate", os.path.basename(json_file), "Execution directory"),
+        ("Timing evidence", os.path.basename(time_file), "Execution directory"),
+        ("Error evidence", os.path.basename(err_file), "Execution directory"),
+        ("Analysis report", os.path.basename(md_file), "Execution directory"),
+    ]
+)
+
+# 3.2. Requested and Recorded Parameters
+add("### 3.2. Requested and Recorded Parameters"); add()
+
+rows = []
+for name, req, cands in (
+        ("Engine", motor, [P("motor"), P("metricas", "motor"), P("construccion", "motor")]),
+        ("Bits", bits, [P("bits_N"), P("metricas", "bits")]),
+        ("Ancestors", anc, [P("ancestros"), P("metricas", "ancestros"), P("construccion", "ancestros")]),
+        ("Seed", seed, [P("metricas", "semilla"), P("semilla"), P("construccion", "semilla")])):
+    hits = [(q, n) for cnd in cands for q, n in occurrences(cnd)]
+    if hits:
+        rows += [(name, arg(req), emit(q, n), kind(n), fmt(q)) for q, n in hits]
+    else:
+        rows.append((name, arg(req), MISSING, "-", ", ".join(fmt(cnd) for cnd in cands)))
+
+table(
+    "What the command requested, next to what the engine recorded at the listed sources.",
+    ["Parameter", "Requested (argument)", "Recorded", "Type", "Source"],
+    rows
+)
+
+configuration = [
+    P("version"),
+    P("construccion", "version"),
+    P("metricas", "version"),
+    P("error_relativo"),
+    P("construccion", "error_relativo"),
+    P("metricas", "error_relativo"),
+]
+
+fields(
+    "Version and calibration parameters recorded by the corresponding components.",
+    configuration,
+    "Parameter"
+)
+
+# 3.3. Constructive Origin
+add("### 3.3. Constructive Origin"); add()
+
+origin = [
+    P("semilla"),
+    P("base"),
+    P("bases_rechazadas"),
+    P("ancla"),
+    P("bits_ancla"),
+    P("desde_cero"),
+    P("construccion", "base"),
+    P("construccion", "bases_rechazadas"),
+    P("construccion", "ancla"),
+    P("construccion", "bits_ancla"),
+    P("construccion", "origen"),
+    P("construccion", "desde_cero"),
+    P("metricas", "base"),
+    P("metricas", "ancla"),
+    P("metricas", "bits_ancla"),
+    P("metricas", "origen"),
+]
+
+fields(
+    "Mathematical and constructive origin of the certificate, including the initial anchor, certified base, rejected bases and memory reuse, when recorded by the engine.",
+    origin,
+    "Parameter"
+)
+
+# 3.4. Certificate Identity and Structure
+add("### 3.4. Certificate Identity and Structure"); add()
+
+ident = [
+    P("N"),
+    P("mecanismo"),
+    P("metricas", "nodos"),
+    P("metricas", "aristas"),
+    P("metricas", "profundidad")
+]
+
+ident += [P(k) for k in ("p", "d", "relacion_tc2") if occurrences(P(k))]
+
+fields(
+    "Identity and structure recorded for this certificate.",
+    ident,
+    "Parameter"
+)
+
+section("4. Coverage and Closure")
+group("Coverage and closure values supplied by the analyzer.", P("metricas", "cobertura"), "Property")
+
+section("5. Ancestral Structure")
+listing("One row per certificate node, in the recorded order.", P("arbol"), "Node")
+known = ("conservacion", "acoplamiento_exacto", "operaciones_estimadas_verificacion")
+per = []
+found = occurrences(P("metricas", "por_nodo"))
+if not found: fields("Per-node metrics as recorded.", [P("metricas", "por_nodo")])
+for q, node in found:
+    if isinstance(node, Arr) and node.items:
+        per.append((q, node)); opened.add(q)
+        grid(f"Node value and dependencies supplied by the analyzer. Source: {fmt(q)}[row][column].",
+             [(i, rec(q + (i,), n, known)) for i, n in node.items], "Node")
+    else:
+        table("Per-node metrics as recorded.", ["Field", "Value", "Type", "Source"], [(label(q), emit(q, node), kind(node), fmt(q))])
+
+fields("External ancestors and incidences recorded by the analyzer's dependency graph.",
+       [P("metricas", "ancestros_externos"), P("metricas", "incidencias")])
+
+def per_node(note, k):
+    if not per: return table(note, ["Field", "Value", "Source"], [(LABELS[k], MISSING, fmt(P("metricas", "por_nodo")))])
+    for q, node in per:
+        recs = []
+        for i, n in node.items:
+            if isinstance(n, Obj):
+                recs.append((i, [((() if s[1] == 0 else (s,)) + rel, p, x) for s, ch in n.items if s[0] == k for rel, p, x in rec(q + (i, s), ch)]))
+        grid(f"{note} Source: {fmt(q)}[row][{json.dumps(k)}].", recs, "Node", LABELS[k])
+
+section("6. Conservation and Coupling")
+per_node("Conservation values per node.", "conservacion")
+per_node("Exact coupling per node.", "acoplamiento_exacto")
+
+section("7. Operations")
+per_node("Operation counts per node supplied by the analyzer.", "operaciones_estimadas_verificacion")
+
+section("8. Construction Log")
+for q, node in occurrences(P("construccion", "informe")) or [(P("construccion", "informe"), None)]:
+    add(f"> How to read: The construction report as written by the engine. Source: {fmt(q)}" + (f" ({kind(node)})." if node else ".")); add()
+    if node is None: block(MISSING)
+    else:
+        text = emit(q, node)
+        block(brief(json.loads(node.raw)) if kind(node) == "string" else text)
+
+section("9. Costs and Work")
+fields("Cost and work values supplied by the analyzer.",
+       [P("metricas", k) for k in ("W_construccion", "W_aceptado", "W_descartado", "aprovechamiento",
+                                    "W_verificacion", "W_canonizacion", "W_registro", "trabajo", "costes")
+        if k not in ("costes", "W_aceptado", "W_descartado", "aprovechamiento") or occurrences(P("metricas", k))], "Cost")
+
+section("10. Resources and Capacity")
+cap = [P("estado", "capacidad", k) for k in keys_of(P("estado", "capacidad")) if k != "fuentes"]
+pair("Capacity recorded by TCRC at the start and at the end of the run.",
+     [P("estado", "tcrc"), P("estado", "estado_capacidad")] + (cap or [P("estado", "capacidad")]), "Resource")
+group("Resources reported by the operating system.", P("metricas", "administrador_SO"), "OS resource")
+group("Administrator state read by the analyzer; origin names the source it was read from.", P("metricas", "administrador"), "Administrator resource")
+listing("Initial detection sources recorded by TCRC.", T0 + P("estado", "capacidad", "fuentes"))
+listing("Final detection sources recorded by TCRC.", T1 + P("estado", "capacidad", "fuentes"))
+
+section("11. Restrictions and Configuration")
+pair("Configuration recorded by TCRC at the start and at the end.", [P("estado", "config")], "Configuration")
+pair("Limits recorded by TCRC at the start and at the end.", [P("estado", "limites")], "Limit")
+
+section("12. TCRC Administration")
+fields("Scope declared for the TCRC readings.", [P("metricas", "tcrc_alcance")])
+pair("Counters recorded by TCRC at the start and at the end.", [P("estado", "contadores")], "Counter")
+pair("Usage, peak and queue state recorded by TCRC.", [P("estado", k) for k in ("uso", "pico", "activos", "en_espera")], "Metric")
+ratios = [P(k) for k in keys_of(()) if k != "estado"]
+if ratios: pair("Ratios and other fields supplied alongside each TCRC state.", ratios, "Metric")
+pair("Invariants recorded by TCRC.", [P("estado", "invariantes")], "Invariant")
+pair("Per-module records supplied by TCRC.", [P("estado", "por_modulo")], "Module")
+
+def remaining(path, node):
+    if path in shown: return
+    if (isinstance(node, Obj) and node.items) or path in opened:
+        for s, n in node.items: yield from remaining(path + (s,), n)
+    else:
+        yield path, node
+
+rest = [(label(p, len(p)), emit(p, n), kind(n), fmt(p)) for p, n in remaining((), data)]
+if rest:
+    section("13. Additional Fields")
+    table("Every field in certificate.json not shown in the sections above.", ["Field", "Value", "Type", "Source"], rest)
+
+add("---"); add()
+add("## Evidence"); add()
+add("- [certificate.json](certificate.json)")
+add("- [timing.txt](timing.txt)")
+add("- [stderr.txt](stderr.txt)")
+
+with open(md_file, "x", encoding="utf-8") as f:
+    f.write("\n".join(lines))
+
+print()
+print(c(BOLD+";"+CYAN, "═"*60))
+print(c(BOLD+";"+CYAN, " OM337 | INTEGRAL ANALYSIS"))
+print(c(BOLD+";"+CYAN, "═"*60))
+print()
+for line in lines:
+    if line.startswith("**" + LABELS["primalidad_N"]) or line.startswith("**" + LABELS["certificado_integral"]):
+        print(c(GREEN+";"+BOLD, line))
+    elif line.startswith("##"):
+        print(c(BOLD, line))
+    else:
+        print(line)
+print(c(BOLD+";"+CYAN, "═"*60))
+PY
+
+echo ""
+echo "=== Files saved ==="
+echo "  Metrics:  $EXP_DIR"
+echo "  Canonized: $MEMORIA_DIR/*.json"
+if [ "${#MOVED[@]}" -eq 0 ]; then
+  echo "  Binary:   no binary file moved for this run"
+else
+  for f in "${MOVED[@]}"; do echo "  Binary:   $f"; done
+fi
+if [ "${#KEPT[@]}" -ne 0 ]; then
+  for f in "${KEPT[@]}"; do echo "  Not moved: $f"; done
+fi
+echo ""
+echo "=== Uploading to repository ==="
+cd "$RAIZ"
+git add -A
+if git diff --cached --quiet; then
+  echo "Nothing new to commit"
+elif ! git commit -m "Metrics prime ${BITS} bits ${MOTOR}"; then
+  echo "=== Commit failed; evidence kept locally: $EXP_DIR ===" >&2
+  exit 1
+fi
+if ! git pull --rebase --autostash origin main; then
+  echo "=== Pull failed; evidence kept locally: $EXP_DIR ===" >&2
+  exit 1
+fi
+if ! git push origin main; then
+  echo "=== Push failed; evidence kept locally: $EXP_DIR ===" >&2
+  exit 1
+fi
+echo "=== Done: $EXP_DIR ==="
+fi
