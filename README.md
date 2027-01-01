@@ -291,12 +291,7 @@ Open [http://127.0.0.1:8080/](http://127.0.0.1:8080/). The browser loads Pyodide
 
 To check the release and interface parity from the repository root, use Python 3.11+ and Node.js 20+.
 
-```bash
-python -B tests/origen.py
-python -Bu tests/paridad.py
-```
 
-The first test checks this release against the previous interface snapshot. The second compares the HTML bytes, all 190 certificate files and 13 sample responses. It uses a simulated desktop window and a CPython test process for the web bridge. See [PARIDAD.md](PARIDAD.md) for the separate browser tests and the procedure for synchronizing the embedded template after edits.
 
 **Explore the arithmetic. Inspect the structure. Verify the mathematics independently.**
 
