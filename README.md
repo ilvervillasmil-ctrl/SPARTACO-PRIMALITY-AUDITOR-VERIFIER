@@ -21,7 +21,8 @@
 
 Its components serve distinct purposes within a common technological framework.
 
-<img width="1398" height="736" alt="image" src="https://github.com/user-attachments/assets/38391d84-892a-49cb-ac7f-6b23046e77d2" />
+<img width="1674" height="940" alt="image" src="https://github.com/user-attachments/assets/82db7d21-6a8c-4dbf-9199-72832b587764" />
+
 
 
 
