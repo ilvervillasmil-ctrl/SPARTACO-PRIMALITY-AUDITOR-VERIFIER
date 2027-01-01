@@ -25,21 +25,52 @@ Its components serve distinct purposes within a common technological framework.
 
 
 
-```text
-                  SPARTACO SECURITY
-             Unified Security Architecture
-                           │
-          ┌────────────────┼────────────────┐
-          │                │                │
-        OM337          UIS–OMEGA       MATHEMATICAL
-     Cryptographic     Mathematical     CERTIFICATION
-        Engine           Engine           UIS–TANA
-          │                │                │
-          └────────────────┼────────────────┘
-                           │
-                INDEPENDENT AUDITOR
-               Public · Free · Offline
+
+```mermaid
+flowchart TD
+    S["<b>SPARTACO SECURITY</b><br/>Unified Security Architecture"]
+
+    S --> OM
+    S --> OMEGA
+    S --> CERT
+
+    OM["<b>OM337</b><br/>Cryptographic Engine"]
+
+    subgraph OMEGA["UIS–OMEGA · Mathematical Engine"]
+        direction TB
+        RH["<b>HEXAGONAL NETWORK</b>"]
+        TICA["<b>TICA</b>"]
+        UIS["<b>UIS</b>"]
+    end
+
+    CERT["<b>MATHEMATICAL CERTIFICATION</b><br/>UIS–TANA"]
+
+    OM --> AUD
+    OMEGA --> AUD
+    CERT --> AUD
+
+    AUD["<b>INDEPENDENT AUDITOR</b><br/>Public · Free · Offline"]
+
+    classDef spartaco fill:#112b46,stroke:#38bdf8,color:#ffffff,stroke-width:3px
+    classDef crypto fill:#102d40,stroke:#22d3ee,color:#67e8f9,stroke-width:2px
+    classDef hexagonal fill:#38203c,stroke:#e879f9,color:#f0abfc,stroke-width:2px
+    classDef tica fill:#13382e,stroke:#34d399,color:#6ee7b7,stroke-width:2px
+    classDef uis fill:#182e50,stroke:#60a5fa,color:#93c5fd,stroke-width:2px
+    classDef certification fill:#302719,stroke:#fbbf24,color:#fcd34d,stroke-width:2px
+    classDef auditor fill:#102f2a,stroke:#34d399,color:#a7f3d0,stroke-width:3px
+
+    class S spartaco
+    class OM crypto
+    class RH hexagonal
+    class TICA tica
+    class UIS uis
+    class CERT certification
+    class AUD auditor
+
+    style OMEGA fill:#19172e,stroke:#a78bfa,color:#ddd6fe,stroke-width:2px
+    linkStyle default stroke:#64748b,stroke-width:2px
 ```
+
 
 <img width="1320" height="1563" alt="image" src="https://github.com/user-attachments/assets/84ec290f-f259-4b9b-b2b7-e1a29806a2a7" />
 
@@ -72,7 +103,7 @@ Primality is a mathematical property, not a label assigned by software\. A deter
 
 **SPARTACO / OM337** provides an independent primality\-certificate verifier and mathematical evidence auditor\. It is designed to validate compatible certificates **regardless of which system generated the prime or constructed its proof**\.
 
-The repository also includes **190 JSON certificate files** produced within the SPARTACO SECURITY / OMEGA337 technology line, spanning multiple integer sizes and including a **50,381\-bit** example\. These certificates give users immediately available material for exploring and reproducing the verification process offline\.
+The repository also includes **206 JSON certificate files** produced within the SPARTACO SECURITY / OMEGA337 technology line, spanning multiple integer sizes and including a **61,000 & 50,381\-bit** example\. These certificates give users immediately available material for exploring and reproducing the verification process offline\.
 
 **The discovery engine and the independent verifier are separate components\.**
 
@@ -110,9 +141,9 @@ The repository provides an integrated public environment for independent mathema
 | **Toroidal Theory (T-TAC)** | [English](modules/ttac/TTAC_en.md) · [Español](modules/ttac/TTAC.md) | Explores arithmetic families in spatial representations using the [T-TAC engine](modules/ttac/ttac_motor.js). |
 | **Resource planning (T-CAS)** | [`ttac_cas.js`](modules/ttac/ttac_cas.js) | Calculates Laboratory bounds and checks whether the requested map fits the current memory budget. |
 | **TANA Mathematical Framework** | [`TANA.md`](modules/auditor/docs/TANA.md) | Mathematical foundations, certification principles, and formal description of the verification framework. |
-| **Certificate Repository** | [`certificates/`](modules/certificates/) | Contains 190 certificates, including 100 examples of 1,000 bits and one of 50,381 bits. `INDICE_ORDEN.json` is a separate index. |
+| **Certificate Repository** | [`certificates/`](modules/certificates/) | Contains 206 certificates, including 100 examples of 1,000 bits and one of 61,000 & 50,381 bits. `INDICE_ORDEN.json` is a separate index. |
 | **Application Launcher** | [`rum.py`](rum.py) | Launches the desktop application on Windows, Linux and macOS. The [build workflow](.github/workflows/CI.yml) checks the packaged HTML against the source hash. |
-| **Integrity Manifest** | [`SHA256SUMS`](modules/certificates/SHA256SUMS) | Lists SHA-256 digests for 40 of the 190 certificates. A matching digest checks file integrity. The verifier checks the mathematical proof. |
+| **Integrity Manifest** | [`SHA256SUMS`](modules/certificates/SHA256SUMS) | Lists SHA-256 digests for 40 of the 206 certificates. A matching digest checks file integrity. The verifier checks the mathematical proof. |
 | **Interface parity** | [Verification guide](PARIDAD.md) | Compares the page served over HTTP with the HTML passed to the desktop window and checks the catalog and sample verdicts. |
 
 ### Mathematical evidence architecture
@@ -159,7 +190,7 @@ To check the desktop dependencies without opening a window, run `python rum.py -
 python modules/auditor/auditor_descarte.py modules/certificates/OM337_prime_1024bits_9d4faafa2400d5c2.json
 ```
 
-### Explore the 50,381\-bit certificate
+### Explore the 61,000 & 50,381\-bits certificate
 
 ```text
 modules/certificates/OM337_prime_50381bits_5c3a1980b8645775.json
